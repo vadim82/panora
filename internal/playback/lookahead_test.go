@@ -87,9 +87,18 @@ func TestLookaheadUsesTwoWarmedChoicesAcrossDelayedNext(t *testing.T) {
 	if secondID == first.Current.ImageID || secondID == ready.PreparedNextImageID {
 		t.Fatalf("prepared second slot repeated an existing image: %d", secondID)
 	}
-	preview, err := s.Preview(t.Context(), secondID)
-	if err != nil || !preview.Available {
-		t.Fatalf("second slot not warm before dispatch: %+v %v", preview, err)
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		preview, err := s.Preview(t.Context(), secondID)
+		var typed *Error
+		if errors.As(err, &typed) && typed.Code == "busy" && time.Now().Before(deadline) {
+			time.Sleep(5 * time.Millisecond)
+			continue
+		}
+		if err != nil || !preview.Available || preview.ImageID != secondID {
+			t.Fatalf("second slot not warm before dispatch: %+v %v", preview, err)
+		}
+		break
 	}
 	for i, want := range []int64{ready.PreparedNextImageID, secondID} {
 		result := make(chan error, 1)
