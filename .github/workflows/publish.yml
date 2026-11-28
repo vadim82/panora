@@ -45,7 +45,7 @@ jobs:
           TAG: ${{ inputs.release_tag || github.event.release.tag_name }}
         run: |
           [[ "$TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
-          release=$(gh release view "$TAG" --json isDraft,isPrerelease,targetCommitish,url)
+          release=$(gh release view "$TAG" --json isDraft,isPrerelease,targetCommitish)
           jq -e '.isPrerelease == false' <<< "$release" >/dev/null
 
           if git show-ref --verify --quiet "refs/tags/$TAG"; then
@@ -60,7 +60,8 @@ jobs:
             gh release edit "$TAG" --draft=false
           fi
           printf 'tag=%s\n' "$TAG" >> "$GITHUB_OUTPUT"
-          printf '[GitHub release %s](%s)\n' "$TAG" "$(jq -r .url <<< "$release")" >> "$GITHUB_STEP_SUMMARY"
+          printf '[GitHub release %s](%s/%s/releases/tag/%s)\n' \
+            "$TAG" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$TAG" >> "$GITHUB_STEP_SUMMARY"
 
   homebrew:
     name: Publish Homebrew formula
