@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/vadim82/panora/internal/desktop"
@@ -22,60 +23,62 @@ func (b *firstRunBackend) SetWallpaper(context.Context, string, desktop.DisplayO
 }
 
 func TestUnconfiguredServiceIdlesAndEnrollsWithoutRestart(t *testing.T) {
-	root := t.TempDir()
-	writeScanImage(t, filepath.Join(root, "wallpaper.png"), 2, 2)
-	path := writeConfigBody(t, "version=1\n")
-	backend := &firstRunBackend{}
-	var resolves atomic.Int32
-	request := Request{ConfigPath: path, StatePath: filepath.Join(t.TempDir(), "state.db"), CachePath: t.TempDir(), Source: local.Provider{}}
-	service := openTestService(t, request, func(context.Context) (desktop.WallpaperBackend, error) {
-		resolves.Add(1)
-		return backend, nil
-	}, 10*time.Millisecond, false)
-	var reported atomic.Int32
-	done := make(chan struct{})
-	service.StartDiscovery()
-	go func() { service.Run(func(error) { reported.Add(1) }); close(done) }()
-	t.Cleanup(func() { service.Close(); <-done })
-	time.Sleep(80 * time.Millisecond)
-	status := service.Status()
-	if !status.SetupRequired || status.NextAt != nil || status.Current != nil || status.Busy || status.LastError != nil || reported.Load() != 0 || resolves.Load() != 0 {
-		t.Fatalf("empty setup attempted playback: %+v reports=%d resolves=%d", status, reported.Load(), resolves.Load())
-	}
-	if _, err := service.Action(t.Context(), "next"); err == nil || err.(*Error).Code != "setup_required" {
-		t.Fatalf("manual Next did not explain setup: %v", err)
-	}
-	// Unavailable enrollment is retained as configuration, not erased or reset.
-	unavailable := localTOML(filepath.Join(root, "unavailable")) + "[filters]\nmin_width=2\nmin_height=2\n"
-	if err := os.WriteFile(path, []byte(unavailable), 0600); err != nil {
-		t.Fatal(err)
-	}
-	awaitCondition(t, func() bool {
-		s := service.Status()
-		return !s.SetupRequired && len(s.Providers) == 1 && len(s.Providers[0].Inputs) == 1 && s.Providers[0].Inputs[0].Failure != nil
+	synctest.Test(t, func(t *testing.T) {
+		root := t.TempDir()
+		writeScanImage(t, filepath.Join(root, "wallpaper.png"), 2, 2)
+		path := writeConfigBody(t, "version=1\n")
+		backend := &firstRunBackend{}
+		var resolves atomic.Int32
+		request := Request{ConfigPath: path, StatePath: filepath.Join(t.TempDir(), "state.db"), CachePath: t.TempDir(), Source: local.Provider{}}
+		service := openTestService(t, request, func(context.Context) (desktop.WallpaperBackend, error) {
+			resolves.Add(1)
+			return backend, nil
+		}, 10*time.Millisecond, false)
+		var reported atomic.Int32
+		done := make(chan struct{})
+		service.StartDiscovery()
+		go func() { service.Run(func(error) { reported.Add(1) }); close(done) }()
+		t.Cleanup(func() { service.Close(); <-done })
+		time.Sleep(80 * time.Millisecond)
+		status := service.Status()
+		if !status.SetupRequired || status.NextAt != nil || status.Current != nil || status.Busy || status.LastError != nil || reported.Load() != 0 || resolves.Load() != 0 {
+			t.Fatalf("empty setup attempted playback: %+v reports=%d resolves=%d", status, reported.Load(), resolves.Load())
+		}
+		if _, err := service.Action(t.Context(), "next"); err == nil || err.(*Error).Code != "setup_required" {
+			t.Fatalf("manual Next did not explain setup: %v", err)
+		}
+		// Unavailable enrollment is retained as configuration, not erased or reset.
+		unavailable := localTOML(filepath.Join(root, "unavailable")) + "[filters]\nmin_width=2\nmin_height=2\n"
+		if err := os.WriteFile(path, []byte(unavailable), 0600); err != nil {
+			t.Fatal(err)
+		}
+		awaitCondition(t, func() bool {
+			s := service.Status()
+			return !s.SetupRequired && len(s.Providers) == 1 && len(s.Providers[0].Inputs) == 1 && s.Providers[0].Inputs[0].Failure != nil
+		})
+		if backend.calls.Load() != 0 {
+			t.Fatal("unavailable folder changed wallpaper")
+		}
+		configured := localTOML(root) + "[filters]\nmin_width=2\nmin_height=2\n"
+		if err := os.WriteFile(path, []byte(configured), 0600); err != nil {
+			t.Fatal(err)
+		}
+		awaitCondition(t, func() bool { return service.Status().Current != nil })
+		if backend.calls.Load() == 0 || service.Status().SetupRequired {
+			t.Fatal("existing scheduler did not enter playback after enrollment")
+		}
+		disabled := strings.Replace(configured, "enabled = true", "enabled = false", 1)
+		if err := os.WriteFile(path, []byte(disabled), 0600); err != nil {
+			t.Fatal(err)
+		}
+		awaitCondition(t, func() bool { s := service.Status(); return s.SetupRequired && !s.Busy })
+		before := backend.calls.Load()
+		time.Sleep(80 * time.Millisecond)
+		status = service.Status()
+		if backend.calls.Load() != before || status.Current == nil || status.HistoryLength == 0 || status.NextAt != nil {
+			t.Fatalf("disabled inputs did not idle while retaining history: %+v", status)
+		}
 	})
-	if backend.calls.Load() != 0 {
-		t.Fatal("unavailable folder changed wallpaper")
-	}
-	configured := localTOML(root) + "[filters]\nmin_width=2\nmin_height=2\n"
-	if err := os.WriteFile(path, []byte(configured), 0600); err != nil {
-		t.Fatal(err)
-	}
-	awaitCondition(t, func() bool { return service.Status().Current != nil })
-	if backend.calls.Load() == 0 || service.Status().SetupRequired {
-		t.Fatal("existing scheduler did not enter playback after enrollment")
-	}
-	disabled := strings.Replace(configured, "enabled = true", "enabled = false", 1)
-	if err := os.WriteFile(path, []byte(disabled), 0600); err != nil {
-		t.Fatal(err)
-	}
-	awaitCondition(t, func() bool { s := service.Status(); return s.SetupRequired && !s.Busy })
-	before := backend.calls.Load()
-	time.Sleep(80 * time.Millisecond)
-	status = service.Status()
-	if backend.calls.Load() != before || status.Current == nil || status.HistoryLength == 0 || status.NextAt != nil {
-		t.Fatalf("disabled inputs did not idle while retaining history: %+v", status)
-	}
 }
 
 func TestZeroInputsAndDisabledProvidersAreValidSetup(t *testing.T) {

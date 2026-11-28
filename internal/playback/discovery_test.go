@@ -66,47 +66,49 @@ func TestBackgroundDiscoveryLeavesPlaybackAvailableAndCloseJoinsJobs(t *testing.
 }
 
 func TestColdCatalogReportsPendingAndRotationStartsAfterDiscovery(t *testing.T) {
-	service, _ := testService(t, &fakeWallpaperBackend{})
-	started, release := make(chan struct{}), make(chan struct{})
-	service.request.Source = changedProvider{listing: func(ctx context.Context, p source.DiscoverParams) (source.Page, error) {
-		close(started)
-		select {
-		case <-release:
-			return (local.Provider{}).Discover(ctx, p)
-		case <-ctx.Done():
-			return source.Page{}, ctx.Err()
+	synctest.Test(t, func(t *testing.T) {
+		service, _ := testService(t, &fakeWallpaperBackend{})
+		started, release := make(chan struct{}), make(chan struct{})
+		service.request.Source = changedProvider{listing: func(ctx context.Context, p source.DiscoverParams) (source.Page, error) {
+			close(started)
+			select {
+			case <-release:
+				return (local.Provider{}).Discover(ctx, p)
+			case <-ctx.Done():
+				return source.Page{}, ctx.Err()
+			}
+		}}
+		service.StartDiscovery()
+		<-started
+		status, err := service.Action(t.Context(), "next")
+		typed, ok := err.(*Error)
+		if !ok || typed.Code != "discovery_pending" || status.HistoryLength != 0 || status.Uncertain {
+			t.Fatalf("cold catalog was not pending: %+v %v", status, err)
 		}
-	}}
-	service.StartDiscovery()
-	<-started
-	status, err := service.Action(t.Context(), "next")
-	typed, ok := err.(*Error)
-	if !ok || typed.Code != "discovery_pending" || status.HistoryLength != 0 || status.Uncertain {
-		t.Fatalf("cold catalog was not pending: %+v %v", status, err)
-	}
-	if _, err := service.Action(t.Context(), "resume"); err != nil {
-		t.Fatal(err)
-	}
-	// Force an initial automatic attempt, matching an unpaused first startup.
-	service.actionMu.Lock()
-	service.nextAt = time.Now()
-	service.publishStatus()
-	service.actionMu.Unlock()
-	done := make(chan struct{})
-	go func() { defer close(done); service.Run(nil) }()
-	awaitCondition(t, func() bool {
-		status := service.Status()
-		return status.LastError != nil && status.LastError.Code == "discovery_pending"
+		if _, err := service.Action(t.Context(), "resume"); err != nil {
+			t.Fatal(err)
+		}
+		// Force an initial automatic attempt, matching an unpaused first startup.
+		service.actionMu.Lock()
+		service.nextAt = time.Now()
+		service.publishStatus()
+		service.actionMu.Unlock()
+		done := make(chan struct{})
+		go func() { defer close(done); service.Run(nil) }()
+		awaitCondition(t, func() bool {
+			status := service.Status()
+			return status.LastError != nil && status.LastError.Code == "discovery_pending"
+		})
+		close(release)
+		defer func() {
+			if t.Failed() {
+				t.Logf("final playback status: %+v", service.Status())
+			}
+		}()
+		awaitCondition(t, func() bool { return service.Status().HistoryLength == 1 })
+		service.Close()
+		<-done
 	})
-	close(release)
-	defer func() {
-		if t.Failed() {
-			t.Logf("final playback status: %+v", service.Status())
-		}
-	}()
-	awaitCondition(t, func() bool { return service.Status().HistoryLength == 1 })
-	service.Close()
-	<-done
 }
 
 func TestChangedInputRejectsInFlightDiscoveryPage(t *testing.T) {
