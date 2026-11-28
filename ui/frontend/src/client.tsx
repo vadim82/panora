@@ -82,7 +82,11 @@ export function createClient() {
     page: 'now',
   };
   let foreground = false,
-    serviceBusy = false;
+    serviceBusy = false,
+    settingsGeometryPending = false,
+    reloadedBeforeObservation = false;
+  let lastStatusInstance: string | undefined;
+  let loadedRuntimeRevision: number | undefined;
   let refreshInFlight: {
     status: Promise<void>;
     complete: Promise<Snapshot | null>;
@@ -122,7 +126,7 @@ export function createClient() {
     }
     update({ snapshot: result, connected: result.connected });
   }
-  function refresh({ background = false } = {}): Promise<Snapshot | null> {
+  function refresh({ background = false } = {}, reload = false): Promise<Snapshot | null> {
     if (refreshInFlight) return refreshInFlight.complete;
     if (foreground || serviceBusy) return Promise.resolve(null);
     if (!background) foreground = true;
@@ -134,28 +138,64 @@ export function createClient() {
     const complete = Promise.resolve().then(async () => {
       try {
         const result = await bridge('Status');
-        // Reconnect must verify saved settings before restoring configuration writes.
+        const instance = result.status?.instance_id;
+        const revision = result.status?.configuration_revision;
+        const runtimeRevision = result.status?.configuration_runtime_revision;
+        const invalid = Boolean(result.status?.configuration_invalid);
         const reconnecting = result.connected && !state.connected && Boolean(state.configuration);
+        const replaced = result.connected && state.connected && instance !== lastStatusInstance;
+        lastStatusInstance = result.connected ? instance : undefined;
+        if (!result.connected || !invalid || replaced || reconnecting)
+          reloadedBeforeObservation = false;
         if (result.connected) update({ uncertain: false });
         if (!reconnecting) accept(result);
-        // Navigation rechecks the published snapshot while configuration loads.
+        // Playback joins only the status phase. Writes still wait for settings verification.
         statusReady();
-        if (result.connected) {
-          let configuration: Configuration | undefined;
-          let invalid = false;
-          try {
-            const result = await bridge('Configuration');
-            configuration = result.configuration;
-            invalid = result.code === 'config_invalid';
-          } catch {
-            // Treat a failed bridge call and an unavailable configuration alike.
+        if (!result.connected) return result;
+
+        const inspectGeometry = settingsGeometryPending && state.page === 'settings';
+        settingsGeometryPending = false;
+        const verify = reconnecting || replaced;
+        if (background && !verify && !inspectGeometry) {
+          if (invalid && !reloadedBeforeObservation) {
+            if (!state.settingsError) settingsReadFailed();
+            return result;
           }
-          if (configuration) {
-            if (state.configuration) update({ liveConfiguration: configuration });
-            else adopt(configuration);
-          } else if (invalid || reconnecting || !state.configuration) settingsReadFailed();
-          if (reconnecting) accept(result);
+          if (
+            !invalid &&
+            revision &&
+            revision === state.liveConfiguration?.revision &&
+            runtimeRevision === loadedRuntimeRevision
+          )
+            return result;
         }
+
+        let configuration: Configuration | undefined;
+        let readInvalid = false;
+        try {
+          const settings = await bridge('Configuration');
+          configuration = settings.configuration;
+          readInvalid = settings.code === 'config_invalid';
+        } catch {
+          // A failed bridge call also leaves the result unverified.
+        }
+        if (!reconnecting && (!state.connected || state.snapshot?.status?.instance_id !== instance))
+          return result;
+        if (configuration) {
+          loadedRuntimeRevision = runtimeRevision;
+          if (reload || !state.configuration) adopt(configuration);
+          else update({ liveConfiguration: configuration });
+          if (reload) {
+            // The file can be repaired before discovery publishes the change.
+            reloadedBeforeObservation = invalid;
+            update({ blocked: false, settingsError: '' });
+          }
+        } else if (readInvalid || invalid || verify || reload || !state.configuration) {
+          reloadedBeforeObservation = false;
+          settingsReadFailed();
+        }
+        // Reconnect verifies saved settings before restoring configuration writes.
+        if (reconnecting) accept(result);
         return result;
       } catch {
         accept({
@@ -174,25 +214,6 @@ export function createClient() {
     refreshInFlight = { status, complete };
     update();
     return complete;
-  }
-  async function loadSettings() {
-    if (foreground || serviceBusy) return false;
-    foreground = true;
-    update();
-    try {
-      if (refreshInFlight) await refreshInFlight.complete;
-      const result = await bridge('Configuration');
-      if (!result.configuration) throw new Error('Settings could not be loaded.');
-      adopt(result.configuration);
-      update({ blocked: false, settingsError: '' });
-      return true;
-    } catch {
-      settingsReadFailed();
-      return false;
-    } finally {
-      foreground = false;
-      update();
-    }
   }
   const request = (async (
     method: keyof Bridge,
@@ -229,7 +250,7 @@ export function createClient() {
     if (!passive) foreground = true;
     update();
     try {
-      if (refreshInFlight) await refreshInFlight.complete;
+      if (refreshInFlight) await (passive ? refreshInFlight.status : refreshInFlight.complete);
       const changed = guard();
       if (changed) return changed;
       const snapshot = state.snapshot;
@@ -291,7 +312,7 @@ export function createClient() {
     foreground = true;
     update();
     try {
-      if (refreshInFlight) await (navigation ? refreshInFlight.status : refreshInFlight.complete);
+      if (refreshInFlight) await refreshInFlight.status;
       const status = state.snapshot?.status;
       if (
         !state.connected ||
@@ -371,13 +392,21 @@ export function createClient() {
       };
     },
     navigate(page: Page) {
+      const ratio = state.liveConfiguration?.rules.ratio;
+      const inspectGeometry =
+        page === 'settings' &&
+        state.page !== page &&
+        (ratio === 'monitor' || ratio === 'monitor-similar');
+      if (inspectGeometry) settingsGeometryPending = true;
       update({ page });
+      if (inspectGeometry) void refresh({ background: true });
     },
     refresh,
     async reload() {
-      const loaded = await loadSettings();
-      const latest = await refresh();
-      return loaded && latest?.connected ? latest : null;
+      if (foreground || serviceBusy) return null;
+      if (refreshInFlight) await refreshInFlight.complete;
+      const latest = await refresh({}, true);
+      return latest?.connected && !state.blocked ? latest : null;
     },
     request,
     action,

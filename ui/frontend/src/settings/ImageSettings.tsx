@@ -210,6 +210,9 @@ export function ImageSettingsProvider({ children }: PropsWithChildren) {
     return pending;
   }, [request]);
   useEffect(() => {
+    automaticallyChecked.current = false;
+  }, [client.page]);
+  useEffect(() => {
     if (
       (client.page === 'settings' || client.page === 'providers') &&
       client.connected &&

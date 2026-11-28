@@ -99,21 +99,25 @@ All frontend paths below are relative to `ui/frontend/src`.
 
 `createClient()` owns the latest snapshot and reviewed configuration.
 `ClientProvider` subscribes through `useSyncExternalStore`. Explicit requests
-wait for relevant background reads and recheck their preconditions. Next and
-Previous in a connected window join the status phase of an active poll.
-The configuration phase continues to refresh saved settings and preview
-invalidation. Reconnect still waits for configuration before restoring the
-connection, and settings operations join the complete refresh. Polling is
-read-only. Reconcile lost mutations with reads. Revision conflicts and
-unconfirmed settings saves require explicit reload.
+wait for relevant background reads and recheck their preconditions. Playback
+controls in a connected window join the status phase of an active poll.
+The window loads configuration on startup, a saved or runtime revision change,
+a reconnect, a service replacement or an explicit refresh. Polls from older
+services without a configuration signal still refresh settings. Reconnect verifies
+settings before restoring the connection, and settings writes wait for verification.
+A reported invalid configuration keeps the reviewed settings and drafts until
+explicit reload. Polling is read-only. Reconcile lost mutations with reads.
+Revision conflicts and unconfirmed settings saves require explicit reload.
 
 Feature screens own drafts, local validation and request handlers. The service
 validates saved settings. Reload refreshes untouched fields and retains edits.
 If a folder or search was removed, the editor offers to save the draft as a
 new input. `ImageSettingsProvider` carries image settings drafts across pages.
 Scope storage readings to the connection and service instance, and scope
-capabilities to the active backend too. Read capabilities only on Settings or
+capabilities to the active backend too. Read capabilities when opening Settings or
 Sources, and storage diagnostics only when Storage usage is open on Settings.
+Opening Settings refreshes the shared monitor rule's resolution even when its
+saved revision stays the same.
 Poll installed-service state while Settings is visible or lifecycle work is in
 progress. These passive reads do not occupy the foreground command gate. Async
 completion should preserve focus when the user moved it elsewhere.

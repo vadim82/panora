@@ -258,6 +258,7 @@ export function installFixture(
     return { configuration: copy(config) };
   };
   const currentSnapshot = () => {
+    state.status!.configuration_revision = config.revision;
     state.status!.setup_required = ![...config.folders, ...config.searches].some(
       (source) => source.enabled,
     );

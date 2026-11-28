@@ -133,6 +133,7 @@ func (s *Service) runDiscovery() {
 			revision = current
 			s.wakeLookahead()
 		}
+		s.observeConfigurationRevision(revision, err != nil)
 		if err != nil {
 			for _, job := range active {
 				job.cancel()

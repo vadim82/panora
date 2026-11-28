@@ -33,7 +33,7 @@ func OpenService(ctx context.Context, options ServiceOptions, resolve Resolver) 
 	if err := options.Request.Options.Validate(); err != nil {
 		return nil, err
 	}
-	config, _, err := LoadConfig(options.Request.ConfigPath)
+	config, _, saved, err := ReadConfig(options.Request.ConfigPath)
 	if err != nil {
 		return nil, err
 	}
@@ -56,7 +56,7 @@ func OpenService(ctx context.Context, options ServiceOptions, resolve Resolver) 
 		releaseScheduler()
 		return nil, err
 	}
-	service, err := newService(ctx, options, resolve, config)
+	service, err := newService(ctx, options, resolve, config, configRevision(saved))
 	if err != nil {
 		releaseState()
 		releaseScheduler()

@@ -21,6 +21,9 @@ export interface NavigationRequest {
   offset: number;
 }
 export interface Status {
+  configuration_revision?: string;
+  configuration_invalid?: boolean;
+  configuration_runtime_revision?: number;
   omarchy_theme_name?: string;
   omarchy_theme_revision?: string;
   omarchy_theme_issue?: string;

@@ -74,6 +74,9 @@ type Status struct {
 	OmarchyThemeIssue          string                  `json:"omarchy_theme_issue,omitempty"`
 	Version                    int                     `json:"version"`
 	InstanceID                 string                  `json:"instance_id,omitempty"`
+	ConfigurationRevision      string                  `json:"configuration_revision,omitempty"`
+	ConfigurationInvalid       bool                    `json:"configuration_invalid,omitempty"`
+	RuntimeConfigRevision      uint64                  `json:"configuration_runtime_revision,omitempty"`
 	SetupRequired              bool                    `json:"setup_required"`
 	CurrentExcluded            bool                    `json:"current_excluded"`
 	ExclusionUndoAvailable     bool                    `json:"exclusion_undo_available"`
