@@ -2,13 +2,18 @@ package desktop
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"regexp"
 	"sort"
+	"strings"
 	"time"
+
+	"github.com/vadim82/panora/internal/localfiles"
 )
 
 const (
@@ -16,8 +21,66 @@ const (
 	fitCacheMaxBytes = int64(512 << 20)
 )
 
-var fitCacheName = regexp.MustCompile(`^[0-9a-f]{64}\.png$`)
+var fitCacheName = regexp.MustCompile(`^([0-9a-f]{64}-)?[0-9a-f]{64}\.png$`)
 var fitTempName = regexp.MustCompile(`^\.fit-[0-9]+\.png$`)
+
+type fitReader struct {
+	ctx context.Context
+	r   io.Reader
+}
+
+func (r fitReader) Read(p []byte) (int, error) {
+	if err := r.ctx.Err(); err != nil {
+		return 0, err
+	}
+	return r.r.Read(p)
+}
+
+func hashFitFile(ctx context.Context, f *os.File, limit int64) ([sha256.Size]byte, int64, error) {
+	hash := sha256.New()
+	size, err := io.Copy(hash, io.LimitReader(fitReader{ctx, f}, limit+1))
+	return [sha256.Size]byte(hash.Sum(nil)), size, err
+}
+
+func fitRenderKey(input [sha256.Size]byte, width, height int, upscale bool) string {
+	// Change the version when the pixel or encoding policy changes.
+	return fmt.Sprintf("%x", sha256.Sum256(fmt.Appendf(nil, "fit-v1:%x:%dx%d:%t", input, width, height, upscale)))
+}
+
+func reuseFitRender(ctx context.Context, dir, key string) (string, error) {
+	entries, err := os.ReadDir(dir)
+	if errors.Is(err, os.ErrNotExist) {
+		return "", nil
+	}
+	if err != nil {
+		return "", fmt.Errorf("read Fit cache: %w", err)
+	}
+	for _, entry := range entries {
+		suffix, found := strings.CutPrefix(entry.Name(), key+"-")
+		if !found || !fitCacheName.MatchString(entry.Name()) || !entry.Type().IsRegular() {
+			continue
+		}
+		path := filepath.Join(dir, entry.Name())
+		f, err := localfiles.OpenRegular(path)
+		if err != nil {
+			continue
+		}
+		digest, size, err := hashFitFile(ctx, f, fitCacheMaxBytes)
+		f.Close()
+		if err := ctx.Err(); err != nil {
+			return "", err
+		}
+		if err != nil || size == 0 || size > fitCacheMaxBytes || suffix != fmt.Sprintf("%x.png", digest) {
+			continue
+		}
+		now := time.Now()
+		if err := os.Chtimes(path, now, now); err != nil {
+			return "", fmt.Errorf("refresh Fit image age: %w", err)
+		}
+		return path, nil
+	}
+	return "", nil
+}
 
 func fitCacheDirectory() (string, error) {
 	cache, err := os.UserCacheDir()

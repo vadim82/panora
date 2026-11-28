@@ -25,7 +25,7 @@ the same scheduler when a source is enabled. See the
 | `internal/omarchytheme` | Read-only active theme state, palette and still enumeration |
 | `internal/sources/*` | Local traversal, Wallhaven and Alpha Coders metadata implementations |
 | `internal/desktop` | Backend readiness, Fit preparation and wallpaper application |
-| `internal/localfiles`, `internal/filelock` | Shared path checks and advisory locks |
+| `internal/localfiles`, `internal/filelock` | Shared regular-file checks for image reads, path checks and advisory locks |
 
 The CLI injects provider implementations into playback through the provider
 interface. The installed service starts the local provider from its own
