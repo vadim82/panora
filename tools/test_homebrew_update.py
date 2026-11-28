@@ -192,6 +192,7 @@ class HomebrewUpdateTests(unittest.TestCase):
         def create(tag, revision):
             self.assertEqual(os.environ["GH_TOKEN"], "test-token")
             self.assertEqual((tag, revision), (self.tag, self.revision))
+            self.git("checkout", "--detach", self.head)
             return self.pr
 
         with patch.object(updater, "find_pr", side_effect=[None, self.pr]), patch.object(

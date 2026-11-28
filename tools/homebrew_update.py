@@ -112,7 +112,7 @@ def find_pr(tag):
     return next((pr for pr in prs if pr["state"] == "open"), prs[0] if prs else None)
 
 
-def pull_request_problem(pr, branch, tag, revision):
+def pull_request_problem(pr, base, branch, tag, revision):
     bots = {ACTIONS_BOT, f"{os.getenv('APP_SLUG', '')}[bot]"}
     repo = os.environ["GITHUB_REPOSITORY"]
     if (
@@ -127,7 +127,7 @@ def pull_request_problem(pr, branch, tag, revision):
     git("fetch", "--no-tags", "origin", f"refs/pull/{pr['number']}/head")
     if git("rev-parse", "FETCH_HEAD").decode().strip() != pr["head"]["sha"]:
         return "The PR head changed during inspection."
-    if not head_matches("HEAD", pr["head"]["sha"], tag, revision):
+    if not head_matches(base, pr["head"]["sha"], tag, revision):
         return "The diff differs from the generated tag and revision update."
     return None
 
@@ -265,6 +265,8 @@ def publish():
     revision = update_revision(tag)
     if not revision:
         return
+    # Creating a formula commit advances the checkout's HEAD before validation.
+    base = git("rev-parse", "HEAD").decode().strip()
     pr = find_pr(tag)
     if pr:
         report(f"Reusing the existing PR for {tag}. [Formula PR]({pr['html_url']}).")
@@ -273,7 +275,7 @@ def publish():
     if pr["state"] != "open":
         raise ValueError(f"The existing formula PR for {tag} is closed.")
     branch = BRANCH + tag
-    problem = pull_request_problem(pr, branch, tag, revision)
+    problem = pull_request_problem(pr, base, branch, tag, revision)
     if problem:
         raise ValueError(problem)
 
@@ -305,7 +307,7 @@ def publish():
     head = pr["head"]["sha"]
     if current_revision != revision or not current or current["state"] != "open" or current["head"]["sha"] != head:
         raise ValueError("The release or PR head changed before merge.")
-    problem = pull_request_problem(current, branch, tag, revision) or verification_problem(current)
+    problem = pull_request_problem(current, "HEAD", branch, tag, revision) or verification_problem(current)
     if problem:
         raise ValueError(problem)
     as_app(merge_pr, current["number"], head)
