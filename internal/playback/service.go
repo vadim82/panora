@@ -128,7 +128,7 @@ func newService(ctx context.Context, options ServiceOptions, resolve Resolver, c
 		currentImage:    currentImage,
 		retries:         retries,
 		discoveryWake:   make(chan struct{}, 1),
-		discoveryDemand: make(chan discoveryDemand, lookaheadLimit),
+		discoveryDemand: make(chan discoveryDemand, discoveryDemandCapacity),
 		discoveryDone:   make(chan struct{}),
 		lookaheadWake:   make(chan struct{}, 1),
 		cache:           imageCache,
@@ -552,7 +552,9 @@ func (s *Service) chooseImage(ctx context.Context, offset int) (playbackChoice, 
 			if s.state.Cursor >= 0 {
 				current.identity, current.hash = s.state.History[s.state.Cursor].Identity, s.currentHash
 			}
-			choice, selectionErr := s.selectAlternative(ctx, config, warn, s.selectionContext(), current, first, true)
+			selection := s.selectionContext()
+			selection.queued = []playbackChoice{first}
+			choice, selectionErr := s.selectAlternative(ctx, config, warn, selection, current)
 			return choice, 0, selectionErr
 		}
 	}

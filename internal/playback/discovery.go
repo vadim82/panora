@@ -11,7 +11,11 @@ import (
 	"github.com/vadim82/panora/internal/source"
 )
 
-const maxDiscoveryWorkers = 4
+const (
+	maxDiscoveryWorkers     = 4
+	discoveryDemandCapacity = 10
+	discoveryLowWaterMark   = 10
+)
 
 // StartDiscovery starts one owned coordinator. Close cancels and joins its jobs.
 func (s *Service) StartDiscovery() {
@@ -220,7 +224,7 @@ func (s *Service) runDiscovery() {
 			}
 			job.used++
 			retryKey := catalog.RetryKey{ProviderID: identity.ProviderID, InputID: identity.InputID, Revision: identity.Revision, Scope: "discovery"}
-			if (identity.ProviderID == "local" || demand.remaining-job.used < lookaheadLimit) &&
+			if (identity.ProviderID == "local" || demand.remaining-job.used < discoveryLowWaterMark) &&
 				job.cancel == nil && job.next.IsZero() &&
 				s.checkRetry(retryKey, "provider_metadata") == nil &&
 				(job.health.LastSuccess == nil || !time.Now().Before(job.health.LastSuccess.Add(demand.interval))) {
