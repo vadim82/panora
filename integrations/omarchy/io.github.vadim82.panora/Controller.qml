@@ -16,9 +16,11 @@ Item {
     property double flowReadAt: 0
     property int previewGeneration: 0
     property string actionError: ""
+    property var imageResult: null
     property bool actionInFlight: false
     property string pendingAction: ""
     property string pendingInstance: ""
+    property string pendingImageKey: ""
     property int generation: 0
     property bool ready: false
     property string requestKind: "snapshot"
@@ -45,6 +47,9 @@ Item {
     function argumentsFor(action, preview) {
         var args = action ? [root.executable, action, "--json"] : [root.executable, "shell", "snapshot"];
         if (action === "stop" && root.uiExecutable) args = [root.uiExecutable, "--quit"];
+        if (Model.isImageAction(action))
+            args = [root.executable, "shell", "image-action", action,
+                "--history", snapshot.image.history_id, "--image-id", snapshot.image.id];
         if (action) args.push("--instance", root.pendingInstance);
         if (root.socket) args.push("--socket", root.socket);
         if (!action && preview) args.push(requestFlow ? "--cover-flow" : "--preview");
@@ -72,6 +77,7 @@ Item {
         detailKey = "";
         clearFlow();
         actionError = "";
+        imageResult = null;
         refresh();
     }
     function act(action) {
@@ -79,6 +85,8 @@ Item {
         actionInFlight = true;
         pendingAction = action;
         pendingInstance = snapshot.instance_id;
+        pendingImageKey = Model.isImageAction(action) ? currentKey : "";
+        imageResult = null;
         // Reconcile the service identity before issuing one explicit action.
         refresh();
     }
@@ -91,7 +99,9 @@ Item {
         generation++;
         pendingAction = "";
         pendingInstance = "";
+        pendingImageKey = "";
         actionInFlight = false;
+        imageResult = null;
         detailImage = null;
         detailKey = "";
         snapshot = Model.disconnected();
@@ -103,6 +113,7 @@ Item {
         if (value.connected) {
             var key = Model.imageKey(value);
             if (key !== currentKey) {
+                imageResult = null;
                 detailImage = value.image || null;
                 detailKey = "";
             }
@@ -131,8 +142,12 @@ Item {
         }
         if (requestKind !== "snapshot") {
             actionInFlight = false;
-            actionError = code === 0 && !outputInvalid && Model.actionSucceeded(response, pendingInstance, requestKind) ? "" : "actionUnconfirmed";
-            if (actionError) clearFlow();
+            if (Model.isImageAction(requestKind)) {
+                imageResult = Model.imageActionOutcome(code === 0 && !outputInvalid ? response : "", pendingInstance, requestKind);
+            } else {
+                actionError = code === 0 && !outputInvalid && Model.actionSucceeded(response, pendingInstance, requestKind) ? "" : "actionUnconfirmed";
+                if (actionError) clearFlow();
+            }
             Qt.callLater(refresh);
             return;
         }
@@ -147,11 +162,14 @@ Item {
         if (pendingAction) {
             var action = pendingAction;
             pendingAction = "";
-            if (snapshot.instance_id === pendingInstance && Model.allowed(snapshot, action)) {
+            if (snapshot.instance_id === pendingInstance && Model.allowed(snapshot, action) &&
+                (!pendingImageKey || currentKey === pendingImageKey)) {
                 begin(action, false);
             } else {
                 actionInFlight = false;
-                actionError = "actionUnconfirmed";
+                if (Model.isImageAction(action))
+                    imageResult = {key: currentKey !== pendingImageKey ? "imageChanged" : "imageActionBusy"};
+                else actionError = "actionUnconfirmed";
             }
         } else if (!requestPreview && previewWanted && currentKey &&
                    (detailKey !== currentKey || (currentFlowKey && !actionError &&
@@ -206,7 +224,8 @@ Item {
         id: deadline
         interval: root.requestKind !== "snapshot" ? 35000 : 7500
         onTriggered: {
-            root.actionError = root.requestKind !== "snapshot" ? "actionUnconfirmed" : "";
+            if (!Model.isImageAction(root.requestKind))
+                root.actionError = root.requestKind !== "snapshot" ? "actionUnconfirmed" : "";
             root.outputInvalid = true;
             root.response = "";
             process.signal(9);

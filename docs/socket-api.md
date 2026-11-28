@@ -550,7 +550,7 @@ JSON read with `connected:false` and `code:service_unavailable`; malformed statu
 uses `code:invalid_status`. Consumers must check `version` and `connected`.
 
 Version 1 exposes `instance_id`, `paused`, `busy`, `uncertain`, `setup_required`,
-`can_previous`, `warning`, optional `next_at`, and optional `image`. Image contains
+`can_previous`, `warning`, optional `current_excluded`, `next_at`, and `image`. Image contains
 string `id` and `history_id`, a bounded plain-text `title`/`origin`, optional
 `source_name` and `width`/`height`, and `preview_state`. Status-only polling uses
 generic image labels and `preview_state:not_requested`; retain details only for the matching service,
@@ -564,6 +564,14 @@ size (at most 2 MiB) and dimensions (at most 512×512). Missing/invalid previews
 `unavailable`/`invalid`; the client can keep controls usable without a thumbnail.
 An identity change during those reads discards the old details. No paths, raw
 provider diagnostics, settings, secrets or original file bytes are projected.
+
+`panora shell image-action save|exclude --instance ID --history ID --image-id ID
+[--socket PATH]` submits an explicit action for the observed accepted wallpaper.
+Save uses the configured save folder and the current settings revision. Exclude
+marks the image for future rotation. A changed service or wallpaper rejects the
+request. The bounded response contains `version`, `instance_id` and `outcome`,
+without the saved path. Success is `saved`, `already_saved` or `excluded`.
+If no destination is configured for Save, the outcome is `save_folder`.
 
 Clients can use the optional opaque `flow_revision` together with the instance,
 image and history identity to reconcile neighbors. Its presence also advertises

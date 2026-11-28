@@ -51,6 +51,17 @@ Scope {
                     console.log("PANORA_TEST " + JSON.stringify({pass: controller.actionError === ""}));
                     Qt.quit();
                 }
+            } else if (test.scenario === "save-displayed" || test.scenario === "exclude-stale-image") {
+                var save = test.scenario === "save-displayed";
+                if (!test.clicked && controller.snapshot.image && !controller.observing) {
+                    test.clicked = true;
+                    controller.act(save ? "save" : "exclude");
+                } else if (test.clicked && !controller.actionInFlight && controller.imageResult) {
+                    console.log("PANORA_TEST " + JSON.stringify({
+                        pass: controller.imageResult.key === (save ? "saved" : "imageChanged")
+                    }));
+                    Qt.quit();
+                }
             }
             if (test.elapsed > (test.scenario === "timeout" ? 10000 : 4000)) {
                 console.log("PANORA_TEST " + JSON.stringify({pass: false, reason: "timeout", scenario: test.scenario}));

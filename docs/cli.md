@@ -16,6 +16,7 @@
 | `config path`, `config check` | No | Locate or validate saved settings |
 | `history ls`, `history replay ID` | Yes | List accepted requests or replay an entry by its stable history ID |
 | `shell snapshot` | Reads it | Read bounded status/details for a thin desktop shell client |
+| `shell image-action` | Yes | Save or exclude the accepted wallpaper identified by the shell client |
 | `doctor` | No | Check configuration, desktop readiness and service connectivity |
 | `scan DIRECTORY` | No | Inspect local image headers against saved rules |
 | `debug set IMAGE` | No | Apply an image directly, outside playback history |

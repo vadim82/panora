@@ -30,6 +30,7 @@ ShellRoot {
             property var nextPreview: null
             property bool actionInFlight: false
             property string actionError: ""
+            property var imageResult: null
             property string lastAction: ""
             property int actions: 0
             property int refreshes: 0
@@ -85,12 +86,12 @@ ShellRoot {
                 compare(window.activeFocusItem.label, "Next wallpaper", "Arrow navigation preserves focus");
                 compare(popup.modeText, "", "The play icon communicates ordinary pause");
                 keyClick(Qt.Key_Tab);
-                compare(window.activeFocusItem.tooltipText, "Resume rotation");
+                compare(window.activeFocusItem.tooltipText, "Resume");
                 keyClick(Qt.Key_Space);
                 compare(transport.lastAction, "resume");
                 transport.snapshot = Object.assign({}, transport.snapshot, {paused:false, next_at:"2026-11-23T12:34:00Z"});
                 verify(popup.modeText.startsWith("Next change: "));
-                compare(window.activeFocusItem.tooltipText, "Pause rotation");
+                compare(window.activeFocusItem.tooltipText, "Pause");
                 keyClick(Qt.Key_Return);
                 compare(transport.lastAction, "pause");
                 keyClick(Qt.Key_Backtab, Qt.ShiftModifier);
@@ -113,7 +114,7 @@ ShellRoot {
                 popup.closed = false;
                 popup.focusFirst();
                 keyClick(Qt.Key_Tab);
-                compare(window.activeFocusItem.tooltipText, "Pause rotation");
+                compare(window.activeFocusItem.tooltipText, "Pause");
                 keyClick(Qt.Key_Tab);
                 compare(window.activeFocusItem.text, "×", "Healthy preview offers only playback and Close");
                 popup.focusFirst();
@@ -149,12 +150,29 @@ ShellRoot {
                 compare(popup.closed, true);
                 popup.cliConfigured = true;
                 transport.snapshot = {connected:true,instance_id:"one",paused:true,busy:false,uncertain:false,
-                    setup_required:false,can_previous:false,warning:false};
+                    setup_required:false,can_previous:false,warning:false,image:{id:"1",history_id:"first"}};
                 popup.width = 224;
                 popup.canOpenWindow = true;
                 popup.focusFirst();
                 keyClick(Qt.Key_Tab);
-                compare(window.activeFocusItem.text, "Resume rotation");
+                compare(window.activeFocusItem.tooltipText, "Resume");
+                var rotation = window.activeFocusItem;
+                compare(rotation.text, "", "Rotation uses an icon");
+                var arrows = findChild(popup, "arrowShortcuts");
+                verify(arrows.visible);
+                compare(arrows.text, "← Previous   → Next");
+                keyClick(Qt.Key_Tab);
+                var save = window.activeFocusItem;
+                compare(save.tooltipText, "Save");
+                compare(save.parent, rotation.parent, "Save shares the rotation row");
+                keyClick(Qt.Key_Return);
+                compare(transport.lastAction, "save");
+                keyClick(Qt.Key_Tab);
+                var exclude = window.activeFocusItem;
+                compare(exclude.tooltipText, "Exclude");
+                compare(exclude.parent, rotation.parent, "Exclude shares the rotation row");
+                keyClick(Qt.Key_Space);
+                compare(transport.lastAction, "exclude");
                 keyClick(Qt.Key_Tab);
                 compare(window.activeFocusItem.text, "Open Panora");
                 keyClick(Qt.Key_Return);
