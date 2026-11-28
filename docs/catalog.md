@@ -96,7 +96,9 @@ the actual bytes against saved rules.
 ## Catalog maintenance
 
 The service periodically reclaims obsolete memberships, checkpoints, and
-expired input retries in bounded batches. It retains memberships and checkpoints
+expired input retries in bounded batches. A sweep advances on one-second ticks
+between playback actions, then waits an hour before starting another pass. A
+settings revision change starts a new sweep. The service retains memberships and checkpoints
 touched in the past 24 hours and input retry deadlines from that same window.
 History, pending intent, and exclusion origins retain their memberships.
 Canonical image and content records stay in the database to keep identity and

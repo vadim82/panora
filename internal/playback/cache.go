@@ -74,6 +74,7 @@ func (s *Service) materializeSelection(ctx context.Context, choice playbackChoic
 	key := catalog.RetryKey{ProviderID: choice.identity.ProviderID, InputID: choice.identity.InputID, Revision: choice.identity.Revision, Scope: "materialization", ImageID: choice.identity.ImageID}
 	result, err := s.materializeImage(ctx, choice, config, key, selection)
 	if err == nil {
+		s.depletedInputs.CompareAndDelete(discoveryKey(key.ProviderID, key.InputID), key.Revision)
 		if !selection.speculative {
 			s.observeRetry(key, "materialization", nil)
 		}
@@ -81,7 +82,7 @@ func (s *Service) materializeSelection(ctx context.Context, choice playbackChoic
 	}
 	var deferred *retryDeferred
 	if errors.As(err, &deferred) || errors.Is(err, errExcluded) ||
-		selection.speculative && (ctx.Err() != nil || errors.Is(err, cache.ErrCapacity)) {
+		selection.speculative && (errors.Is(ctx.Err(), context.Canceled) || errors.Is(err, cache.ErrCapacity)) {
 		return result, err
 	}
 	// A disappeared local original can be probed by the next discovery or
@@ -90,6 +91,15 @@ func (s *Service) materializeSelection(ctx context.Context, choice playbackChoic
 		s.observeRetry(key, "materialization", err)
 	}
 	failure := refreshFailure(atStage("materialization", err))
+	// A healthy sibling may win before another original from this input
+	// gets a turn. Remember actual origin failures for the next real action.
+	switch failure.Code {
+	case "resolve_failed", "download_failed", "invalid_content", "filter_mismatch", "not_found", "unavailable", "timeout":
+		var limited *source.Error
+		if !errors.Is(ctx.Err(), context.Canceled) && !(errors.As(err, &limited) && limited.RetryAfterSeconds != nil && *limited.RetryAfterSeconds > 0) {
+			s.depletedInputs.Store(discoveryKey(key.ProviderID, key.InputID), key.Revision)
+		}
+	}
 	return result, &Error{Code: failure.Code, Message: failure.Stage + ": " + failure.Message}
 }
 
@@ -144,6 +154,13 @@ func (s *Service) materializeImage(ctx context.Context, choice playbackChoice, c
 	if !reused {
 		if err := s.checkRetry(key, "provider_metadata"); err != nil {
 			return choice, err
+		}
+		// An HTTPS-only candidate needs the CDN even if its resolver can
+		// still answer. Recheck after resolution for concurrently learned gates.
+		if candidate.Content == nil || candidate.Content.Kind == "https" {
+			if err := s.checkRetry(key, "provider_download"); err != nil {
+				return choice, err
+			}
 		}
 		var content source.Content
 		if themeOrigin != nil {

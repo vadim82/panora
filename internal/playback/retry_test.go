@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -296,4 +298,103 @@ func TestCachedSuccessDoesNotResetProviderBackoff(t *testing.T) {
 		}
 		s.Close()
 	})
+}
+
+type fixtureResolver struct {
+	source.Provider
+	resolve func(context.Context, source.ResolveParams) (source.Resolved, error)
+}
+
+func (p fixtureResolver) Resolve(ctx context.Context, params source.ResolveParams) (source.Resolved, error) {
+	return p.resolve(ctx, params)
+}
+
+func TestDownloadBackoffProtectsDetailsAndStillAllowsCacheAndLocal(t *testing.T) {
+	s, root := testService(t, &fakeWallpaperBackend{})
+	if err := os.WriteFile(s.request.ConfigPath, []byte(localTOML(root)+remoteSearchFixture), 0600); err != nil {
+		t.Fatal(err)
+	}
+	config, _, err := LoadConfig(s.request.ConfigPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var details, downloads atomic.Int32
+	cdn := httptest.NewTLSServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { downloads.Add(1) }))
+	defer cdn.Close()
+	revision := config.InputRevision("wallhaven", "remote")
+	add := func(name string) catalog.Identity {
+		t.Helper()
+		item := metadataCandidate(name)
+		id, err := s.store.EnsureImage(t.Context(), "wallhaven", "remote", revision, "", item)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	// A different original's CDN response closes the shared gate while the
+	// first candidate is between its detail lookup and download.
+	block := func() {
+		s.observeRetry(catalog.RetryKey{ProviderID: "wallhaven", InputID: "remote", Revision: revision, Scope: "materialization", ImageID: 47}, "download", source.Failure("rate_limited", "fake CDN"))
+	}
+	s.request.Providers = map[string]source.Provider{"wallhaven": fixtureResolver{Provider: metadataProvider{}, resolve: func(context.Context, source.ResolveParams) (source.Resolved, error) {
+		details.Add(1)
+		block()
+		return source.Resolved{Content: source.Content{Kind: "https", MediaKind: "image", URL: cdn.URL + "/image.png"}}, nil
+	}}}
+	for _, name := range []string{"in-flight", "blocked-one", "blocked-two"} {
+		_, err := s.materializeChoice(t.Context(), playbackChoice{identity: add(name)}, config)
+		var deferred *retryDeferred
+		if !errors.As(err, &deferred) {
+			t.Fatalf("%s did not stop at the download gate: %v", name, err)
+		}
+	}
+	cached := add("cached")
+	bytes, err := s.cache.Materialize(t.Context(), source.Content{Kind: "local", MediaKind: "image", Path: filepath.Join(root, "a.png")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = s.store.SaveCachedImage(t.Context(), cached.ImageID, catalog.CachedFile(bytes)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = s.materializeChoice(t.Context(), playbackChoice{identity: cached}, config); err != nil {
+		t.Fatalf("cached remote: %v", err)
+	}
+	localProvider := config.Providers[0]
+	input := providerInputs(localProvider, config.Filters.MaxDepth, sourceDefaultRules(config))[0]
+	if _, err = s.refreshInputCounts(t.Context(), localProvider, input, 1); err != nil {
+		t.Fatal(err)
+	}
+	candidates, err := s.store.Candidates(t.Context(), localProvider.ID, input.id, input.revision, 10)
+	if err != nil || len(candidates) == 0 {
+		t.Fatalf("missing local candidates: %v", err)
+	}
+	if _, err = s.materializeChoice(t.Context(), playbackChoice{identity: candidates[0].Identity}, config); err != nil {
+		t.Fatalf("unrelated local original: %v", err)
+	}
+	if details.Load() != 1 || downloads.Load() != 0 {
+		t.Fatalf("calls including the in-flight detail: details=%d downloads=%d", details.Load(), downloads.Load())
+	}
+}
+
+func TestSpeculativeCancellationLeavesRetryStateUntouched(t *testing.T) {
+	s, _, _ := configurationFixture(t, "version=1\n"+remoteSearchFixture)
+	config, _, _ := LoadConfig(s.request.ConfigPath)
+	id, err := s.store.EnsureImage(t.Context(), "wallhaven", "remote", config.InputRevision("wallhaven", "remote"), "", metadataCandidate("cancel"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	s.request.Providers = map[string]source.Provider{"wallhaven": fixtureResolver{resolve: func(context.Context, source.ResolveParams) (source.Resolved, error) {
+		cancel()
+		return source.Resolved{}, source.Failure("unavailable", "canceled transport")
+	}}}
+	selection := s.selectionContext()
+	selection.speculative = true
+	if _, err := s.materializeSelection(ctx, playbackChoice{identity: id}, config, selection); err == nil {
+		t.Fatal("canceled materialization succeeded")
+	}
+	if states, err := s.store.LoadRetries(t.Context()); err != nil || len(states) != 0 {
+		t.Fatalf("cancellation recorded an outage: %+v %v", states, err)
+	}
 }

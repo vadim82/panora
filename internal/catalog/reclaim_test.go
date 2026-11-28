@@ -133,8 +133,8 @@ func TestReclaimSweepContinuesPastCurrentRows(t *testing.T) {
 	if _, err := s.LookupCandidate(ctx, stale); err != nil {
 		t.Fatalf("first batch passed the scan limit: %v", err)
 	}
-	if _, _, err := s.ReclaimObsolete(ctx, inputs, cutoff, cursor); err != nil {
-		t.Fatal(err)
+	if next, _, err := s.ReclaimObsolete(ctx, inputs, cutoff, cursor); err != nil || next != (ReclaimCursor{}) {
+		t.Fatalf("bounded sweep did not finish: %+v, %v", next, err)
 	}
 	if _, err := s.LookupCandidate(ctx, stale); !errors.Is(err, sql.ErrNoRows) {
 		t.Fatalf("unseen local membership retained after complete scan: %v", err)

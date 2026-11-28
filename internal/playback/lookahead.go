@@ -30,7 +30,7 @@ type lookaheadKey struct {
 	cursorID          string
 	exclusionRevision uint64
 	backend           string
-	themeID           string
+	theme             themeKey
 }
 
 type lookaheadState struct {
@@ -46,9 +46,7 @@ func (s *Service) currentLookaheadKey(saved []byte) lookaheadKey {
 	if s.state.Cursor >= 0 {
 		key.cursorID = s.state.History[s.state.Cursor].ID
 	}
-	if theme := s.theme.observation.Load(); theme != nil && theme.enabled {
-		key.themeID = theme.active.ID
-	}
+	key.theme = s.theme.key(s.theme.observation.Load())
 	return key
 }
 

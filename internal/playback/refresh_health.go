@@ -91,19 +91,16 @@ func healthPriority(state string) int {
 
 // Only the coordinator reads mutable jobs. Published snapshots are immutable;
 // status never waits for providers, image inspection, or SQL.
-func (s *Service) publishDiscoveryHealth(config Config, jobs map[string]*discoverySchedule, running bool, configWarning string) {
-	if configWarning == "" {
-		s.observeSourceConfig(config)
-	}
-	providers := make([]ProviderRefreshHealth, 0, len(config.Providers))
+func (s *Service) publishDiscoveryHealth(projected []discoveryProvider, jobs map[string]*discoverySchedule, running bool, configWarning string) {
+	providers := make([]ProviderRefreshHealth, 0, len(projected))
 	warnings := []string{}
 	if configWarning != "" {
 		warnings = append(warnings, configWarning)
 	}
 	providerRetries, inputRetries := s.retrySnapshots()
 	remaining := maxHealthInputs
-	for _, p := range config.Providers {
-		inputs := providerInputs(p, config.Filters.MaxDepth, sourceDefaultRules(config))
+	for _, p := range projected {
+		inputs := p.inputs
 		summary := ProviderRefreshHealth{ID: p.ID, Enabled: p.Enabled, State: "disabled", TotalInputs: len(inputs), Inputs: []InputRefreshHealth{}, Retries: providerRetries[p.ID]}
 		if p.Enabled && len(inputs) == 0 {
 			summary.State = "empty"
