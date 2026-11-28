@@ -38,7 +38,7 @@ func TestShuffleDrawGivesEachDistinctImageOneInitialOutcome(t *testing.T) {
 				return index
 			}
 			return 0
-		})
+		}, &candidateRound{blocked: map[string]bool{}})
 		candidate, ok := next()
 		if !ok || picked[candidate.Identity.ImageID] {
 			t.Fatalf("outcome %d repeated an image or returned no image: %+v", index, candidate)
@@ -54,7 +54,7 @@ func TestShuffleDrawRetriesAlternateMembershipAfterOtherImages(t *testing.T) {
 	first := fairnessPool("wallhaven", "first", 2)
 	overlap := slices.Clone(first[:1])
 	overlap[0].Identity.InputID = "overlap"
-	next := shuffleDraw([]providerPool{{id: "wallhaven", inputs: []inputPool{first, overlap}}}, func(int) int { return 0 })
+	next := shuffleDraw([]providerPool{{id: "wallhaven", inputs: []inputPool{first, overlap}}}, func(int) int { return 0 }, &candidateRound{blocked: map[string]bool{}})
 	for _, want := range []struct {
 		id    int64
 		input string
@@ -76,7 +76,7 @@ func TestShuffleDrawGivesAnotherProviderATurnAfterFailure(t *testing.T) {
 		remote[i].Identity.ImageID++
 	}
 	pools := []providerPool{{id: "local", inputs: []inputPool{local}}, {id: "wallhaven", inputs: []inputPool{remote}}}
-	next := shuffleDraw(pools, func(n int) int { return n - 1 })
+	next := shuffleDraw(pools, func(n int) int { return n - 1 }, &candidateRound{blocked: map[string]bool{}})
 	first, ok := next()
 	if !ok || first.Identity.ProviderID != "wallhaven" {
 		t.Fatalf("initial draw did not choose Wallhaven: %+v", first)

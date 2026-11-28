@@ -29,7 +29,7 @@ func TestFairDrawChoosesProvidersAndInputsBeforeCandidateCounts(t *testing.T) {
 		t.Run(fmt.Sprint(remote), func(t *testing.T) {
 			pools := []providerPool{{id: "local", inputs: []inputPool{fairnessPool("local", "large-a", 1000), fairnessPool("local", "large-b", 1000)}}, {id: "wallhaven", inputs: []inputPool{fairnessPool("wallhaven", "small", 10)}}}
 			var sizes []int
-			chosen, ok := drawCandidate(pools, map[string]bool{}, func(n int) int {
+			chosen, ok := drawCandidate(pools, &candidateRound{blocked: map[string]bool{}}, func(n int) int {
 				sizes = append(sizes, n)
 				if len(sizes) == 1 && remote {
 					return 1
@@ -51,18 +51,18 @@ func TestFairDrawChoosesProvidersAndInputsBeforeCandidateCounts(t *testing.T) {
 
 func TestFairDrawExhaustsCandidatesAndTriesOtherProviderBeforeRetry(t *testing.T) {
 	pools := []providerPool{{id: "local", inputs: []inputPool{fairnessPool("local", "home", 2)}}, {id: "wallhaven", inputs: []inputPool{fairnessPool("wallhaven", "nature", 1)}}}
-	blocked := map[string]bool{"local": true}
-	chosen, ok := drawCandidate(pools, blocked, func(int) int { return 0 })
+	round := &candidateRound{blocked: map[string]bool{"local": true}}
+	chosen, ok := drawCandidate(pools, round, func(int) int { return 0 })
 	if !ok || chosen.Identity.ProviderID != "wallhaven" {
 		t.Fatal("failed provider retried before another available provider")
 	}
 	for i := 0; i < 2; i++ {
-		chosen, ok = drawCandidate(pools, blocked, func(int) int { return 0 })
+		chosen, ok = drawCandidate(pools, round, func(int) int { return 0 })
 		if !ok || chosen.Identity.ProviderID != "local" {
 			t.Fatal("did not fall back to remaining local candidates")
 		}
 	}
-	if _, ok := drawCandidate(pools, blocked, func(int) int { return 0 }); ok {
+	if _, ok := drawCandidate(pools, round, func(int) int { return 0 }); ok {
 		t.Fatal("exhausted candidate selected twice")
 	}
 }
