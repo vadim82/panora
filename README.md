@@ -4,22 +4,22 @@
 [![Latest release](https://img.shields.io/github/v/release/vadim82/panora)](https://github.com/vadim82/panora/releases/latest)
 [![MIT License](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-**A wallpaper rotator for Omarchy and Apple silicon Macs.**
+**A desktop wallpaper rotator for Apple silicon Macs and Omarchy.**
 
 Keep your favorite wallpapers in rotation while discovering new ones. Mix local folders,
 saved Wallhaven searches, and saved Alpha Coders searches. Decide which images
 qualify for your screen, and let Panora change the wallpaper in the background.
 On Omarchy, the active theme’s wallpapers can join the same rotation.
 
-[Install on Omarchy](#install-on-omarchy) ·
 [Install on macOS](#install-on-macos-apple-silicon) ·
+[Install on Omarchy](#install-on-omarchy) ·
 [What Panora can do](#what-panora-can-do)
 
-[![Panora’s Omarchy bar popup shows angled Previous and Next wallpapers, their source details, and the active Omarchy theme.](assets/screenshots/panora-bar-cover-flow.gif)](assets/screenshots/panora-bar-cover-flow.mp4)
+[![Panora’s desktop app shows the current wallpaper between angled Previous and Next previews, with tabs for Sources and History.](assets/screenshots/panora-cover-flow.gif)](assets/screenshots/panora-demo.mp4)
 
-[Watch Cover Flow from the Omarchy bar](assets/screenshots/panora-bar-cover-flow.mp4).
-The [desktop app demo](assets/screenshots/panora-demo.mp4) shows the full window
-and History controls.
+The [desktop app demo](assets/screenshots/panora-demo.mp4) shows wallpaper
+rotation, source settings, and History on Omarchy. See the
+[macOS appearance preview](#install-on-macos-apple-silicon) below.
 
 ## What Panora can do
 
@@ -67,6 +67,38 @@ Install a trusted external provider with `panora provider install DIRECTORY`
 and restart Panora’s service. Providers with a compatible editor manifest can
 expose their settings in **Sources**. [Provider guide and protocol](docs/providers/README.md#custom-provider-programs)
 
+## Install on macOS (Apple silicon)
+
+Panora has a native Mac window and menu bar controls. Turn on **Start Panora at
+login** in Settings to start rotation automatically. Your current wallpaper
+follows you as you visit ordinary Desktops in Spaces. [macOS guide](docs/macos.md) · [Platform coverage](docs/status.md)
+
+![Panora’s macOS light appearance shows canyon wallpaper previews and the Resume rotation control.](assets/screenshots/panora-macos-appearance.png)
+
+Panora’s macOS light appearance in the browser preview, using sample wallpapers.
+
+### Install with Homebrew
+
+Install Panora by its full formula name to trust only Panora from this tap.
+
+```sh
+brew tap vadim82/panora https://github.com/vadim82/panora.git
+brew install vadim82/panora/panora
+open "$(brew --prefix vadim82/panora/panora)/libexec/Panora.app"
+```
+
+See the [macOS user guide](docs/macos.md#install-with-homebrew-on-apple-silicon)
+for upgrades and removal.
+
+### Download from GitHub Releases
+
+Download the ad-hoc signed preview from
+[GitHub Releases](https://github.com/vadim82/panora/releases/latest) for Apple
+silicon Macs running macOS 26.7.2 or later. The release notes explain the
+checksum and what to expect from Gatekeeper when opening the preview.
+
+For local development, see [building `Panora.app` from source](docs/macos-development.md#build-and-install).
+
 ## Install on Omarchy
 
 ### Install with yay
@@ -102,35 +134,7 @@ the active theme’s wallpapers, and the app follows the theme’s colors. On
 Omarchy 4.5, the package adds playback controls to the bar on first use.
 
 See [Omarchy setup and removal](integrations/omarchy/README.md#install-from-the-marketplace)
-for managing or removing the bar widget.
-
-## Install on macOS (Apple silicon)
-
-Panora has a native Mac window and menu bar controls. Turn on **Start Panora at
-login** in Settings to start rotation automatically. Your current wallpaper
-follows you as you visit ordinary Desktops in Spaces. [macOS guide](docs/macos.md) · [Platform coverage](docs/status.md)
-
-### Install with Homebrew
-
-Install Panora by its full formula name to trust only Panora from this tap.
-
-```sh
-brew tap vadim82/panora https://github.com/vadim82/panora.git
-brew install vadim82/panora/panora
-open "$(brew --prefix vadim82/panora/panora)/libexec/Panora.app"
-```
-
-See the [macOS user guide](docs/macos.md#install-with-homebrew-on-apple-silicon)
-for upgrades and removal.
-
-### Download from GitHub Releases
-
-Download the ad-hoc signed preview from
-[GitHub Releases](https://github.com/vadim82/panora/releases/latest) for Apple
-silicon Macs running macOS 26.7.2 or later. The release notes explain the
-checksum and what to expect from Gatekeeper when opening the preview.
-
-For local development, see [building `Panora.app` from source](docs/macos-development.md#build-and-install).
+for managing or removing the bar widget. [Watch the Omarchy bar widget demo](assets/screenshots/panora-bar-cover-flow.mp4).
 
 ## Documentation and contributing
 
