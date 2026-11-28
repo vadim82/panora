@@ -53,8 +53,11 @@
   color: var(--muted);
 }
 .source-health-card[data-attention='true'] > .source-card-heading > .source-state {
-  color: var(--ink);
+  color: var(--danger-ink);
   font-weight: 500;
+}
+.source-health .source-health-card[data-attention='true'] {
+  border-color: var(--danger-ink);
 }
 .source-health .input-health {
   padding: 14px 0 0;
@@ -80,7 +83,8 @@
 .source-counts {
   color: var(--ink);
 }
-.source-failure {
+.source-health .source-failure {
+  color: var(--danger-ink);
   max-width: 68ch;
 }
 .source-health-actions {
@@ -117,7 +121,7 @@
 .source-retry {
   margin-top: 10px;
   padding-left: 12px;
-  border-left: 2px solid var(--line);
+  border-left: 2px solid var(--danger-ink);
 }
 #provider-read-notice {
   font-size: 12px;

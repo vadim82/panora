@@ -152,11 +152,12 @@ In Automatic presentation, native theme stills fill the display as they do in
 Omarchy. Choose Fit to show the whole image without cropping.
 
 Use **Rename** to set a display name or clear it to show the search terms or
-**Wallhaven**. Use **More settings** to adjust sort direction, pages and refresh
-timing.
+**Wallhaven**. Use **More settings** to adjust sort direction and the page limit.
 
-Open **Source troubleshooting** to see **Source status**. For each enabled
-saved Wallhaven search, the catalog count shows how many candidates Panora has
+Open **Source troubleshooting** to see **Source status** for enabled sources.
+Warnings name the failure and show when Panora can check again if a retry time
+is available. A provider-wide retry appears once above the affected inputs.
+For each enabled saved Wallhaven search, the catalog count shows how many candidates Panora has
 discovered and how many are eligible under the saved rules and exclusions.
 If the screen shape can't be resolved, the discovered total is still shown.
 The latest check's inspected count is reported separately. Catalog counts
@@ -171,8 +172,8 @@ the affected catalog. Saving or discarding the draft clears the estimate.
 
 **Show Wallhaven URL** gives you a browser URL you can copy. Panora applies
 local eligibility rules after discovery and validates originals when selecting
-wallpapers. The **Check sources** shortcut on Now opens and focuses the
-disclosure.
+wallpapers. Now names the affected provider and its failure, and the
+**Check sources** shortcut opens and focuses the troubleshooting disclosure.
 
 A rejected rotation change retains the saved value and offers **Retry** in
 the row’s actions. A revision conflict

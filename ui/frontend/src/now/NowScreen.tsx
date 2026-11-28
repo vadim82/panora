@@ -374,7 +374,7 @@ export function NowScreen() {
       )}
     </section>
   );
-  const warning = sourceAttention(status?.providers);
+  const warning = sourceAttention(status?.providers, config);
   const serviceWarnings = playbackWarnings(status?.warnings);
   const serviceWarning = ui.connected && serviceWarnings.length > 0 && (
     <div className="provider-summary" data-warning="true">
@@ -644,7 +644,9 @@ export function NowScreen() {
       </footer>
       {ui.connected && warning && (
         <div id="provider-summary" className="provider-summary" data-warning="true">
-          <p id="provider-warning">{warning}</p>
+          <p id="provider-warning" role="status">
+            {warning}
+          </p>
           <Button
             onClick={() => {
               ui.navigate('providers');

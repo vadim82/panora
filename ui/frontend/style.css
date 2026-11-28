@@ -282,7 +282,9 @@ figcaption {
   flex-shrink: 0;
 }
 .provider-summary[data-warning='true'] {
-  background: var(--warning-tint);
+  background: var(--surface);
+  border-top-color: var(--danger-ink);
+  color: var(--danger-ink);
 }
 #rotation {
   font-size: 12px;

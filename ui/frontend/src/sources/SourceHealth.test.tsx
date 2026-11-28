@@ -49,6 +49,7 @@ describe('Source health', () => {
         enabled: true,
         state: 'empty',
         inputs: [
+          { id: 'saved-disabled-folder', state: 'disabled' },
           {
             id: 'folder-1',
             state: 'empty',
@@ -61,12 +62,21 @@ describe('Source health', () => {
         id: 'wallhaven',
         enabled: true,
         state: 'retrying',
+        retries: [
+          {
+            scope: 'provider_metadata',
+            attempts: 2,
+            next_retry: '2026-11-01T13:00:00Z',
+            failure: { code: 'rate_limited', message: 'Please wait' },
+          },
+        ],
         inputs: [
           {
             id: 'search-private-id',
             state: 'retrying',
             counts: { scope: 'metadata', inspected: 8, known_eligible: null },
             failure: { code: 'rate_limited', message: 'Private transport details' },
+            next_refresh: '2026-11-01T13:00:00Z',
             retries: [
               {
                 scope: 'provider',
@@ -78,10 +88,23 @@ describe('Source health', () => {
           },
         ],
       },
+      {
+        id: 'alpha-coders',
+        enabled: true,
+        state: 'disabled',
+        inputs: [{ id: 'disabled-search', state: 'disabled' }],
+      },
     ];
     mock.Status.mockResolvedValue({
       ...structuredClone(snapshot),
-      status: { ...snapshot.status, providers },
+      status: {
+        ...snapshot.status,
+        providers,
+        refresh_warnings: [
+          'wallhaven/search-private-id [rate_limited]: Private transport details',
+          'A separate service notice.',
+        ],
+      },
     });
     mock.Configuration.mockResolvedValue({
       configuration: {
@@ -109,8 +132,16 @@ describe('Source health', () => {
     expect(screen.getByRole('heading', { name: 'Quiet landscapes' })).toBeVisible();
     expect(screen.getByText(/8 inspected in the latest check/)).toBeVisible();
     expect(screen.getAllByText(/Matching images not yet verified/)).toHaveLength(2);
-    expect(screen.getAllByText(/service will respect its retry time/).length).toBeGreaterThan(0);
-    expect(screen.getByText(/Retry at/)).toBeVisible();
+    const warning = screen.getByText('Wallhaven reached its API rate limit.');
+    expect(warning).toBeVisible();
+    expect(warning.closest('li')).toHaveAttribute('data-attention', 'true');
+    expect(screen.getByText(/Can check again at/)).toBeVisible();
+    expect(screen.getAllByText('Retry details')).toHaveLength(1);
+    expect(screen.queryByRole('heading', { name: 'Alpha Coders' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Wallpaper folder' })).not.toBeInTheDocument();
+    expect(screen.queryByText(/Private transport details/)).not.toBeInTheDocument();
+    await user.click(screen.getByText('Service notices', { selector: 'summary' }));
+    expect(screen.getByText('A separate service notice.')).toBeVisible();
     expect(
       screen.queryByRole('button', { name: /retry now|cancel check/i }),
     ).not.toBeInTheDocument();
@@ -126,11 +157,7 @@ describe('Source health', () => {
     await user.click(screen.getByRole('button', { name: 'Review folder' }));
     await waitFor(() => expect(screen.getByText('Folder editor is open')).toBeVisible());
     await user.click(screen.getByRole('button', { name: 'Refresh status' }));
-    expect(
-      await screen.findByText(
-        /Status refreshed. Automatic source checks and retry times are unchanged/,
-      ),
-    ).toBeVisible();
+    expect(await screen.findByText('Status refreshed.')).toBeVisible();
     expect(mock.Action).not.toHaveBeenCalled();
     expect(mock.UpdateConfiguration).not.toHaveBeenCalled();
   });
@@ -178,9 +205,7 @@ describe('Source health', () => {
     });
     await mount();
     expect(screen.getByText(/Folder access is unavailable/)).toBeVisible();
-    expect(
-      screen.getByText(/rejected authentication. Credential editing is not available/),
-    ).toBeVisible();
+    expect(screen.getByText(/rejected its credentials/)).toBeVisible();
     expect(screen.getByText(/its bytes are invalid/)).toBeVisible();
     const detail = screen.getAllByText('Check details')[0];
     await user.click(detail);
