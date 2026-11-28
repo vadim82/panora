@@ -25,7 +25,7 @@ the same scheduler when a source is enabled. See the
 | `internal/omarchytheme` | Read-only active theme state, palette and still enumeration |
 | `internal/sources/*` | Local traversal, Wallhaven and Alpha Coders metadata implementations |
 | `internal/desktop` | Backend readiness, Fit preparation and wallpaper application |
-| `internal/localfiles`, `internal/filelock` | Shared path checks and advisory locks |
+| `internal/localfiles`, `internal/filelock` | Shared regular-file checks for image reads, path checks and advisory locks |
 
 The CLI injects provider implementations into playback through the provider
 interface. The installed service starts the local provider from its own
@@ -178,12 +178,13 @@ Selection makes at most 32 attempts of up to four seconds each. See
 
 ## Upcoming wallpaper preparation
 
-The playback service queues up to ten upcoming choices after it has an accepted
-wallpaper, preparing up to five originals within the cache budget. Eligible
-forward History takes priority. Fresh choices use the saved rotation mode and
-committed catalog. Only prepared choices are exposed for preview. Preparing
-them validates image bytes, warms thumbnails, and protects the current and
-prepared originals during the preparation pass.
+After a wallpaper is accepted, playback prepares up to five upcoming originals
+within the cache budget. Eligible forward History takes priority. When a refill
+needs fresh choices, it loads and filters the committed candidate pool once
+and draws from it using the saved rotation mode. Each prepared original and
+its thumbnail become available as soon as validation completes. Preparation
+protects the current and already prepared originals from eviction during the
+pass. Clients can preview the first two positions.
 
 The worker wakes on playback, discovery completion, and configuration or theme
 changes. Navigation cancels in-progress preparation before entering the

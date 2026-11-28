@@ -140,7 +140,8 @@ func (s *Service) materializeImage(ctx context.Context, choice playbackChoice, c
 			return choice, err
 		}
 	}
-	if !ok || err != nil {
+	reused := ok && err == nil
+	if !reused {
 		if err := s.checkRetry(key, "provider_metadata"); err != nil {
 			return choice, err
 		}
@@ -176,8 +177,10 @@ func (s *Service) materializeImage(ctx context.Context, choice playbackChoice, c
 		return choice, fmt.Errorf("Omarchy theme still changed during playback selection")
 	}
 	record := catalog.CachedFile{Path: result.Path, Hash: result.Hash, Width: result.Width, Height: result.Height, Bytes: result.Bytes}
-	if err := s.store.SaveCachedImage(ctx, choice.identity.ImageID, record); err != nil {
-		return choice, fmt.Errorf("record cached image: %w", err)
+	if !reused || record != cached {
+		if err := s.store.SaveCachedImage(ctx, choice.identity.ImageID, record); err != nil {
+			return choice, fmt.Errorf("record cached image: %w", err)
+		}
 	}
 	if selection.exclusions.Contains(choice.identity.ImageID, result.Hash) {
 		return choice, errExcluded

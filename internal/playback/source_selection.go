@@ -27,64 +27,49 @@ type providerPool struct {
 	inputs []inputPool
 }
 
-// drawCandidate gives each nonempty provider and then each input equal weight.
-// A failing provider gets at most one attempt per round before healthy fallback.
-func drawCandidate(pools []providerPool, blocked map[string]bool, draw func(int) int) (catalog.Candidate, bool) {
-	available := []int{}
+// Balance draws a provider, an input and then a membership with equal weight
+// at each level. Discard aliases within the selected input so an overlap
+// cannot reduce the chances of that input's remaining images.
+func drawCandidate(pools []providerPool, round *candidateRound, draw func(int) int) (catalog.Candidate, bool) {
+	var providers []int
 	for i, p := range pools {
-		if blocked[p.id] {
-			continue
+		if !round.blocked[p.id] && slices.ContainsFunc(p.inputs, func(input inputPool) bool { return len(input) > 0 }) {
+			providers = append(providers, i)
 		}
-		for _, input := range p.inputs {
+	}
+	for len(providers) > 0 {
+		pi := draw(len(providers))
+		provider := &pools[providers[pi]]
+		var inputs []int
+		for i, input := range provider.inputs {
 			if len(input) > 0 {
-				available = append(available, i)
-				break
+				inputs = append(inputs, i)
 			}
 		}
-	}
-	if len(available) == 0 && len(blocked) > 0 {
-		clear(blocked)
-		return drawCandidate(pools, blocked, draw)
-	}
-	if len(available) == 0 {
-		return catalog.Candidate{}, false
-	}
-	pi := available[draw(len(available))]
-	inputs := []int{}
-	for i, input := range pools[pi].inputs {
-		if len(input) > 0 {
-			inputs = append(inputs, i)
-		}
-	}
-	ii := inputs[draw(len(inputs))]
-	candidates := pools[pi].inputs[ii]
-	ci := draw(len(candidates))
-	candidate := candidates[ci]
-	pools[pi].inputs[ii] = append(candidates[:ci], candidates[ci+1:]...)
-	blocked[pools[pi].id] = true
-	return candidate, true
-}
-
-func filterPools(pools []providerPool, keep func(catalog.Candidate) bool) []providerPool {
-	result := []providerPool{}
-	for _, p := range pools {
-		next := providerPool{id: p.id}
-		for _, input := range p.inputs {
-			var group inputPool
-			for _, c := range input {
-				if keep(c) {
-					group = append(group, c)
+		for len(inputs) > 0 {
+			ii := draw(len(inputs))
+			input := &provider.inputs[inputs[ii]]
+			for len(*input) > 0 {
+				i := draw(len(*input))
+				candidate := (*input)[i]
+				// Swap with the head to remove a membership in constant time.
+				(*input)[i] = (*input)[0]
+				(*input)[0] = catalog.Candidate{}
+				*input = (*input)[1:]
+				if !queuedCandidate(candidate, round.queued) {
+					round.blocked[provider.id] = true
+					return candidate, true
 				}
 			}
-			if len(group) > 0 {
-				next.inputs = append(next.inputs, group)
-			}
+			inputs = slices.Delete(inputs, ii, ii+1)
 		}
-		if len(next.inputs) > 0 {
-			result = append(result, next)
-		}
+		providers = slices.Delete(providers, pi, pi+1)
 	}
-	return result
+	if len(round.blocked) > 0 {
+		clear(round.blocked)
+		return drawCandidate(pools, round, draw)
+	}
+	return catalog.Candidate{}, false
 }
 
 type providerInput struct {
@@ -207,7 +192,7 @@ func (s *Service) selectionPools(ctx context.Context, config Config, budget int,
 				return nil, err
 			}
 			remaining -= len(candidates)
-			var input inputPool
+			input := candidates[:0]
 			for _, c := range candidates {
 				if selection.exclusions.Contains(c.Identity.ImageID, c.Hash) {
 					continue
@@ -282,25 +267,44 @@ func (s *Service) selectFresh(ctx context.Context, config Config, warn func(stri
 		current.identity = s.state.History[i].Identity
 		current.hash, _ = s.store.ContentHash(ctx, current.identity.ImageID)
 	}
-	return s.selectAlternative(ctx, config, warn, selection, current, playbackChoice{}, true)
+	return s.selectAlternative(ctx, config, warn, selection, current)
 }
 
-// The background draw can exclude one additional slot and never repeats the
-// accepted image when it runs out of distinct alternatives.
-func (s *Service) selectAlternative(ctx context.Context, config Config, warn func(string), selection selectionContext, current, extra playbackChoice, allowRepeat bool) (playbackChoice, *Error) {
+type candidateRound struct {
+	blocked map[string]bool
+	queued  []playbackChoice
+}
+
+type freshSelection struct {
+	round       candidateRound
+	next        func() (catalog.Candidate, bool)
+	repeat      func() (catalog.Candidate, bool)
+	counts      map[string]int
+	currentHash string
+}
+
+func (s *Service) selectAlternative(ctx context.Context, config Config, warn func(string), selection selectionContext, current playbackChoice) (playbackChoice, *Error) {
+	fresh, err := s.loadFreshSelection(ctx, config, warn, selection, current)
+	if err != nil {
+		return playbackChoice{}, err
+	}
+	return s.drawFreshChoice(ctx, config, warn, selection, fresh)
+}
+
+func (s *Service) loadFreshSelection(ctx context.Context, config Config, warn func(string), selection selectionContext, current playbackChoice) (*freshSelection, *Error) {
 	draw := selection.draw
 	if draw == nil {
 		draw = rand.IntN
 	}
 	pools, err := s.selectionPools(ctx, config, maxCatalogCandidates, warn, selection)
 	if errors.Is(err, catalog.ErrCandidateLimit) {
-		return playbackChoice{}, &Error{Code: "catalog_failed", Message: fmt.Sprintf("enabled inputs exceed the %d-candidate selection budget; narrow folders or searches", maxCatalogCandidates)}
+		return nil, &Error{Code: "catalog_failed", Message: fmt.Sprintf("enabled inputs exceed the %d-candidate selection budget; narrow folders or searches", maxCatalogCandidates)}
 	}
 	if err != nil {
-		return playbackChoice{}, &Error{Code: "catalog_failed", Message: err.Error()}
+		return nil, &Error{Code: "catalog_failed", Message: err.Error()}
 	}
 	if len(pools) == 0 && s.Status().Refreshing {
-		return playbackChoice{}, &Error{Code: "discovery_pending", Message: "checking configured inputs; no matching images are ready yet"}
+		return nil, &Error{Code: "discovery_pending", Message: "checking configured inputs; no matching images are ready yet"}
 	}
 	if len(pools) == 0 && !selection.speculative {
 		var inputs [][]catalog.Identity
@@ -323,27 +327,59 @@ func (s *Service) selectAlternative(ctx context.Context, config Config, warn fun
 			s.requestDiscovery(chosen[draw(len(chosen))], 0)
 		}
 	}
-	currentID, currentHash := current.identity.ImageID, current.hash
-	extraID, extraHash := extra.identity.ImageID, extra.hash
-	if extraID > 0 {
-		pools = filterPools(pools, func(c catalog.Candidate) bool {
-			return c.Identity.ImageID != extraID && (extraHash == "" || c.Hash != extraHash)
-		})
+	// Partition once. Reuse the candidate backing arrays for alternatives;
+	// only ordinary playback needs the current-content fallback.
+	var repeats []providerPool
+	for i := range pools {
+		var repeatInputs []inputPool
+		for j, input := range pools[i].inputs {
+			alternatives := input[:0]
+			var same inputPool
+			for _, c := range input {
+				if queuedCandidate(c, selection.queued) {
+					continue
+				}
+				if c.Identity.ImageID == current.identity.ImageID || current.hash != "" && c.Hash == current.hash {
+					if !selection.speculative {
+						same = append(same, c)
+					}
+				} else {
+					alternatives = append(alternatives, c)
+				}
+			}
+			pools[i].inputs[j] = alternatives
+			if len(same) > 0 {
+				repeatInputs = append(repeatInputs, same)
+			}
+		}
+		if len(repeatInputs) > 0 {
+			repeats = append(repeats, providerPool{id: pools[i].id, inputs: repeatInputs})
+		}
 	}
-	repeats := filterPools(pools, func(c catalog.Candidate) bool {
-		return c.Identity.ImageID == currentID || currentHash != "" && c.Hash == currentHash
-	})
-	pools = filterPools(pools, func(c catalog.Candidate) bool {
-		return c.Identity.ImageID != currentID && (currentHash == "" || c.Hash != currentHash) && !queuedCandidate(c, selection.queued)
-	})
-	counts := candidateCounts(pools)
-	drawNext, drawRepeat := freshDraws(config.Playback.RotationMode, pools, repeats, draw)
+	fresh := &freshSelection{counts: candidateCounts(pools), currentHash: current.hash, round: candidateRound{blocked: map[string]bool{}}}
+	fresh.next = newCandidateDraw(config.Playback.RotationMode, pools, draw, &fresh.round)
+	if !selection.speculative {
+		// Grouped shuffle repeats have their own provider-failure round.
+		round := &fresh.round
+		if config.Playback.RotationMode == rotationShuffleAllImages {
+			round = &candidateRound{blocked: map[string]bool{}}
+		}
+		fresh.repeat = newCandidateDraw(config.Playback.RotationMode, repeats, draw, round)
+	}
+	return fresh, nil
+}
+
+func (s *Service) drawFreshChoice(ctx context.Context, config Config, warn func(string), selection selectionContext, fresh *freshSelection) (playbackChoice, *Error) {
+	// Failure fallback lasts one choice. Each newly prepared slot starts
+	// with all eligible providers and the memberships left in this refill.
+	clear(fresh.round.blocked)
+	fresh.round.queued = selection.queued
 	var repeat *playbackChoice
 	hadFailure := false
 	for attempts := 0; attempts < maxSelectionAttempts && ctx.Err() == nil; attempts++ {
-		candidate, ok := drawNext()
+		candidate, ok := fresh.next()
 		if !ok {
-			if !allowRepeat {
+			if fresh.repeat == nil {
 				break
 			}
 			if repeat != nil && !hadFailure {
@@ -352,14 +388,14 @@ func (s *Service) selectAlternative(ctx context.Context, config Config, warn fun
 			if hadFailure {
 				break
 			}
-			candidate, ok = drawRepeat()
+			candidate, ok = fresh.repeat()
 			if !ok {
 				break
 			}
 		}
 		attemptCtx, cancel := context.WithTimeout(ctx, 4*time.Second)
 		identity := candidate.Identity
-		choice, err := s.materializeSelection(attemptCtx, playbackChoice{identity: identity, sourceID: identity.InputID, historyIndex: -1, candidates: counts[discoveryKey(identity.ProviderID, identity.InputID)]}, config, selection)
+		choice, err := s.materializeSelection(attemptCtx, playbackChoice{identity: identity, sourceID: identity.InputID, historyIndex: -1, candidates: fresh.counts[discoveryKey(identity.ProviderID, identity.InputID)]}, config, selection)
 		cancel()
 		if err != nil {
 			var typed *Error
@@ -370,10 +406,10 @@ func (s *Service) selectAlternative(ctx context.Context, config Config, warn fun
 			warn(candidate.Identity.ProviderID + ": " + err.Error())
 			continue
 		}
-		if extraHash != "" && choice.hash == extraHash || queuedCandidate(catalog.Candidate{Identity: choice.identity, Hash: choice.hash}, selection.queued) {
+		if queuedCandidate(catalog.Candidate{Identity: choice.identity, Hash: choice.hash}, selection.queued) {
 			continue
 		}
-		if currentHash != "" && choice.hash == currentHash {
+		if fresh.currentHash != "" && choice.hash == fresh.currentHash {
 			repeat = &choice
 			continue
 		}

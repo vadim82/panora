@@ -100,9 +100,15 @@ and display, with the same decoded pixels as compressed PNGs. Larger files
 can reach the byte limit sooner. See the
 [Fit encoding comparison](verification.md#fit-encoding-comparison).
 
-PNGs are encoded completely before atomic publication under a SHA-256 content
-name. Identical encoded bytes reuse the same path. Originals are never
-overwritten. Failed encoding or publication removes temporary files. A later
+For repeat Fit requests, Panora hashes the input bytes and looks up the render by
+source hash, output dimensions, enlargement setting, and renderer version. A
+verified hit refreshes the file's age without opening an image decoder or
+rewriting the PNG. Missing or corrupt renders are regenerated. Diagnostic inputs
+larger than 128 MiB use the direct render path.
+
+Panora publishes complete PNGs atomically. The filename records the lookup key
+and the SHA-256 digest of the rendered bytes. Original files keep their contents
+and paths. Failed encoding or publication removes temporary files. A later
 monitor or setter failure can leave a complete unused result.
 
 Omarchy's background link points to the PNG; keep it after Panora exits and across
@@ -115,10 +121,11 @@ protected. If protected artifacts alone exceed the budget, application fails
 instead of removing them. Preparation can temporarily exceed the budget by one
 image; a crash or cancellation is cleaned up on a later Fit application.
 
-Only regular lowercase SHA-256-named PNGs and `.fit-<digits>.png` temporary files
-in Panora's rendered directory are managed. Stale temporary files are removed;
-unknown files, directories, and symlinks are left alone and do not count toward
-the quota. Crop and other backends do not generate Fit files or run this cleanup.
+Panora manages regular PNGs named with a lowercase SHA-256 lookup key and
+digest separated by a hyphen, older single-digest PNGs, and its
+`.fit-<digits>.png` temporary files. Cleanup removes stale temporary files.
+Unknown files, directories, and symlinks stay outside the quota. Crop and other
+backends skip Fit generation and cleanup.
 
 To protect the displayed image, cleanup resolves the native setter's
 `~/.local/state/omarchy/current/background` link, independently of `XDG_STATE_HOME`.

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -124,41 +125,64 @@ func TestLookaheadUsesTwoWarmedChoicesAcrossDelayedNext(t *testing.T) {
 	}
 }
 
-func TestLookaheadKeepsTenDistinctChoicesAndWarmsOnlyFive(t *testing.T) {
-	s, root := testService(t, &fakeWallpaperBackend{})
-	for i := range 12 {
-		writeScanImage(t, filepath.Join(root, fmt.Sprintf("future-%d.png", i)), 3+i, 2)
-	}
-	first := act(t, s, "next")
-	s.StartLookahead()
-	var ready []playbackChoice
-	awaitLookahead(t, s, func(Status) bool {
-		s.actionMu.Lock()
-		defer s.actionMu.Unlock()
-		if len(s.lookahead.choices)+len(s.lookahead.planned) != 10 {
-			return false
-		}
-		seen := map[int64]bool{first.Current.ImageID: true}
-		for i, choice := range append(append([]playbackChoice{}, s.lookahead.choices...), s.lookahead.planned...) {
-			if seen[choice.identity.ImageID] || (choice.path != "") != (i < 5) {
-				t.Fatalf("duplicate or incorrectly cached choice at slot %d: %+v", i, choice)
+// Reusing the pool must not carry the previous successful slot's provider
+// penalty into the next draw. Newly discovered content aliases still count
+// only once in the prepared originals.
+func TestLookaheadRefillPreservesFreshDrawWeightsAndDistinctContent(t *testing.T) {
+	for _, mode := range []string{rotationBalanceSources, rotationShuffleAllImages} {
+		t.Run(mode, func(t *testing.T) {
+			root := t.TempDir()
+			for i := range 7 {
+				writeScanImage(t, filepath.Join(root, fmt.Sprintf("%d.png", i)), 3+i, 2)
 			}
-			seen[choice.identity.ImageID] = true
-		}
-		ready = append(ready, s.lookahead.choices...)
-		return true
-	})
-	for i, choice := range ready {
-		var status Status
-		var err error
-		awaitCondition(t, func() bool {
-			status, err = s.Action(t.Context(), "next")
-			var failure *Error
-			return !errors.As(err, &failure) || failure.Code != "busy"
+			data, err := os.ReadFile(filepath.Join(root, "1.png"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(root, "2.png"), data, 0600); err != nil {
+				t.Fatal(err)
+			}
+			s, path, _ := configurationFixture(t, localTOML(root)+"[playback]\nrotation_mode='"+mode+"'\n"+`
+[[providers]]
+id="wallhaven"
+enabled=true
+[[providers.searches]]
+id="offline"
+`)
+			s.request.Providers = map[string]source.Provider{"wallhaven": offlineReviewProvider{}}
+			s.draw = func(int) int { return 0 }
+			act(t, s, "next")
+			config, _, err := LoadConfig(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err = s.store.EnsureImage(t.Context(), "wallhaven", "offline", config.InputRevision("wallhaven", "offline"), "", metadataCandidate("extra")); err != nil {
+				t.Fatal(err)
+			}
+			var bounds []int
+			s.draw = func(n int) int {
+				bounds = append(bounds, n)
+				return 0
+			}
+			s.prepareLookahead()
+			want := []int{2, 1, 6, 2, 1, 5}
+			if mode == rotationShuffleAllImages {
+				want = []int{7, 6}
+			}
+			if len(bounds) < len(want) || !slices.Equal(bounds[:len(want)], want) {
+				t.Fatalf("first two draws have bounds %v, want prefix %v", bounds, want)
+			}
+			seen := map[string]bool{s.currentHash: true}
+			for _, choice := range s.lookahead.choices {
+				if choice.hash == "" || seen[choice.hash] {
+					t.Fatalf("prepared duplicate content in %+v", choice)
+				}
+				seen[choice.hash] = true
+			}
+			if len(s.lookahead.choices) != 5 {
+				t.Fatalf("prepared %d distinct originals, want five", len(s.lookahead.choices))
+			}
 		})
-		if err != nil || status.Current == nil || status.Current.ImageID != choice.identity.ImageID || !status.Paused {
-			t.Fatalf("Next did not consume warmed slot %d: %+v %v", i, status, err)
-		}
 	}
 }
 

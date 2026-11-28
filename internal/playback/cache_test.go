@@ -3,9 +3,11 @@ package playback
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/vadim82/panora/internal/cache"
 	"github.com/vadim82/panora/internal/source"
@@ -35,9 +37,28 @@ func TestServiceCachesIndependentCopyAndUsesItWithoutOriginal(t *testing.T) {
 	if err := os.Remove(original); err != nil {
 		t.Fatal(err)
 	}
+	db, err := sql.Open("sqlite", service.request.StatePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if _, err := db.ExecContext(t.Context(), "UPDATE cached_content SET last_used_ms=0 WHERE path=?", first.Current.Path); err != nil {
+		t.Fatal(err)
+	}
+	old := time.Unix(1, 0)
+	if err := os.Chtimes(first.Current.Path, old, old); err != nil {
+		t.Fatal(err)
+	}
 	previous := act(t, service, "previous")
 	if previous.Current.Path != first.Current.Path || previous.HistoryCursor != 0 {
 		t.Fatalf("cached history unavailable offline: %+v", previous)
+	}
+	var lastUsed int64
+	if err := db.QueryRowContext(t.Context(), "SELECT last_used_ms FROM cached_content WHERE path=?", first.Current.Path).Scan(&lastUsed); err != nil || lastUsed != 0 {
+		t.Fatalf("warm replay rewrote the cache record: last_used_ms=%d, err=%v", lastUsed, err)
+	}
+	if info, err := os.Stat(first.Current.Path); err != nil || !info.ModTime().After(old) {
+		t.Fatalf("warm replay did not update file recency: %v", err)
 	}
 }
 
