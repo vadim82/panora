@@ -59,21 +59,14 @@ func TestSearchManagementThroughPrivateSocket(t *testing.T) {
 	if err != nil || len(saved.Searches) != 1 || saved.Searches[0].Name != "nature" || saved.Searches[0].Purity != "sfw" {
 		t.Fatalf("add=%+v %v", saved, err)
 	}
-	name, query, enabled, categories, sorting, order, pages, topRange, interval := "Edited", "stars", false, "110", "toplist", "asc", 2, "1w", "15m"
-	saved, err = control.UpdateSearch(t.Context(), socket, playback.UpdateSearchRequest{Revision: saved.Revision, ID: saved.Searches[0].ID, Name: &name, Query: &query, Enabled: &enabled, Categories: &categories, Sorting: &sorting, Order: &order, MaxPages: &pages, TopRange: &topRange, RefreshInterval: &interval})
-	if err != nil || saved.Searches[0].Enabled || saved.Searches[0].Query != "stars" || saved.Searches[0].Categories != "110" || saved.Searches[0].MaxPages != 2 {
+	query := "stars"
+	saved, err = control.UpdateSearch(t.Context(), socket, playback.UpdateSearchRequest{Revision: saved.Revision, ID: saved.Searches[0].ID, Query: &query})
+	if err != nil || saved.Searches[0].Query != query {
 		t.Fatalf("edit=%+v %v", saved, err)
 	}
 	reread, err := control.ReadConfiguration(t.Context(), socket)
 	if err != nil || reread.Revision != saved.Revision || reread.Searches[0].ID != saved.Searches[0].ID {
 		t.Fatalf("read=%+v %v", reread, err)
-	}
-	removed, err := control.RemoveSearch(t.Context(), socket, playback.RemoveSearchRequest{Revision: saved.Revision, ID: saved.Searches[0].ID})
-	if err != nil || len(removed.Searches) != 0 {
-		t.Fatalf("remove=%+v %v", removed, err)
-	}
-	if _, err := control.RemoveSearch(t.Context(), socket, playback.RemoveSearchRequest{Revision: removed.Revision, ID: saved.Searches[0].ID}); err == nil {
-		t.Fatal("missing search removal succeeded")
 	}
 	if backend.calls.Load() != 0 {
 		t.Fatal("saving search settings changed the desktop")

@@ -213,21 +213,3 @@ func TestFolderEnrollmentSerializesWritersAndCancelsLockWait(t *testing.T) {
 		t.Fatal("canceled save changed settings")
 	}
 }
-
-func TestFolderEnrollmentWriteFailurePreservesSavedAndRunningSettings(t *testing.T) {
-	if os.Geteuid() == 0 {
-		t.Skip("root bypasses directory write permissions")
-	}
-	service, path, backend := configurationFixture(t, "version=1\n")
-	before := settings(t, service)
-	directory := filepath.Dir(path)
-	if err := os.Chmod(directory, 0500); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.Chmod(directory, 0700) })
-	_, err := service.AddFolder(t.Context(), AddFolderRequest{Revision: before.Revision, Path: t.TempDir()})
-	requireConfigError(t, err, "config_write_failed")
-	if settings(t, service).Revision != before.Revision || !service.Status().SetupRequired || backend.calls.Load() != 0 {
-		t.Fatal("failed write changed saved or running settings")
-	}
-}

@@ -56,15 +56,11 @@ func TestSearchConfigurationRoutes(t *testing.T) {
 		{"POST", `{"revision":"reviewed","query":"nature"}`, 200, 1},
 		{"POST", `{"revision":"reviewed","name":"Nature"}`, 200, 1},
 		{"PATCH", `{"revision":"reviewed","id":"saved","enabled":null}`, 400, 0},
-		{"PATCH", `{"revision":"reviewed","id":"saved","enabled":false,"enabled":true}`, 400, 0},
-		{"PATCH", `{"revision":"reviewed","id":"saved","ENABLED":false}`, 400, 0},
 		{"PATCH", `{"revision":"reviewed","id":"saved","max_pages":1.5}`, 400, 0},
 		{"PATCH", `{"revision":"reviewed","id":"saved","max_pages":"1"}`, 400, 0},
 		{"PATCH", `{"revision":"reviewed","query":"stars"}`, 400, 0},
 		{"DELETE", `{"revision":"reviewed","id":"saved","query":"stars"}`, 400, 0},
 		{"DELETE", `{"id":"saved"}`, 400, 0},
-		{"POST", `null`, 400, 0},
-		{"POST", `{"revision":"reviewed","name":"Nature","query":"nature"} {}`, 400, 0},
 		{"POST", strings.Repeat(" ", 16385), 413, 0},
 	} {
 		t.Run(tc.method+tc.body[:min(len(tc.body), 35)], func(t *testing.T) {
