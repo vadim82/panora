@@ -1,6 +1,7 @@
 package desktop
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"fmt"
@@ -13,12 +14,15 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/vadim82/panora/internal/localfiles"
 	"golang.org/x/image/draw"
 	_ "golang.org/x/image/webp"
 )
 
 // Bound full decoding and canvas allocation independently.
 const maxFitPixels = 64_000_000
+
+const maxFitLookupSourceBytes = 128 << 20
 
 type fitTarget struct {
 	Name   string
@@ -104,12 +108,41 @@ func prepareContainedImage(ctx context.Context, path string, width, height int, 
 	if err := ctx.Err(); err != nil {
 		return "", err
 	}
-	f, err := os.Open(path)
+	f, err := localfiles.OpenRegular(path)
 	if err != nil {
 		return "", fmt.Errorf("open Fit source: %w", err)
 	}
 	defer f.Close()
-	config, format, err := image.DecodeConfig(f)
+	if err := validateFitSize(width, height); err != nil {
+		return "", fmt.Errorf("Fit canvas: %w", err)
+	}
+	dir, err := fitCacheDirectory()
+	if err != nil {
+		return "", err
+	}
+	info, err := f.Stat()
+	if err != nil {
+		return "", fmt.Errorf("inspect Fit source: %w", err)
+	}
+	var key string
+	var inputHash [sha256.Size]byte
+	size := info.Size()
+	if size > 0 && size <= maxFitLookupSourceBytes {
+		inputHash, size, err = hashFitFile(ctx, f, maxFitLookupSourceBytes)
+		if err != nil {
+			return "", fmt.Errorf("hash Fit source: %w", err)
+		}
+		if size <= maxFitLookupSourceBytes {
+			key = fitRenderKey(inputHash, width, height, upscale)
+			if existing, err := reuseFitRender(ctx, dir, key); err != nil || existing != "" {
+				return existing, err
+			}
+		}
+		if _, err := f.Seek(0, io.SeekStart); err != nil {
+			return "", fmt.Errorf("rewind Fit source: %w", err)
+		}
+	}
+	config, format, err := image.DecodeConfig(fitReader{ctx, f})
 	if err != nil {
 		return "", fmt.Errorf("decode Fit header: %w", err)
 	}
@@ -119,32 +152,40 @@ func prepareContainedImage(ctx context.Context, path string, width, height int, 
 	if err := validateFitSize(config.Width, config.Height); err != nil {
 		return "", fmt.Errorf("Fit source: %w", err)
 	}
-	if err := validateFitSize(width, height); err != nil {
-		return "", fmt.Errorf("Fit canvas: %w", err)
-	}
 	if _, err := f.Seek(0, io.SeekStart); err != nil {
 		return "", fmt.Errorf("rewind Fit source: %w", err)
 	}
-	source, _, err := image.Decode(f)
+	reader := io.Reader(fitReader{ctx, f})
+	decodedHash := sha256.New()
+	if key != "" {
+		reader = io.TeeReader(io.LimitReader(reader, size+1), decodedHash)
+	}
+	source, _, err := image.Decode(reader)
 	if err != nil {
 		return "", fmt.Errorf("decode full Fit image: %w", err)
 	}
 	if source.Bounds().Dx() != config.Width || source.Bounds().Dy() != config.Height {
 		return "", fmt.Errorf("Fit image dimensions changed during decoding")
 	}
-	canvas, err := containedImage(ctx, source, width, height, upscale)
-	if err != nil {
-		return "", err
+	if key != "" {
+		// The cache key must describe the bytes consumed by the decoder, including
+		// the rest of the file when the decoder stops before EOF.
+		if _, err := io.Copy(io.Discard, reader); err != nil {
+			return "", fmt.Errorf("finish reading Fit source: %w", err)
+		}
+		if !bytes.Equal(decodedHash.Sum(nil), inputHash[:]) {
+			return "", fmt.Errorf("Fit source changed during decoding")
+		}
 	}
-	dir, err := fitCacheDirectory()
+	canvas, err := containedImage(ctx, source, width, height, upscale)
 	if err != nil {
 		return "", err
 	}
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		return "", fmt.Errorf("create Fit cache: %w", err)
 	}
-	// Publish only a complete PNG. The content name reuses identical results and
-	// never overwrites originals. Keep it after exit: Omarchy's link references it.
+	// The name carries the lookup key and PNG digest together, so there is no
+	// separate index to publish or evict. Omarchy's link may outlive Panora.
 	out, err := os.CreateTemp(dir, ".fit-*.png")
 	if err != nil {
 		return "", fmt.Errorf("create Fit image: %w", err)
@@ -162,7 +203,11 @@ func prepareContainedImage(ctx context.Context, path string, width, height int, 
 	if err := ctx.Err(); err != nil {
 		return "", err
 	}
-	result := filepath.Join(dir, fmt.Sprintf("%x.png", hash.Sum(nil)))
+	name := fmt.Sprintf("%x.png", hash.Sum(nil))
+	if key != "" {
+		name = key + "-" + name
+	}
+	result := filepath.Join(dir, name)
 	if err := os.Rename(out.Name(), result); err != nil {
 		return "", fmt.Errorf("publish Fit image: %w", err)
 	}

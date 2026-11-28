@@ -155,8 +155,9 @@ Downloads and decoding of unpublished staging files can run alongside previews o
 published files. The cache still serializes publication and eviction with
 reads and retains exclusive ownership until staging finishes.
 
-SQLite usage timestamps record successful materialization. Filesystem modification time determines
-cache eviction order. Eviction deletes cache copies, never user originals
+SQLite usage timestamps record materialization and metadata repairs. Reusing
+matching verified metadata refreshes filesystem modification time for eviction
+without a catalog write. Eviction deletes cache copies, never user originals
 or catalog provenance. SQL transactions cannot atomically include image files or
 desktop effects.
 

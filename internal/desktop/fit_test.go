@@ -18,6 +18,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestFitGeometry(t *testing.T) {
@@ -111,9 +112,21 @@ func TestPrepareContainedImageCacheAndOriginal(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	old := time.Unix(1, 0)
+	if err := os.Chtimes(first, old, old); err != nil {
+		t.Fatal(err)
+	}
+	firstInfo, err := os.Stat(first)
+	if err != nil {
+		t.Fatal(err)
+	}
 	second, err := prepareContainedImage(context.Background(), path, 8, 4, false)
 	if err != nil || first != second || !filepath.IsAbs(first) || first == path {
 		t.Fatalf("paths = %q, %q, error = %v", first, second, err)
+	}
+	secondInfo, err := os.Stat(second)
+	if err != nil || !os.SameFile(firstInfo, secondInfo) || !secondInfo.ModTime().After(old) {
+		t.Fatalf("render was replaced or its age was not refreshed: %v", err)
 	}
 	f, err := os.Open(first)
 	if err != nil {
@@ -131,6 +144,34 @@ func TestPrepareContainedImageCacheAndOriginal(t *testing.T) {
 	after, err := os.ReadFile(path)
 	if err != nil || string(before) != string(after) {
 		t.Fatalf("original changed, error = %v", err)
+	}
+	encoded, err := os.ReadFile(first)
+	if err != nil {
+		t.Fatal(err)
+	}
+	damaged := bytes.Clone(encoded)
+	damaged[len(damaged)-1] ^= 1
+	if err := os.WriteFile(first, damaged, 0600); err != nil {
+		t.Fatal(err)
+	}
+	repaired, err := prepareContainedImage(t.Context(), path, 8, 4, false)
+	if err != nil || repaired != first {
+		t.Fatalf("repair = %q, %v", repaired, err)
+	}
+	data, err := os.ReadFile(repaired)
+	if err != nil || !bytes.Equal(data, encoded) {
+		t.Fatalf("corrupt render was reused: %v", err)
+	}
+	// Replacing a diagnostic input at the same path or changing the render
+	// settings cannot reuse an earlier rendering.
+	upscaled, err := prepareContainedImage(t.Context(), path, 8, 4, true)
+	if err != nil || upscaled == first {
+		t.Fatalf("upscaled render = %q, %v", upscaled, err)
+	}
+	writeTestImage(t, path, 3, 1)
+	changed, err := prepareContainedImage(t.Context(), path, 8, 4, false)
+	if err != nil || changed == first {
+		t.Fatalf("changed input render = %q, %v", changed, err)
 	}
 }
 
@@ -162,6 +203,7 @@ func TestFitEncodingPreservesDecodedPixels(t *testing.T) {
 			if err := tt.encode(&input, fixture); err != nil {
 				t.Fatal(err)
 			}
+			key := fitRenderKey(sha256.Sum256(input.Bytes()), tt.width, tt.height, tt.upscale)
 			path := filepath.Join(t.TempDir(), "source")
 			if err := os.WriteFile(path, input.Bytes(), 0600); err != nil {
 				t.Fatal(err)
@@ -184,7 +226,7 @@ func TestFitEncodingPreservesDecodedPixels(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if name := fmt.Sprintf("%x.png", sha256.Sum256(data)); filepath.Base(result) != name {
+			if name := fmt.Sprintf("%s-%x.png", key, sha256.Sum256(data)); filepath.Base(result) != name {
 				t.Fatalf("published name = %q, want %q", filepath.Base(result), name)
 			}
 			got, err := png.Decode(bytes.NewReader(data))

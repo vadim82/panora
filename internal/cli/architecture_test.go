@@ -21,7 +21,7 @@ func TestInternalPackageBoundaries(t *testing.T) {
 		"catalog":             {"source": true},
 		"cache":               {"source": true, "filelock": true, "localfiles": true},
 		"control":             {"playback": true, "filelock": true, "source": true},
-		"desktop":             {"filelock": true},
+		"desktop":             {"filelock": true, "localfiles": true},
 		"filelock":            {},
 		"source":              {"filelock": true, "localfiles": true},
 		"omarchytheme":        {"localfiles": true},
