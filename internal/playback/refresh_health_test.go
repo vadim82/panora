@@ -139,8 +139,8 @@ func TestRefreshHealthCountsScopeAndBounds(t *testing.T) {
 		config.Providers[0].Folders = append(config.Providers[0].Folders, FolderConfig{ID: strings.Repeat("x", 128), Path: root})
 	}
 	jobs := map[string]*discoverySchedule{}
-	reconcileDiscovery(jobs, config, time.Now())
-	s.publishDiscoveryHealth(config, jobs, false, "")
+	reconcileDiscovery(jobs, projectDiscovery(config), time.Now())
+	s.publishDiscoveryHealth(projectDiscovery(config), jobs, false, "")
 	status := s.Status()
 	p := status.Providers[0]
 	if len(p.Inputs) != maxHealthInputs || p.TotalInputs != maxHealthInputs+6 || p.OmittedInputs != 6 {

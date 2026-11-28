@@ -188,21 +188,25 @@ func LoadConfig(path string) (Config, *RatioRule, error) {
 
 // ReadConfig returns validated preferences and the exact bytes used for revisions.
 func ReadConfig(path string) (Config, *RatioRule, []byte, error) {
-	resolved, err := ConfigPath(path)
-	if err != nil {
-		return Config{}, nil, nil, err
-	}
-	file, err := os.Open(resolved)
-	if err != nil {
-		return Config{}, nil, nil, fmt.Errorf("read configuration %q (run panora serve for first-run defaults, or pass an existing --config file): %w", resolved, err)
-	}
-	defer file.Close()
-	data, err := io.ReadAll(io.LimitReader(file, maxConfigBytes+1))
+	data, err := readConfigBytes(path)
 	if err != nil {
 		return Config{}, nil, nil, err
 	}
 	config, ratio, err := ParseConfig(data)
 	return config, ratio, data, err
+}
+
+func readConfigBytes(path string) ([]byte, error) {
+	resolved, err := ConfigPath(path)
+	if err != nil {
+		return nil, err
+	}
+	file, err := os.Open(resolved)
+	if err != nil {
+		return nil, fmt.Errorf("read configuration %q (run panora serve for first-run defaults, or pass an existing --config file): %w", resolved, err)
+	}
+	defer file.Close()
+	return io.ReadAll(io.LimitReader(file, maxConfigBytes+1))
 }
 
 // ParseConfig shares saved-file validation with service-owned edits.

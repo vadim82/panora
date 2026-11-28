@@ -66,7 +66,7 @@ type HistoryReference struct {
 
 // Current is the last accepted request at the history cursor, not verified pixels.
 type Status struct {
-	preparedNextTheme          string
+	preparedNextTheme          themeKey
 	previewNeighbors           [4]neighborPreviewEntry
 	previewExclusions          catalog.ExclusionSet
 	OmarchyThemeRevision       string                  `json:"omarchy_theme_revision,omitempty"`

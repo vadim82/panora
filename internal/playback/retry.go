@@ -50,14 +50,18 @@ func providerRetryKey(provider, scope string) catalog.RetryKey {
 	return catalog.RetryKey{ProviderID: provider, Scope: scope}
 }
 
-func (s *Service) retryUntil(key catalog.RetryKey, providerScope string) time.Time {
+func (s *Service) retryGate(key catalog.RetryKey, providerScope string) catalog.RetryState {
 	s.retryMu.Lock()
 	defer s.retryMu.Unlock()
-	until := s.retries[key].NextAt
-	if providerScope != "" {
-		until = maxTime(until, s.retries[providerRetryKey(key.ProviderID, providerScope)].NextAt)
+	gate := s.retries[key]
+	if shared := s.retries[providerRetryKey(key.ProviderID, providerScope)]; providerScope != "" && shared.NextAt.After(gate.NextAt) {
+		gate = shared
 	}
-	return until
+	return gate
+}
+
+func (s *Service) retryUntil(key catalog.RetryKey, providerScope string) time.Time {
+	return s.retryGate(key, providerScope).NextAt
 }
 
 func maxTime(a, b time.Time) time.Time {

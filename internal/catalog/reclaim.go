@@ -71,6 +71,11 @@ func (s *Store) ReclaimObsolete(ctx context.Context, inputs []InputRevision, bef
  SELECT 1 FROM input_images i WHERE i.provider_id=m.provider_id AND i.input_id=m.input_id))`, cursor.progress, &next.progress},
 		{"provider_retries", "next_at_ms", "", "AND m.scope IN ('discovery','materialization')", cursor.retries, &next.retries},
 	} {
+		// A shorter table stays finished while the other tables advance.
+		*sweep.next = -1
+		if sweep.position < 0 {
+			continue
+		}
 		end, count, err := reclaimBatchEnd(ctx, tx, sweep.table, sweep.position)
 		if err != nil {
 			return cursor, nil, err
@@ -94,6 +99,9 @@ func (s *Store) ReclaimObsolete(ctx context.Context, inputs []InputRevision, bef
 	}
 	if err := tx.Commit(); err != nil {
 		return cursor, nil, err
+	}
+	if next.memberships < 0 && next.progress < 0 && next.retries < 0 {
+		next = ReclaimCursor{}
 	}
 	return next, retired, nil
 }

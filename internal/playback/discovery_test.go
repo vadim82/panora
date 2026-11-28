@@ -227,6 +227,7 @@ func TestScheduledPlaybackRequestsDiscoveryOnlyForItsSource(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		s, root := testService(t, &fakeWallpaperBackend{})
 		s.interval = 10 * time.Second
+		s.draw = func(int) int { return 0 }
 		body := localTOML(root) + "[[providers]]\nid='wallhaven'\nenabled=true\n[[providers.searches]]\nid='remote'\nquery='nature'\n"
 		if err := os.WriteFile(s.request.ConfigPath, []byte(body), 0600); err != nil {
 			t.Fatal(err)
@@ -238,7 +239,7 @@ func TestScheduledPlaybackRequestsDiscoveryOnlyForItsSource(t *testing.T) {
 		}}
 		s.request.Providers = map[string]source.Provider{"wallhaven": metadataProvider{changedProvider{listing: func(context.Context, source.DiscoverParams) (source.Page, error) {
 			remoteCalls.Add(1)
-			return source.Page{Candidates: []source.Candidate{}, NextCursor: json.RawMessage("null")}, nil
+			return source.Page{Candidates: []source.Candidate{metadataCandidate("healthy")}, NextCursor: json.RawMessage("null")}, nil
 		}}}}
 		s.StartDiscovery()
 		synctest.Wait()
@@ -267,24 +268,24 @@ func TestReconcileDiscoveryCoalescesDeadlinesAndCancelsObsoleteJobs(t *testing.T
 	}
 	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	jobs := map[string]*discoverySchedule{}
-	reconcileDiscovery(jobs, config, now)
+	reconcileDiscovery(jobs, projectDiscovery(config), now)
 	first := jobs["local/home"]
 	first.next = time.Time{}
-	reconcileDiscovery(jobs, config, now.Add(24*time.Hour))
+	reconcileDiscovery(jobs, projectDiscovery(config), now.Add(24*time.Hour))
 	if len(jobs) != 1 || jobs["local/home"] != first || !first.next.IsZero() {
 		t.Fatal("missed intervals created extra jobs or reset deadline")
 	}
 	ctx, cancel := context.WithCancel(t.Context())
 	first.cancel = cancel
 	config.Filters.MaxDepth++
-	reconcileDiscovery(jobs, config, now)
+	reconcileDiscovery(jobs, projectDiscovery(config), now)
 	if ctx.Err() == nil || jobs["local/home"] == first {
 		t.Fatal("obsolete revision not canceled/replaced")
 	}
 	ctx, cancel = context.WithCancel(t.Context())
 	jobs["local/home"].cancel = cancel
 	config.Providers[0].Enabled = false
-	reconcileDiscovery(jobs, config, now)
+	reconcileDiscovery(jobs, projectDiscovery(config), now)
 	if ctx.Err() == nil || len(jobs) != 0 {
 		t.Fatal("disabled input retained")
 	}
@@ -333,6 +334,227 @@ func TestDiscoveryCapacityAndCoalescingWithControlledTime(t *testing.T) {
 		s.Close()
 		if active.Load() != 0 {
 			t.Fatal("shutdown did not join workers")
+		}
+	})
+}
+
+const remoteSearchFixture = "[[providers]]\nid='wallhaven'\nenabled=true\n[[providers.searches]]\nid='remote'\nquery='nature'\n"
+
+func TestMixedPlaybackRecoversFailedDiscoveryOnDemand(t *testing.T) {
+	for _, action := range []string{"next", "scheduled"} {
+		t.Run(action, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				backend := &fakeWallpaperBackend{}
+				s, root := testService(t, backend)
+				defer s.Close()
+				s.interval = 10 * time.Second
+				if err := os.WriteFile(s.request.ConfigPath, []byte(localTOML(root)+remoteSearchFixture), 0600); err != nil {
+					t.Fatal(err)
+				}
+				var listings atomic.Int32
+				s.request.Providers = map[string]source.Provider{"wallhaven": metadataProvider{changedProvider{listing: func(context.Context, source.DiscoverParams) (source.Page, error) {
+					if listings.Add(1) == 1 {
+						return source.Page{}, source.Failure("unavailable", "offline fixture")
+					}
+					return source.Page{Candidates: []source.Candidate{metadataCandidate("recovered")}, NextCursor: json.RawMessage("null")}, nil
+				}}}}
+				s.StartDiscovery()
+				synctest.Wait()
+				if _, err := s.Action(t.Context(), "next"); err != nil {
+					t.Fatal(err)
+				}
+				time.Sleep(35 * time.Second)
+				synctest.Wait()
+				if listings.Load() != 1 || backend.calls != 1 {
+					t.Fatalf("paused retry or interrupted local playback: listings=%d applies=%d", listings.Load(), backend.calls)
+				}
+				if action == "scheduled" {
+					if _, err := s.Action(t.Context(), "resume"); err != nil {
+						t.Fatal(err)
+					}
+					go s.Run(nil)
+					time.Sleep(s.interval + time.Second)
+				} else if _, err := s.Action(t.Context(), "next"); err != nil {
+					t.Fatal(err)
+				}
+				synctest.Wait()
+				if listings.Load() != 2 || backend.calls != 2 || s.Status().Providers[1].Inputs[0].State != "ready" {
+					t.Fatalf("recovery after %s: listings=%d applies=%d health=%+v", action, listings.Load(), backend.calls, s.Status().Providers)
+				}
+			})
+		})
+	}
+}
+
+func TestListedUnplayableSourceRefillsOnNext(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		s, _ := testService(t, &fakeWallpaperBackend{})
+		defer s.Close()
+		s.interval = 10 * time.Second
+		if err := os.WriteFile(s.request.ConfigPath, []byte("version=1\n"+remoteSearchFixture), 0600); err != nil {
+			t.Fatal(err)
+		}
+		var listings, resolves atomic.Int32
+		listing := metadataProvider{changedProvider{listing: func(context.Context, source.DiscoverParams) (source.Page, error) {
+			id := fmt.Sprintf("listing-%d", listings.Add(1))
+			return source.Page{Candidates: []source.Candidate{metadataCandidate(id)}, NextCursor: json.RawMessage("null")}, nil
+		}}}
+		s.request.Providers = map[string]source.Provider{"wallhaven": retryResolveProvider{Provider: listing, calls: &resolves, failure: source.Failure("not_found", "gone")}}
+		s.StartDiscovery()
+		synctest.Wait()
+		time.Sleep(s.interval)
+		if _, err := s.Action(t.Context(), "next"); err == nil {
+			t.Fatal("unplayable original was applied")
+		}
+		synctest.Wait()
+		if listings.Load() != 2 || resolves.Load() != 1 || s.Status().HistoryLength != 0 {
+			t.Fatalf("unplayable inventory: listings=%d resolves=%d status=%+v", listings.Load(), resolves.Load(), s.Status())
+		}
+	})
+}
+
+func TestIdleDiscoveryProjectsAndReclaimsOnce(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		s, _ := testService(t, &fakeWallpaperBackend{})
+		defer s.Close()
+		var settings discoverySettings
+		var maintenance catalogMaintenance
+		var projections, sweeps int
+		for range 30 {
+			if settings.reload(s.request.ConfigPath) {
+				projections++
+			}
+			if maintenance.tick(s, settings) {
+				sweeps++
+			}
+			time.Sleep(time.Second)
+		}
+		if !settings.valid || projections != 1 || sweeps != 1 {
+			t.Fatalf("30 paused ticks: valid=%t projections=%d sweep transactions=%d", settings.valid, projections, sweeps)
+		}
+		t.Logf("30 paused ticks: %d input projection, %d reclamation transaction", projections, sweeps)
+		time.Sleep(time.Hour)
+		if !maintenance.tick(s, settings) {
+			t.Fatal("completed sweep never restarted")
+		}
+
+	})
+}
+
+func TestMixedPlaybackRecoversEmptyAndFilteredInputsFairly(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		s, root := testService(t, &fakeWallpaperBackend{})
+		defer s.Close()
+		s.interval = 10 * time.Second
+		body := localTOML(root) + remoteSearchFixture + "[providers.searches.image_rules]\nmin_width=10000\nmin_height=1\nratio='any'\n[[providers.searches]]\nid='zero'\nquery='zero'\n"
+		if err := os.WriteFile(s.request.ConfigPath, []byte(body), 0600); err != nil {
+			t.Fatal(err)
+		}
+		var filtered, empty atomic.Int32
+		s.request.Providers = map[string]source.Provider{"wallhaven": metadataProvider{changedProvider{listing: func(_ context.Context, params source.DiscoverParams) (source.Page, error) {
+			var settings source.WallhavenConfig
+			if err := json.Unmarshal(params.Config, &settings); err != nil {
+				return source.Page{}, err
+			}
+			candidates := []source.Candidate{}
+			if settings.Query == "zero" {
+				empty.Add(1)
+			} else {
+				filtered.Add(1)
+				candidates = append(candidates, metadataCandidate("too-small"))
+			}
+			return source.Page{Candidates: candidates, NextCursor: json.RawMessage("null")}, nil
+		}}}}
+		s.StartDiscovery()
+		synctest.Wait()
+		time.Sleep(s.interval)
+		synctest.Wait()
+		if empty.Load() != 1 || filtered.Load() != 1 {
+			t.Fatal("paused sources polled after startup")
+		}
+		for i := 0; i < 2; i++ {
+			if _, err := s.Action(t.Context(), "next"); err != nil {
+				t.Fatal(err)
+			}
+			synctest.Wait()
+			if sum := empty.Load() + filtered.Load(); sum != int32(3+i) {
+				t.Fatalf("wanted one sibling opportunity on action %d, got %d total", i+1, sum)
+			}
+		}
+		if empty.Load() != 2 || filtered.Load() != 2 {
+			t.Fatalf("starved inputs: empty=%d dimension mismatch=%d", empty.Load(), filtered.Load())
+		}
+	})
+}
+
+func TestDiscoveryCancelsInvalidatedListingAndResumesAfterEdit(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		s, _ := testService(t, &fakeWallpaperBackend{})
+		defer s.Close()
+		var calls, canceled atomic.Int32
+		s.request.Source = changedProvider{listing: func(ctx context.Context, p source.DiscoverParams) (source.Page, error) {
+			if calls.Add(1) == 1 {
+				<-ctx.Done()
+				canceled.Add(1)
+				return source.Page{}, ctx.Err()
+			}
+			return (local.Provider{}).Discover(ctx, p)
+		}}
+		s.StartDiscovery()
+		synctest.Wait()
+		if calls.Load() != 1 {
+			t.Fatal("startup listing did not begin")
+		}
+		if err := os.WriteFile(s.request.ConfigPath, []byte("invalid TOML"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(time.Second)
+		synctest.Wait()
+		status := s.Status()
+		if canceled.Load() != 1 || status.Refreshing || len(status.RefreshWarnings) == 0 {
+			t.Fatalf("invalid edit retained worker: %+v", status)
+		}
+		newRoot := t.TempDir()
+		if err := os.WriteFile(s.request.ConfigPath, []byte(localTOML(newRoot)), 0600); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(time.Second)
+		synctest.Wait()
+		status = s.Status()
+		if calls.Load() != 2 || status.Refreshing || len(status.Providers) != 1 || status.Providers[0].State != "empty" {
+			t.Fatalf("valid edit did not list new root: %+v", status)
+		}
+		if retries, err := s.store.LoadRetries(t.Context()); err != nil || len(retries) != 0 {
+			t.Fatalf("superseded listing persisted failure: %+v %v", retries, err)
+		}
+	})
+}
+
+func TestLocalFallbackRequestsRecoveryAfterOneOfSeveralBadOriginals(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		backend := &fakeWallpaperBackend{}
+		s, root := testService(t, backend)
+		defer s.Close()
+		s.interval = 10 * time.Second
+		if err := os.WriteFile(s.request.ConfigPath, []byte(localTOML(root)+remoteSearchFixture), 0600); err != nil {
+			t.Fatal(err)
+		}
+		var listings, resolves atomic.Int32
+		listing := metadataProvider{changedProvider{listing: func(context.Context, source.DiscoverParams) (source.Page, error) {
+			listings.Add(1)
+			return source.Page{Candidates: []source.Candidate{metadataCandidate("gone-1"), metadataCandidate("gone-2")}, NextCursor: json.RawMessage("null")}, nil
+		}}}
+		s.request.Providers = map[string]source.Provider{"wallhaven": retryResolveProvider{Provider: listing, calls: &resolves, failure: source.Failure("not_found", "fixture original gone")}}
+		s.draw = func(n int) int { return n - 1 } // Remote first, then local in the balanced round.
+		s.StartDiscovery()
+		synctest.Wait()
+		time.Sleep(s.interval)
+		if _, err := s.Action(t.Context(), "next"); err != nil {
+			t.Fatal(err)
+		}
+		synctest.Wait()
+		if listings.Load() != 2 || resolves.Load() != 1 || backend.calls != 1 || s.Status().Current.SourceID != "home" {
+			t.Fatalf("no recovery across fallback: listings=%d resolves=%d applies=%d", listings.Load(), resolves.Load(), backend.calls)
 		}
 	})
 }

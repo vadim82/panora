@@ -204,17 +204,22 @@ the existing uncertain intent and clears the window's queued destination.
 One coordinator discovers eligible inputs on startup or when their revision
 changes. After the initial pass, it handles demand from scheduled wallpaper
 changes and **Next**. A fresh accepted choice uses part of the selected input's
-candidate inventory and can request a refresh when it runs low. An empty
-catalog can request discovery without applying an image. The existing wallpaper
-interval bounds successful refresh frequency per input. Backoff blocks early
-requests. Discovery never applies wallpapers.
+candidate inventory and can request a refresh when it runs low. Each change
+also gives at most one other depleted input a chance to recover, starting with
+the least recently attempted. Failed or empty listings, fully filtered pools
+and failed original choices can qualify. A change that finds no playable
+image can still request discovery. The wallpaper interval bounds refreshes
+after a successful listing. After a failed listing, the retry deadline applies.
+Expiry alone does not trigger discovery while paused.
 
 At most four jobs run concurrently: one local and three remote. Inputs wait in
 request order with a stable key tie-breaker. Each job has a three-second
 timeout and a page budget of `max(1, 1000 / enabled_input_count)`.
 
 The coordinator checks saved discovery settings every second and cancels
-obsolete jobs. Checking settings does not call providers. Each page rechecks
+obsolete jobs. Unchanged file bytes reuse the same validated settings and
+projected input list for scheduling, health and maintenance. The Omarchy
+observer also reads those validated settings. Each page rechecks
 the enabled input revision before committing. Edits to siblings leave that
 input's catalog intact. Invalid configuration cancels work while preserving
 committed candidates and history.
@@ -247,7 +252,10 @@ and [catalog storage](catalog.md#exclusions).
 The built-in Omarchy theme source observes the native theme generation and
 prepares its active collection off the rotation path. Discovery enrolls its
 verified stills in the same catalog and prepares a bounded in-memory thumbnail
-snapshot. The socket gallery reads that snapshot. Playback uses the existing
+snapshot. An unchanged scan retains the existing snapshot. A changed enabled
+collection wakes playback and invalidates prepared choices from the previous
+inventory, including changes within the same theme generation. The socket
+gallery reads that snapshot. Playback uses the existing
 cache, exclusion and history paths and checks that a choice's original is still
 in the active collection. The theme observation can move the scheduler's next
 attempt after a native intro, while the scheduler remains the sole rotation timer.
@@ -262,7 +270,8 @@ refresh cadence until recovery. Authentication rejection/requirement, invalid
 provider settings, unsupported or missing resources and invalid image bytes use
 a one-hour retry delay. Image-rule mismatches do not create a retry gate, so
 changed rules take effect immediately. Shutdown/request cancellation is not
-recorded as an outage.
+recorded as an outage. A speculative provider attempt that times out follows
+the same retry policy as a requested attempt.
 
 An unavailable local root uses the transient discovery delay. Its retry is
 scoped to that folder and revision, and normal checks resume after a successful
@@ -274,6 +283,8 @@ hint, also creates a provider-wide gate. Authentication failures share the
 one-hour gate across that provider's affected request stage. Metadata quotas cover
 discovery and resolution; original downloads use a separate gate. Checks run before
 provider calls, between discovery pages and before downloading selected bytes.
+On an HTTPS cache miss, a closed download gate also skips the detail lookup.
+A gate learned during that lookup still blocks the subsequent download.
 Already in-flight calls can finish. A success cannot clear a newer unexpired
 gate learned by another operation.
 

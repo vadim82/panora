@@ -3,6 +3,7 @@ package playback
 import (
 	"context"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"image"
@@ -12,12 +13,15 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/vadim82/panora/internal/catalog"
 	"github.com/vadim82/panora/internal/desktop"
 	"github.com/vadim82/panora/internal/omarchytheme"
+	"github.com/vadim82/panora/internal/source"
 )
 
 const fixtureStaticWebP = "UklGRiIAAABXRUJQVlA4TBYAAAAvP8AIAAcQBSxg/wNAQvi/Xozof+oB"
@@ -386,4 +390,100 @@ enabled=true
 	if guard() {
 		t.Fatal("mixed selection could replace the native opening when a theme appeared mid-selection")
 	}
+}
+
+func TestUnchangedThemeLeavesPausedRemotePreparationIdle(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("Omarchy is a Linux source")
+	}
+	synctest.Test(t, func(t *testing.T) {
+		root := t.TempDir()
+		fixtureThemeImage(t, filepath.Join(root, "only.png"), 17, false)
+		s, _, _ := configurationFixture(t, localTOML(root)+remoteSearchFixture+"[omarchy_theme]\nid='theme'\nenabled=false\n")
+		defer s.Close()
+		s.theme.home = t.TempDir()
+		themeRoot := setFixtureTheme(t, s.theme.home, "fixture", "generation")
+		fixtureThemeImage(t, filepath.Join(themeRoot, "backgrounds", "still.png"), 20, false)
+		var resolves atomic.Int32
+		listing := metadataProvider{changedProvider{listing: func(context.Context, source.DiscoverParams) (source.Page, error) {
+			return source.Page{Candidates: []source.Candidate{metadataCandidate("stalled")}, NextCursor: json.RawMessage("null")}, nil
+		}}}
+		s.request.Providers = map[string]source.Provider{"wallhaven": fixtureResolver{Provider: listing, resolve: func(ctx context.Context, _ source.ResolveParams) (source.Resolved, error) {
+			resolves.Add(1)
+			<-ctx.Done()
+			return source.Resolved{}, ctx.Err()
+		}}}
+		s.draw = func(int) int { return 0 }
+		s.StartDiscovery()
+		synctest.Wait()
+		if _, err := s.Action(t.Context(), "next"); err != nil {
+			t.Fatal(err)
+		}
+		synctest.Wait()
+		original := s.theme.collection.Load()
+		if original == nil || len(original.stills) != 1 || !s.Status().Paused {
+			t.Fatal("paused fixture missing initial theme collection")
+		}
+		s.StartLookahead()
+		time.Sleep(22 * time.Second)
+		synctest.Wait()
+		if s.theme.collection.Load() != original || resolves.Load() != 1 {
+			t.Fatalf("unchanged theme retriggered speculation: resolves=%d", resolves.Load())
+		}
+		states, err := s.store.LoadRetries(t.Context())
+		if err != nil || len(states) != 1 || states[0].Code != "timeout" || states[0].Stage != "resolve" || states[0].Attempts != 1 {
+			t.Fatalf("provider deadline: retries=%+v err=%v", states, err)
+		}
+	})
+}
+
+func TestChangedThemeInventoryInvalidatesPreparedChoices(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("Omarchy is a Linux source")
+	}
+	synctest.Test(t, func(t *testing.T) {
+		s, _, _ := configurationFixture(t, "version=1\n[omarchy_theme]\nid='theme'\nenabled=true\n")
+		defer s.Close()
+		s.theme.home = t.TempDir()
+		root := setFixtureTheme(t, s.theme.home, "fixture", "generation")
+		still := filepath.Join(root, "backgrounds", "first.png")
+		fixtureThemeImage(t, still, 17, false)
+		active, err := omarchytheme.ReadActive(s.theme.home)
+		if err != nil {
+			t.Fatal(err)
+		}
+		// The fixture's settled generation skips the native intro probe.
+		s.theme.observation.Store(&themeObservation{active: active, settled: time.Now(), enabled: true, onlySource: true})
+		s.StartDiscovery()
+		synctest.Wait()
+		preview, err := s.OmarchyThemePreview(t.Context(), 1, 1)
+		if err != nil || len(preview.Stills) != 1 {
+			t.Fatalf("initial theme: %+v %v", preview, err)
+		}
+		_, _, saved, err := ReadConfig(s.request.ConfigPath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.Action(t.Context(), "next"); err != nil {
+			t.Fatal(err)
+		}
+		synctest.Wait()
+		first := s.theme.collection.Load()
+		s.lookahead.key = s.currentLookaheadKey(saved)
+		s.lookahead.choices = []playbackChoice{{identity: first.stills[0].candidate.Identity}}
+		s.publishStatus()
+		if s.preparedChoiceAt(saved, 0).identity.ImageID == 0 || s.Status().PreparedNextImageID == 0 {
+			t.Fatal("initial choice unavailable")
+		}
+		if err := os.Remove(still); err != nil {
+			t.Fatal(err)
+		}
+		fixtureThemeImage(t, filepath.Join(root, "backgrounds", "second.png"), 29, false)
+		time.Sleep(4 * time.Second)
+		synctest.Wait()
+		updated, err := s.OmarchyThemePreview(t.Context(), 1, 1)
+		if err != nil || len(updated.Stills) != 1 || updated.Stills[0].Name != "second.png" || updated.Revision == preview.Revision || s.preparedChoiceAt(saved, 0).identity.ImageID != 0 || s.Status().PreparedNextImageID != 0 {
+			t.Fatalf("changed still retained stale preview or choice: %+v %v", updated, err)
+		}
+	})
 }

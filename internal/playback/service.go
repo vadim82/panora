@@ -55,6 +55,7 @@ type Service struct {
 	retries                map[catalog.RetryKey]catalog.RetryState
 	discoveryWake          chan struct{}
 	discoveryDemand        chan discoveryDemand
+	depletedInputs         sync.Map // discovery key -> revision observed without playable candidates
 	theme                  themeRuntime
 	lookahead              lookaheadState // Guarded by actionMu.
 	lookaheadWake          chan struct{}
@@ -165,11 +166,7 @@ func (s *Service) Status() Status {
 	status := s.status
 	theme := s.theme.observation.Load()
 	if status.PreparedNextImageID > 0 {
-		var themeID string
-		if theme != nil && theme.enabled {
-			themeID = theme.active.ID
-		}
-		if status.preparedNextTheme != themeID {
+		if status.preparedNextTheme != s.theme.key(theme) {
 			status.PreparedNextImageID, status.PreparedNextConfigRevision, status.PreparedNextRevision = 0, "", 0
 			status.PreparedNextPreviewContent = ""
 			status.PreparedBeyond = nil
@@ -245,7 +242,7 @@ func (s *Service) publishStatus() {
 		status.PreparedNextPreviewContent = s.lookahead.choices[0].hash
 		status.PreparedNextConfigRevision = s.lookahead.key.configRevision
 		status.PreparedNextRevision = s.lookahead.revision
-		status.preparedNextTheme = s.lookahead.key.themeID
+		status.preparedNextTheme = s.lookahead.key.theme
 		if len(s.lookahead.choices) > 1 {
 			choice := s.lookahead.choices[1]
 			status.PreparedBeyond = &HistoryReference{ImageID: choice.identity.ImageID, ContentRevision: choice.hash}
@@ -566,11 +563,18 @@ func (s *Service) chooseImage(ctx context.Context, offset int) (playbackChoice, 
 }
 
 func (s *Service) changeImage(ctx, preparation context.Context, offset int, navigation *navigationWork) *Error {
+	demand := discoveryDemand{interval: s.interval}
 	choice, prepared, selectionErr := s.chooseImage(preparation, offset)
 	if selectionErr == nil {
 		selectionErr = s.applyPreparedChoice(ctx, preparation, choice, navigation)
 		if selectionErr == nil && choice.historyIndex < 0 {
-			s.requestDiscovery(choice.identity, choice.candidates)
+			demand.accepted, demand.remaining = choice.identity, choice.candidates
+		}
+	}
+	if offset > 0 && preparation.Err() == nil && (selectionErr == nil || selectionErr.Code == "selection_failed") {
+		select {
+		case s.discoveryDemand <- demand:
+		default:
 		}
 	}
 	if navigation == nil || preparation.Err() == nil {

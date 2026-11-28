@@ -29,7 +29,6 @@ func (s *Service) StartDiscovery() {
 	s.status.Refreshing = true
 	s.statusMu.Unlock()
 	go s.runDiscovery()
-	go s.runThemeDiscovery()
 }
 
 type discoverySchedule struct {
@@ -51,26 +50,108 @@ type discoveryResult struct {
 func discoveryKey(provider, input string) string { return provider + "/" + input }
 
 type discoveryDemand struct {
-	identity  catalog.Identity
+	accepted  catalog.Identity
 	interval  time.Duration
 	remaining int
 }
 
-// Calls hold actionMu. A pending request is enough to wake the coordinator.
-func (s *Service) requestDiscovery(identity catalog.Identity, remaining int) {
-	select {
-	case s.discoveryDemand <- discoveryDemand{identity, s.interval, remaining}:
-	default:
+// Keep the selected input supplied and offer at most one other depleted input
+// a recovery attempt. The least recently attempted job gets the next turn.
+func (s *Service) scheduleDemand(jobs map[string]*discoverySchedule, demand discoveryDemand, now time.Time) {
+	var recovery *discoverySchedule
+	var oldest time.Time
+	var recoveryKey string
+	acceptedKey := discoveryKey(demand.accepted.ProviderID, demand.accepted.InputID)
+	for key, job := range jobs {
+		failed := job.health.State == "failed"
+		selected := acceptedKey == key && job.input.revision == demand.accepted.Revision
+		if selected {
+			job.used++
+			if !failed && job.provider.ID != "local" && demand.remaining-job.used >= discoveryLowWaterMark {
+				continue
+			}
+		} else if !failed && job.health.State != "empty" {
+			if depleted, _ := s.depletedInputs.Load(key); depleted != job.input.revision {
+				continue
+			}
+		}
+		if job.cancel != nil || !job.next.IsZero() {
+			continue
+		}
+		if !failed && job.health.LastSuccess != nil && now.Before(job.health.LastSuccess.Add(demand.interval)) {
+			continue
+		}
+		if source.ValidInputProviderID(job.provider.ID) && !s.request.inputProviderAvailable(job.provider.ID) {
+			continue
+		}
+		retryKey := catalog.RetryKey{ProviderID: job.provider.ID, InputID: job.input.id, Revision: job.input.revision, Scope: "discovery"}
+		if now.Before(s.retryUntil(retryKey, "provider_metadata")) {
+			continue
+		}
+		if selected {
+			job.next = now
+			continue
+		}
+		var lastAttempt time.Time
+		if job.health.LastAttempt != nil {
+			lastAttempt = *job.health.LastAttempt
+		}
+		if recovery == nil || lastAttempt.Before(oldest) || lastAttempt.Equal(oldest) && key < recoveryKey {
+			recovery, oldest, recoveryKey = job, lastAttempt, key
+		}
+	}
+	if recovery != nil {
+		recovery.next = now
 	}
 }
 
-func reconcileDiscovery(jobs map[string]*discoverySchedule, config Config, now time.Time) {
-	wanted := map[string]bool{}
+type discoveryProvider struct {
+	ProviderConfig
+	inputs []providerInput
+}
+
+func projectDiscovery(config Config) []discoveryProvider {
+	providers := make([]discoveryProvider, 0, len(config.Providers))
 	for _, p := range config.Providers {
+		providers = append(providers, discoveryProvider{p, providerInputs(p, config.Filters.MaxDepth, sourceDefaultRules(config))})
+	}
+	return providers
+}
+
+// Retain the last good projection for health diagnostics during invalid edits.
+// Workers and catalog maintenance only use a valid current revision.
+type discoverySettings struct {
+	revision      string
+	loaded, valid bool
+	config        Config
+	providers     []discoveryProvider
+}
+
+func (d *discoverySettings) reload(path string) bool {
+	data, err := readConfigBytes(path)
+	revision := ""
+	if err == nil {
+		revision = configRevision(data)
+	}
+	if d.loaded && d.revision == revision {
+		return false
+	}
+	d.loaded, d.revision, d.valid = true, revision, false
+	if err == nil {
+		if config, _, err := ParseConfig(data); err == nil {
+			d.valid, d.config, d.providers = true, config, projectDiscovery(config)
+		}
+	}
+	return true
+}
+
+func reconcileDiscovery(jobs map[string]*discoverySchedule, providers []discoveryProvider, now time.Time) {
+	wanted := map[string]bool{}
+	for _, p := range providers {
 		if !p.Enabled {
 			continue
 		}
-		for _, input := range providerInputs(p, config.Filters.MaxDepth, sourceDefaultRules(config)) {
+		for _, input := range p.inputs {
 			if input.disabled {
 				continue
 			}
@@ -83,7 +164,7 @@ func reconcileDiscovery(jobs map[string]*discoverySchedule, config Config, now t
 			if old != nil && old.cancel != nil {
 				old.cancel()
 			}
-			jobs[key] = &discoverySchedule{provider: p, input: input, next: now, health: InputRefreshHealth{ID: input.id, Revision: input.revision, State: "pending"}}
+			jobs[key] = &discoverySchedule{provider: p.ProviderConfig, input: input, next: now, health: InputRefreshHealth{ID: input.id, Revision: input.revision, State: "pending"}}
 		}
 	}
 	for key, job := range jobs {
@@ -104,24 +185,25 @@ func (s *Service) runDiscovery() {
 	completed := make(chan discoveryResult, maxDiscoveryWorkers)
 	// Active keys also include canceled obsolete jobs until they have joined.
 	active := map[string]*discoverySchedule{}
-	var latestConfig Config
-	var configWarning, revision string
-	var reclaimCursor catalog.ReclaimCursor
+	var settings discoverySettings
+	var configWarning string
+	var maintenance catalogMaintenance
 	finish := func(result discoveryResult) {
 		delete(active, result.key)
 		result.job.cancel()
 		result.job.cancel = nil
-		s.observeRetry(catalog.RetryKey{ProviderID: result.job.provider.ID, InputID: result.job.input.id, Revision: result.job.input.revision, Scope: "discovery"}, "discovery", result.err)
-		if jobs[result.key] != result.job {
+		if jobs[result.key] != result.job || s.ctx.Err() != nil {
 			return
 		}
 		job := result.job
+		s.observeRetry(catalog.RetryKey{ProviderID: job.provider.ID, InputID: job.input.id, Revision: job.input.revision, Scope: "discovery"}, "discovery", result.err)
 		job.health.Counts = &result.counts
 		job.health.Failure = refreshFailure(result.err)
 		if result.err != nil {
 			job.health.State = "failed"
 		} else {
 			job.used = 0
+			s.depletedInputs.CompareAndDelete(result.key, job.input.revision)
 			now := time.Now().UTC()
 			job.health.LastSuccess = &now
 			job.health.State = "ready"
@@ -132,22 +214,28 @@ func (s *Service) runDiscovery() {
 		s.notify()
 	}
 	for {
-		config, _, saved, err := ReadConfig(s.request.ConfigPath)
-		if current := configRevision(saved); current != revision {
-			revision = current
+		first := !settings.loaded
+		if settings.reload(s.request.ConfigPath) {
+			s.observeConfigurationRevision(settings.revision, !settings.valid)
 			s.wakeLookahead()
-		}
-		s.observeConfigurationRevision(revision, err != nil)
-		if err != nil {
-			for _, job := range active {
-				job.cancel()
+			maintenance = catalogMaintenance{}
+			s.depletedInputs.Clear()
+			if settings.valid {
+				configWarning = ""
+				config := settings.config
+				s.theme.settings.Store(&config)
+				reconcileDiscovery(jobs, settings.providers, time.Now())
+				s.observeSourceConfig(settings.config)
+			} else {
+				s.theme.settings.Store(nil)
+				configWarning = "discovery configuration invalid; check config.toml"
+				reconcileDiscovery(jobs, nil, time.Now())
 			}
-			jobs = map[string]*discoverySchedule{}
-			configWarning = "discovery configuration invalid; check config.toml"
-		} else {
-			latestConfig = config
-			configWarning = ""
-			reconcileDiscovery(jobs, config, time.Now())
+			if first {
+				go s.runThemeDiscovery()
+			}
+		}
+		if settings.valid {
 			localActive, remoteActive := 0, 0
 			for _, job := range active {
 				if job.provider.ID == "local" {
@@ -171,13 +259,19 @@ func (s *Service) runDiscovery() {
 			for _, key := range keys {
 				job := jobs[key]
 				local := job.provider.ID == "local"
-				until := s.retryUntil(catalog.RetryKey{ProviderID: job.provider.ID, InputID: job.input.id, Revision: job.input.revision, Scope: "discovery"}, "provider_metadata")
-				if job.provider.ID == source.AlphaCodersID && until.IsZero() && job.health.Failure != nil &&
+				gate := s.retryGate(catalog.RetryKey{ProviderID: job.provider.ID, InputID: job.input.id, Revision: job.input.revision, Scope: "discovery"}, "provider_metadata")
+				if job.provider.ID == source.AlphaCodersID && gate.NextAt.IsZero() && job.health.Failure != nil &&
 					(job.health.Failure.Code == "auth_required" || job.health.Failure.Code == "auth_rejected") &&
 					s.request.inputProviderAvailable(job.provider.ID) {
 					job.next = time.Now()
 				}
-				if job.next.IsZero() || active[key] != nil || time.Now().Before(maxTime(job.next, until)) || local && localActive >= 1 || !local && remoteActive >= maxDiscoveryWorkers-1 {
+				if !job.next.IsZero() && time.Now().Before(gate.NextAt) {
+					// An already-closed gate consumes this request. Expiry alone
+					// must not dispatch a worker while playback is paused.
+					job.next, job.health.State = time.Time{}, "failed"
+					job.health.Failure = failureForCode(gate.Stage, gate.Code)
+				}
+				if job.next.IsZero() || active[key] != nil || time.Now().Before(job.next) || local && localActive >= 1 || !local && remoteActive >= maxDiscoveryWorkers-1 {
 					continue
 				}
 				ctx, cancel := context.WithTimeout(s.ctx, 3*time.Second)
@@ -202,7 +296,7 @@ func (s *Service) runDiscovery() {
 				}()
 			}
 		}
-		s.publishDiscoveryHealth(latestConfig, jobs, len(active) > 0, configWarning)
+		s.publishDiscoveryHealth(settings.providers, jobs, len(active) > 0, configWarning)
 		select {
 		case <-s.ctx.Done():
 			for _, job := range active {
@@ -211,26 +305,16 @@ func (s *Service) runDiscovery() {
 			for len(active) > 0 {
 				finish(<-completed)
 			}
-			s.publishDiscoveryHealth(latestConfig, jobs, false, configWarning)
+			s.publishDiscoveryHealth(settings.providers, jobs, false, configWarning)
 			return
 		case result := <-completed:
 			finish(result)
 		case <-ticker.C:
-			reclaimCursor = s.reclaimCatalog(reclaimCursor)
+			if settings.valid {
+				maintenance.tick(s, settings)
+			}
 		case demand := <-s.discoveryDemand:
-			identity := demand.identity
-			job := jobs[discoveryKey(identity.ProviderID, identity.InputID)]
-			if job == nil || job.input.revision != identity.Revision {
-				continue
-			}
-			job.used++
-			retryKey := catalog.RetryKey{ProviderID: identity.ProviderID, InputID: identity.InputID, Revision: identity.Revision, Scope: "discovery"}
-			if (identity.ProviderID == "local" || demand.remaining-job.used < discoveryLowWaterMark) &&
-				job.cancel == nil && job.next.IsZero() &&
-				s.checkRetry(retryKey, "provider_metadata") == nil &&
-				(job.health.LastSuccess == nil || !time.Now().Before(job.health.LastSuccess.Add(demand.interval))) {
-				job.next = time.Now()
-			}
+			s.scheduleDemand(jobs, demand, time.Now())
 		case <-s.discoveryWake:
 		}
 	}

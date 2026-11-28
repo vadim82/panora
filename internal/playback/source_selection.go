@@ -222,6 +222,8 @@ func (s *Service) selectionPools(ctx context.Context, config Config, budget int,
 			}
 			if len(input) > 0 {
 				group.inputs = append(group.inputs, input)
+			} else {
+				s.depletedInputs.Store(discoveryKey(p.ID, id), configuredInput.revision)
 			}
 		}
 		if len(group.inputs) > 0 {
@@ -305,27 +307,6 @@ func (s *Service) loadFreshSelection(ctx context.Context, config Config, warn fu
 	}
 	if len(pools) == 0 && s.Status().Refreshing {
 		return nil, &Error{Code: "discovery_pending", Message: "checking configured inputs; no matching images are ready yet"}
-	}
-	if len(pools) == 0 && !selection.speculative {
-		var inputs [][]catalog.Identity
-		for _, p := range config.Providers {
-			if !p.Enabled || source.ValidInputProviderID(p.ID) && !s.request.inputProviderAvailable(p.ID) {
-				continue
-			}
-			var choices []catalog.Identity
-			for _, input := range providerInputs(p, config.Filters.MaxDepth, sourceDefaultRules(config)) {
-				if !input.disabled {
-					choices = append(choices, catalog.Identity{ProviderID: p.ID, InputID: input.id, Revision: input.revision})
-				}
-			}
-			if len(choices) > 0 {
-				inputs = append(inputs, choices)
-			}
-		}
-		if len(inputs) > 0 {
-			chosen := inputs[draw(len(inputs))]
-			s.requestDiscovery(chosen[draw(len(chosen))], 0)
-		}
 	}
 	// Partition once. Reuse the candidate backing arrays for alternatives;
 	// only ordinary playback needs the current-content fallback.
