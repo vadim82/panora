@@ -131,19 +131,22 @@ describe('client request ownership and recovery', () => {
   it('blocks settings after an invalid ordinary poll until reload while playback remains available', async () => {
     const mock = installBridge(),
       client = createClient();
+    mock.Status.mockResolvedValue({
+      ...snapshot,
+      status: { ...snapshot.status, configuration_revision: configuration.revision },
+    });
     await client.refresh();
     const previous = client.getState().configuration;
-    mock.Configuration.mockResolvedValueOnce({
-      code: 'config_invalid',
-      error: 'Invalid settings.',
-    });
+    const invalid = { ...snapshot.status, configuration_invalid: true };
+    mock.Status.mockResolvedValue({ ...snapshot, status: invalid });
     await client.refresh({ background: true });
+    expect(mock.Configuration).toHaveBeenCalledTimes(1);
     expect(client.getState()).toMatchObject({
       connected: true,
       blocked: true,
       configuration: previous,
       liveConfiguration: previous,
-      snapshot: { status: snapshot.status },
+      snapshot: { status: invalid },
     });
     expect(client.getState().settingsError).toMatch(/Reload settings/);
     expect(
@@ -158,37 +161,89 @@ describe('client request ownership and recovery', () => {
     expect(mock.Action).toHaveBeenCalledExactlyOnceWith('next');
     await client.refresh({ background: true });
     expect(client.getState().blocked).toBe(true);
+    expect(mock.Configuration).toHaveBeenCalledTimes(1);
+
+    // The full read can see the repair before discovery republishes its status.
     expect(await client.reload()).toMatchObject({ connected: true });
+    expect(mock.Configuration).toHaveBeenCalledTimes(2);
+    await client.refresh({ background: true });
     expect(client.getState()).toMatchObject({ blocked: false, settingsError: '' });
+    expect(mock.Configuration).toHaveBeenCalledTimes(3);
+
+    // A second invalid edit can happen before discovery observes the repair.
+    mock.Configuration.mockResolvedValueOnce({
+      code: 'config_invalid',
+      error: 'Invalid settings.',
+    });
+    await client.refresh({ background: true });
+    expect(client.getState().blocked).toBe(true);
+    expect(mock.Configuration).toHaveBeenCalledTimes(4);
   });
-  it('keeps settings writes blocked when status reconnects before settings can be read', async () => {
-    const mock = installBridge();
-    const client = createClient();
+  it('refreshes active settings when a runtime override changes without a TOML edit', async () => {
+    const mock = installBridge(),
+      client = createClient();
+    const saved = {
+      ...snapshot,
+      status: { ...snapshot.status, configuration_revision: configuration.revision },
+    };
+    mock.Status.mockResolvedValue(saved);
     await client.refresh();
-    mock.Status.mockResolvedValueOnce({ connected: false });
-    await client.refresh();
-    const read = deferred<Awaited<ReturnType<typeof mock.Configuration>>>();
-    mock.Configuration.mockReturnValueOnce(read.promise);
-    const reconnect = client.refresh({ background: true });
-    await waitFor(() => expect(mock.Configuration).toHaveBeenCalledTimes(2));
-    expect(client.getState().connected).toBe(false);
-    read.resolve({ error: 'Saved settings are unavailable.' });
-    await reconnect;
-    expect(client.getState()).toMatchObject({ blocked: true, connected: true });
-    expect(
-      (
-        await client.request(
-          'UpdateFolder',
-          [{ revision: 'reviewed', id: 'folder-1', enabled: false }],
-          { mutation: true },
-        )
-      ).code,
-    ).toBe('reload_required');
-    expect(mock.UpdateFolder).not.toHaveBeenCalled();
-    expect(await client.reload()).toMatchObject({ connected: true });
-    expect(client.getState().blocked).toBe(false);
-    expect(mock.UpdateFolder).not.toHaveBeenCalled();
+    mock.Configuration.mockResolvedValue({
+      configuration: {
+        ...configuration,
+        effective: { ...configuration.effective, interval: '1h' },
+      },
+    });
+    mock.Status.mockResolvedValue({
+      ...saved,
+      status: { ...saved.status, configuration_runtime_revision: 1 },
+    });
+    await client.refresh({ background: true });
+    expect(client.getState().liveConfiguration?.effective.interval).toBe('1h');
+    await client.refresh({ background: true });
+    expect(mock.Configuration).toHaveBeenCalledTimes(2);
   });
+  it.each(['disconnect', 'replacement'] as const)(
+    'verifies settings after service %s even when the saved revision is unchanged',
+    async (change) => {
+      const mock = installBridge();
+      const client = createClient();
+      const reported = structuredClone(snapshot);
+      reported.status!.configuration_revision = configuration.revision;
+      mock.Status.mockResolvedValue(reported);
+      await client.refresh();
+      if (change === 'disconnect') {
+        mock.Status.mockResolvedValueOnce({ connected: false });
+        await client.refresh();
+      } else {
+        mock.Status.mockResolvedValue({
+          ...reported,
+          status: { ...reported.status, instance_id: 'replacement' },
+        });
+      }
+      const read = deferred<Awaited<ReturnType<typeof mock.Configuration>>>();
+      mock.Configuration.mockReturnValueOnce(read.promise);
+      const reconnect = client.refresh({ background: true });
+      await waitFor(() => expect(mock.Configuration).toHaveBeenCalledTimes(2));
+      expect(client.getState().connected).toBe(change === 'replacement');
+      read.resolve({ error: 'Saved settings are unavailable.' });
+      await reconnect;
+      expect(client.getState()).toMatchObject({ blocked: true, connected: true });
+      expect(
+        (
+          await client.request(
+            'UpdateFolder',
+            [{ revision: 'reviewed', id: 'folder-1', enabled: false }],
+            { mutation: true },
+          )
+        ).code,
+      ).toBe('reload_required');
+      expect(mock.UpdateFolder).not.toHaveBeenCalled();
+      expect(await client.reload()).toMatchObject({ connected: true });
+      expect(client.getState().blocked).toBe(false);
+      expect(mock.UpdateFolder).not.toHaveBeenCalled();
+    },
+  );
 
   it('claims one foreground action while joining a passive read and rejects stale Exclude identity without replay', async () => {
     const mock = installBridge(),
@@ -239,6 +294,7 @@ describe('client request ownership and recovery', () => {
   it.each([
     ['next', 1],
     ['previous', -1],
+    ['pause', null],
   ] as const)(
     'dispatches %s after status while configuration is still pending',
     async (direction, offset) => {
@@ -246,6 +302,7 @@ describe('client request ownership and recovery', () => {
       const client = createClient();
       const reviewed = {
         ...snapshot.status!,
+        configuration_revision: configuration.revision,
         navigation_supported: true,
         history_cursor: 1,
         history_length: 2,
@@ -258,20 +315,28 @@ describe('client request ownership and recovery', () => {
       const configurationRead = deferred<Awaited<ReturnType<typeof mock.Configuration>>>();
       mock.Status.mockReturnValueOnce(statusRead.promise);
       mock.Configuration.mockReturnValueOnce(configurationRead.promise);
-      const accepted = { ...reviewed, current: { id: 'navigated', image_id: 2 } };
+      const newer = { ...configuration, revision: 'external-change' };
+      const changed = { ...reviewed, configuration_revision: newer.revision };
+      const accepted = { ...changed, current: { id: 'navigated', image_id: 2 } };
       mock.Navigate.mockResolvedValueOnce({ connected: true, status: accepted });
+      mock.Action.mockResolvedValueOnce({ connected: true, status: accepted });
 
       const refresh = client.refresh({ background: true });
-      const request = { instance: 'test-service', current: 'accepted-1', token: 'click', offset };
+      const request = offset
+        ? { instance: 'test-service', current: 'accepted-1', token: 'click', offset }
+        : undefined;
       const action = client.action(direction, undefined, request);
       await waitFor(() => expect(mock.Status).toHaveBeenCalledTimes(2));
       expect(mock.Navigate).not.toHaveBeenCalled();
       expect(mock.Configuration).toHaveBeenCalledTimes(1);
 
-      statusRead.resolve(initial);
-      const newer = { ...configuration, revision: 'external-change' };
+      statusRead.resolve({ ...initial, status: changed });
       try {
-        await waitFor(() => expect(mock.Navigate).toHaveBeenCalledExactlyOnceWith(request));
+        await waitFor(() =>
+          request
+            ? expect(mock.Navigate).toHaveBeenCalledExactlyOnceWith(request)
+            : expect(mock.Action).toHaveBeenCalledExactlyOnceWith(direction),
+        );
         expect(mock.Configuration).toHaveBeenCalledTimes(2);
         expect(await action).toMatchObject({ status: accepted });
         expect(client.getState().liveConfiguration?.revision).toBe('reviewed');
@@ -389,11 +454,15 @@ it('waits for a connected startup read and keeps real image drafts through recon
   const width = screen.getByRole('spinbutton', { name: 'Minimum width (pixels)' });
   await user.clear(width);
   await user.type(width, '2048');
-  mock.Configuration.mockResolvedValueOnce({ code: 'config_invalid', error: 'Invalid settings.' });
-  await user.click(screen.getByRole('button', { name: 'Read connection' }));
+  mock.Status.mockResolvedValueOnce({
+    ...snapshot,
+    status: { ...snapshot.status, configuration_invalid: true },
+  });
+  await act(async () => document.dispatchEvent(new Event('visibilitychange')));
   await waitFor(() =>
     expect(screen.getByTestId('settings-error')).toHaveTextContent('Reload settings'),
   );
+  expect(mock.Configuration).toHaveBeenCalledTimes(1);
   expect(width).toHaveValue(2048);
   await user.click(screen.getByRole('button', { name: 'Recover settings' }));
   await waitFor(() => expect(screen.getByTestId('settings-error')).toBeEmptyDOMElement());
@@ -413,10 +482,16 @@ it('waits for a connected startup read and keeps real image drafts through recon
   expect(mock.UpdateConfiguration).not.toHaveBeenCalled();
   expect(mock.Action).not.toHaveBeenCalled();
 });
-it('StrictMode polls hidden native documents without wallpaper actions and cleans up on unmount', async () => {
+it('StrictMode polls hidden native documents without reloading an unchanged monitor rule', async () => {
   vi.useFakeTimers();
   vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
   const mock = installBridge();
+  const initial = structuredClone(snapshot);
+  initial.status!.configuration_revision = configuration.revision;
+  mock.Status.mockResolvedValue(initial);
+  mock.Configuration.mockResolvedValue({
+    configuration: { ...configuration, rules: { ...configuration.rules, ratio: 'monitor' } },
+  });
   const view = render(
     <StrictMode>
       <ClientProvider>
@@ -432,14 +507,15 @@ it('StrictMode polls hidden native documents without wallpaper actions and clean
     expect(screen.getByTestId('accepted-id')).toHaveTextContent('accepted-1');
     expect(vi.getTimerCount()).toBe(1);
     mock.Status.mockClear();
-    const newer = structuredClone(snapshot);
+    const newer = structuredClone(initial);
     newer.status!.current = { id: 'scheduled-image', image_id: 2 };
     newer.current = { ...newer.current!, id: 'scheduled-image', image_id: 2 };
     mock.Status.mockResolvedValue(newer);
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(3000);
+      await vi.advanceTimersByTimeAsync(25 * 3000);
     });
-    expect(mock.Status).toHaveBeenCalledTimes(1);
+    expect(mock.Status).toHaveBeenCalledTimes(25);
+    expect(mock.Configuration).toHaveBeenCalledTimes(1);
     expect(screen.getByTestId('accepted-id')).toHaveTextContent('scheduled-image');
     expect(mock.Action).not.toHaveBeenCalled();
     view.unmount();

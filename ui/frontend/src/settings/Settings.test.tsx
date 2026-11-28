@@ -57,6 +57,7 @@ function ImageHarness() {
   const [mount, setMount] = useState(0);
   return (
     <>
+      <button onClick={() => client.navigate('now')}>Now page</button>
       <button onClick={() => client.navigate('settings')}>Settings page</button>
       <button onClick={() => setMount((value) => value + 1)}>Remount form</button>
       <button onClick={() => void client.refresh({ background: true })}>Read status</button>
@@ -277,6 +278,43 @@ describe('image settings', () => {
     await readyImages();
     expect(mock.Capabilities).toHaveBeenCalledTimes(4);
     expect(mock.UpdateConfiguration).not.toHaveBeenCalled();
+  });
+  it('checks current monitor geometry when Settings opens again', async () => {
+    const user = userEvent.setup(),
+      mock = installBridge(),
+      source = savedSettings(mock);
+    source.config.rules.ratio = 'monitor';
+    source.config.rule_resolution = { state: 'resolved', ratio: '16:9' };
+    const reported = structuredClone(snapshot);
+    reported.status!.configuration_revision = source.config.revision;
+    mock.Status.mockResolvedValue(reported);
+    renderImages();
+    await readyImages();
+    await user.click(screen.getByText('Image filters'));
+    expect(screen.getByText('Service-resolved monitor ratio: 16:9')).toBeVisible();
+    expect(mock.Configuration).toHaveBeenCalledTimes(1);
+    expect(mock.Capabilities).toHaveBeenCalledTimes(1);
+
+    await user.click(screen.getByRole('button', { name: 'Now page' }));
+    source.config.rule_resolution.ratio = '4:3';
+    const caps = structuredClone(capabilities);
+    Object.assign(caps.geometry.displays[0], {
+      name: 'Replacement display',
+      width: 1440,
+      height: 1080,
+    });
+    mock.Capabilities.mockResolvedValue({ capabilities: caps });
+    await user.click(screen.getByRole('button', { name: 'Read status' }));
+    expect(mock.Configuration).toHaveBeenCalledTimes(1);
+    expect(mock.Capabilities).toHaveBeenCalledTimes(1);
+
+    await user.click(screen.getByRole('button', { name: 'Settings page' }));
+    expect(await screen.findByText('Service-resolved monitor ratio: 4:3')).toBeVisible();
+    expect(
+      await screen.findByText(/Replacement display · 1440 × 1080 backing pixels/),
+    ).toBeInTheDocument();
+    expect(mock.Configuration).toHaveBeenCalledTimes(2);
+    expect(mock.Capabilities).toHaveBeenCalledTimes(2);
   });
   it.each(['service restart', 'backend change'] as const)(
     'clears completed shared-rule preview counts after %s and keeps edited fields',
@@ -545,6 +583,7 @@ function RotationHarness() {
   const client = usePanora();
   return (
     <>
+      <button onClick={() => client.navigate('now')}>Now page</button>
       <button onClick={() => client.navigate('settings')}>Settings page</button>
       <RotationSettings />
     </>

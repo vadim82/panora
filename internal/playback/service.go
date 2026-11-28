@@ -62,7 +62,7 @@ type Service struct {
 	pendingImageID         int64
 }
 
-func newService(ctx context.Context, options ServiceOptions, resolve Resolver, config Config) (*Service, error) {
+func newService(ctx context.Context, options ServiceOptions, resolve Resolver, config Config, revision string) (*Service, error) {
 	request := options.Request
 	store, err := catalog.Open(ctx, request.StatePath)
 	if err != nil {
@@ -121,7 +121,7 @@ func newService(ctx context.Context, options ServiceOptions, resolve Resolver, c
 	serviceCtx, cancel := context.WithCancel(ctx)
 	s := &Service{
 		instanceID:      rand.Text(),
-		status:          Status{SetupRequired: !config.HasEnabledInputs()},
+		status:          Status{SetupRequired: !config.HasEnabledInputs(), ConfigurationRevision: revision},
 		sourceNames:     configuredSourceNames(config),
 		exclusions:      exclusions,
 		currentHash:     currentHash,
@@ -281,6 +281,9 @@ func (s *Service) publishStatus() {
 	}
 	s.statusMu.Lock()
 	status.SetupRequired = s.status.SetupRequired
+	status.ConfigurationRevision = s.status.ConfigurationRevision
+	status.ConfigurationInvalid = s.status.ConfigurationInvalid
+	status.RuntimeConfigRevision = s.status.RuntimeConfigRevision
 	status.RefreshHealthVersion = RefreshHealthVersion
 	status.Providers = s.status.Providers
 	status.Refreshing = s.status.Refreshing

@@ -13,7 +13,9 @@ import (
 	"time"
 
 	"github.com/vadim82/panora/internal/control"
+	"github.com/vadim82/panora/internal/desktop"
 	"github.com/vadim82/panora/internal/playback"
+	"github.com/vadim82/panora/internal/sources/local"
 )
 
 func serveFixture(t *testing.T, handler http.Handler) string {
@@ -59,6 +61,98 @@ func TestStatusAndDomainFailureReconcileWithoutRetry(t *testing.T) {
 	if !got.Connected || got.Status == nil || got.Code != "no_images" || got.Error != "No images ready" || posts.Load() != 1 || reads.Load() != 2 {
 		t.Fatalf("action = %+v, posts=%d reads=%d", got, posts.Load(), reads.Load())
 	}
+}
+
+func TestConfigurationStatusSignalAndGeometryCalls(t *testing.T) {
+	root := t.TempDir()
+	configPath := filepath.Join(root, "config.toml")
+	save := func(toml string) {
+		t.Helper()
+		if err := os.WriteFile(configPath, []byte(toml), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	const monitorRule = "version=1\n[filters]\nratio='monitor'\n"
+	save(monitorRule)
+	var statusReads, configurationReads, probes, width atomic.Int32
+	width.Store(1920)
+	request := playback.Request{
+		ConfigPath: configPath, StatePath: filepath.Join(root, "state.db"),
+		CachePath: filepath.Join(root, "cache"), Source: local.Provider{},
+		InspectCapabilities: func(context.Context, string) (desktop.Capabilities, error) {
+			probes.Add(1)
+			return desktop.Capabilities{State: "ready", Geometry: desktop.Geometry{
+				State: "known", Displays: []desktop.DisplayGeometry{{Width: int(width.Load()), Height: 1080, Scale: 1}},
+			}}, nil
+		},
+	}
+	domain, err := playback.OpenService(t.Context(), playback.ServiceOptions{Request: request, Paused: true, Backend: "fake"}, func(context.Context) (desktop.WallpaperBackend, error) {
+		return &lifecycleDesktop{}, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(domain.Close)
+	handler := control.Handler(domain)
+	socket := serveFixture(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/v1/status":
+			statusReads.Add(1)
+		case "/v1/configuration":
+			configurationReads.Add(1)
+		}
+		handler.ServeHTTP(w, r)
+	}))
+	client := &Client{ctx: t.Context(), socket: socket}
+	startup := client.Status()
+	if startup.Status == nil || startup.Status.ConfigurationRevision == "" || startup.Status.ConfigurationInvalid {
+		t.Fatalf("startup status = %+v", startup.Status)
+	}
+	revision := startup.Status.ConfigurationRevision
+	domain.StartDiscovery()
+	for range 24 {
+		status := client.Status().Status
+		if status == nil || status.ConfigurationRevision != revision || status.ConfigurationInvalid {
+			t.Fatalf("idle status = %+v", status)
+		}
+	}
+	if statusReads.Load() != 25 || configurationReads.Load() != 0 || probes.Load() != 0 {
+		t.Fatalf("idle status reads=%d configuration reads=%d geometry calls=%d", statusReads.Load(), configurationReads.Load(), probes.Load())
+	}
+	settings := client.Configuration().Configuration
+	if settings == nil || settings.Revision != revision || settings.RuleResolution.Ratio != "16:9" || probes.Load() != 1 {
+		t.Fatalf("configuration=%+v geometry calls=%d", settings, probes.Load())
+	}
+
+	// A new display can be inspected on demand without changing the saved revision.
+	width.Store(1440)
+	settings = client.Configuration().Configuration
+	if settings == nil || settings.Revision != revision || settings.RuleResolution.Ratio != "4:3" || probes.Load() != 2 {
+		t.Fatalf("configuration=%+v geometry calls=%d", settings, probes.Load())
+	}
+
+	save(monitorRule + "# external edit\n")
+	awaitClientCondition(t, func() bool {
+		status := client.Status().Status
+		return status != nil && status.ConfigurationRevision != "" && status.ConfigurationRevision != revision && !status.ConfigurationInvalid
+	})
+	save("version=42\n")
+	awaitClientCondition(t, func() bool {
+		status := client.Status().Status
+		return status != nil && status.ConfigurationRevision == "" && status.ConfigurationInvalid
+	})
+	if configurationReads.Load() != 2 || probes.Load() != 2 {
+		t.Fatalf("status detected edits with extra configuration reads=%d geometry calls=%d", configurationReads.Load(), probes.Load())
+	}
+	if config := client.Configuration(); config.Code != "config_invalid" || config.Configuration != nil || probes.Load() != 2 {
+		t.Fatalf("invalid configuration=%+v geometry calls=%d", config, probes.Load())
+	}
+
+	save(monitorRule)
+	awaitClientCondition(t, func() bool {
+		status := client.Status().Status
+		return status != nil && status.ConfigurationRevision == revision && !status.ConfigurationInvalid
+	})
 }
 
 func TestConcurrentActionAndCancellation(t *testing.T) {

@@ -102,6 +102,9 @@ func TestExplicitNoOpIntervalReplacesStartupOverrideWithoutRewritingTOML(t *test
 		if err != nil || updated.Revision != unrelated.Revision || updated.TOML != unrelated.TOML || updated.Effective.Interval != "30m0s" || !service.nextAt.Equal(deadline) {
 			t.Fatalf("explicit no-op=%+v %v", updated, err)
 		}
+		if got := service.Status().RuntimeConfigRevision; got != 1 {
+			t.Fatalf("runtime-only preference update was not published: revision=%d", got)
+		}
 		time.Sleep(time.Minute)
 		// A semantically equal duration can alter saved text without restarting time.
 		updated, err = service.UpdateConfiguration(t.Context(), UpdateConfigurationRequest{Revision: updated.Revision, Interval: configValue("1800s")})

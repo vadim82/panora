@@ -121,6 +121,18 @@ func configRevision(data []byte) string {
 	return hex.EncodeToString(digest[:])
 }
 
+// Discovery already observes saved TOML. Keep status reads independent of file
+// access and configuration responses independent of that observation's timing.
+func (s *Service) observeConfigurationRevision(revision string, invalid bool) {
+	if invalid {
+		revision = ""
+	}
+	s.statusMu.Lock()
+	s.status.ConfigurationRevision = revision
+	s.status.ConfigurationInvalid = invalid
+	s.statusMu.Unlock()
+}
+
 func (s *Service) Configuration(ctx context.Context) (Configuration, error) {
 	if err := ctx.Err(); err != nil {
 		return Configuration{}, err
@@ -275,7 +287,16 @@ func (s *Service) editConfiguration(ctx context.Context, revision string, edit f
 		if err := ctx.Err(); err != nil {
 			return Configuration{}, err
 		}
+		s.statusMu.RLock()
+		previous := s.effectiveSettings
+		s.statusMu.RUnlock()
 		apply()
+		// An explicit same-as-saved preference can replace a runtime override.
+		s.statusMu.Lock()
+		if previous != s.effectiveSettings {
+			s.status.RuntimeConfigRevision++
+		}
+		s.statusMu.Unlock()
 		return s.configuration(config, original), nil
 	}
 	data, err := toml.Marshal(config)

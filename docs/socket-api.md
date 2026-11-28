@@ -34,6 +34,15 @@ reads the snapshot without SQL, provider calls, original files or geometry
 queries. Clients can still use entry IDs and cached previews when details are
 unavailable.
 
+The optional `configuration_revision` is the exact-byte revision from the
+coordinator's latest validated TOML snapshot. When the coordinator observes
+unreadable or invalid TOML, status carries `configuration_invalid: true` in
+place of the revision. Status reads use the published observation without
+opening TOML or probing the display. The [configuration read](#configuration-routes)
+still checks the saved file directly. An optional `configuration_runtime_revision`
+changes when an explicit save updates active settings without rewriting TOML.
+These fields are additive to version 1.
+
 Optional `previous_history` and `forward_history`
 objects identify the immediate history entries around `current`. Each contains
 an `id` (history reference) and `image_id` (catalog identity) from the same
