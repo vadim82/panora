@@ -18,7 +18,8 @@ class OmarchyShellTest(unittest.TestCase):
 
     @unittest.skipUnless(shutil.which('qs'), 'Quickshell is optional outside Omarchy; native shell checks run on the target session')
     def test_process_output_bounds_and_action_identity(self):
-        for scenario in ['oversized', 'stderr-oversized', 'timeout', 'incomplete', 'instance-change', 'action-malformed', 'quit-desktop']:
+        for scenario in ['oversized', 'stderr-oversized', 'timeout', 'incomplete', 'instance-change',
+                         'action-malformed', 'quit-desktop', 'save-displayed', 'exclude-stale-image']:
             with self.subTest(scenario=scenario), tempfile.TemporaryDirectory(prefix='panora-shell-test-') as temporary:
                 base = Path(temporary)
                 executable = base / 'panora'
@@ -28,7 +29,10 @@ from pathlib import Path
 scenario=os.environ['PANORA_SHELL_TEST_SCENARIO']
 signal.signal(signal.SIGTERM,signal.SIG_IGN)
 countfile=Path(os.environ['PANORA_SHELL_TEST_COUNT'])
-if sys.argv[1]=='shell':
+if sys.argv[1:3]==['shell', 'image-action']:
+ Path(os.environ['PANORA_SHELL_TEST_ACTIONS']).write_text(json.dumps(sys.argv[1:]))
+ print(json.dumps({'version':1,'outcome':'saved' if sys.argv[3]=='save' else 'excluded','instance_id':'one'}))
+elif sys.argv[1]=='shell':
  count=int(countfile.read_text())+1 if countfile.exists() else 1
  countfile.write_text(str(count))
  if scenario=='oversized':
@@ -37,7 +41,12 @@ if sys.argv[1]=='shell':
   for _ in range(1000):sys.stderr.write('x'*10000);sys.stderr.flush()
  elif scenario=='timeout':time.sleep(30)
  elif scenario=='incomplete':sys.stdout.write('{"version":1')
- else:print(json.dumps({'version':1,'connected':True,'instance_id':'two' if scenario=='instance-change' and count>1 else 'one','paused':True,'busy':False,'uncertain':False,'setup_required':False,'can_previous':False,'warning':False}))
+ else:
+  snapshot={'version':1,'connected':True,'instance_id':'two' if scenario=='instance-change' and count>1 else 'one','paused':True,'busy':False,'uncertain':False,'setup_required':False,'can_previous':False,'warning':False}
+  if scenario in ['save-displayed','exclude-stale-image']:
+   image='2' if scenario=='exclude-stale-image' and count>1 else '1'
+   snapshot['image']={'id':image,'history_id':'history-'+image,'preview_state':'not_requested'}
+  print(json.dumps(snapshot))
 elif scenario=='quit-desktop':
  Path(os.environ['PANORA_SHELL_TEST_ACTIONS']).write_text(json.dumps([Path(sys.argv[0]).name,*sys.argv[1:]]))
  print(json.dumps({'version':1,'stopping':True,'instance_id':'one'}))
@@ -68,13 +77,17 @@ else:
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
                 self.assertTrue(lines, result.stdout + result.stderr)
                 self.assertTrue(json.loads(lines[-1])['pass'], result.stdout + result.stderr)
-                if scenario == 'instance-change':
-                    self.assertFalse((base / 'actions').exists(), 'stale service action was sent')
+                if scenario in ['instance-change', 'exclude-stale-image']:
+                    self.assertFalse((base / 'actions').exists(), 'stale action was sent')
                 if scenario == 'action-malformed':
                     self.assertEqual(json.loads((base / 'actions').read_text()), ['next', '--json', '--instance', 'one'])
                     self.assertLessEqual(int((base / 'count').read_text()), 3, 'action was replayed')
                 if scenario == 'quit-desktop':
                     self.assertEqual(json.loads((base / 'actions').read_text()), ['panora-ui', '--quit', '--instance', 'one'])
+                if scenario == 'save-displayed':
+                    self.assertEqual(json.loads((base / 'actions').read_text()),
+                                     ['shell', 'image-action', 'save', '--history', 'history-1',
+                                      '--image-id', '1', '--instance', 'one'])
 
     @unittest.skipUnless(shutil.which('qs') and Path('/usr/share/omarchy/shell/Ui').is_dir(), 'Omarchy shared UI kit is optional outside the target session')
     def test_popup_keyboard_with_shared_kit(self):

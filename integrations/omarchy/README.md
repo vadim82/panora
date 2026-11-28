@@ -195,8 +195,8 @@ readiness/busy/uncertainty and acceptance. Closing/unloading the widget never
 stops playback or starts an additional service. The popup starts on Next
 when available, Check status when a status check can help, or Close when the
 other controls are unavailable. Left and Right navigate one step from anywhere
-in the focused wallpaper popup. Hover over a navigation card or arrow to see its
-keyboard shortcut. Tab and Shift-Tab move between cards and controls. Enter
+in the focused wallpaper popup. The popup shows **← Previous** and **→ Next**.
+Tab and Shift-Tab move between cards and controls. Enter
 or Space activates a focused card or arrow. Click the bar icon or press Enter
 or Space when it has keyboard focus to toggle the popup. Escape or a click
 outside dismisses the popup or the context menu.
@@ -204,8 +204,10 @@ When an open popup regains focus, the selected control receives focus again.
 Up, Down, Tab and Shift-Tab navigate the context menu. Enter and Space activate
 its focused action. **Open Panora** opens the app against the same service and
 **About Panora** opens its version information.
-Use **Pause rotation** or **Resume rotation** to change the rotation state.
-Below the rotation control, **Working…** shows playback progress and
+The three icon buttons are **Pause** or **Resume**, **Save**, and **Exclude**.
+Each has a tooltip. Save uses the folder set in Panora Settings. Exclude marks
+the displayed wallpaper for future rotation. Both actions check the displayed
+wallpaper's identity before changing anything. **Working…** shows action progress and
 **Next change** shows the next scheduled attempt
 when available. The notice box shows warnings and errors.
 

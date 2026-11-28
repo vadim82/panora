@@ -23,6 +23,15 @@ assert.equal(model.allowed({...snapshot,connected:false},'stop'),false);
 assert.equal(model.actionSucceeded('{"version":1,"instance_id":"one","stopping":true}','one','stop'),true);
 assert.equal(model.actionSucceeded('{"version":1,"instance_id":"other","stopping":true}','one','stop'),false);
 assert.equal(model.actionSucceeded('{"version":1,"instance_id":"one","stopping":false}','one','stop'),false);
+assert.equal(model.allowed(snapshot, 'save'), true);
+assert.equal(model.allowed({...snapshot, image: undefined}, 'save'), false);
+assert.equal(model.allowed({...snapshot, uncertain: true}, 'exclude'), false);
+assert.equal(model.allowed({...snapshot, current_excluded: true}, 'exclude'), false);
+assert.equal(model.parse(JSON.stringify({...snapshot, current_excluded: true})).current_excluded, true);
+assert.equal(model.imageActionOutcome('{"version":1,"instance_id":"one","outcome":"saved"}', 'one', 'save').key, 'saved');
+assert.equal(model.imageActionOutcome('{"version":1,"instance_id":"one","outcome":"saved"}', 'one', 'exclude').key, 'imageActionUnconfirmed');
+assert.equal(model.imageActionOutcome('{"version":1,"instance_id":"two","outcome":"saved"}', 'one', 'save').key, 'imageActionUnconfirmed');
+assert.equal(model.imageActionOutcome('{"version":1,"instance_id":"one","outcome":"save_folder"}', 'one', 'save').key, 'saveFolderRequired');
 console.log('Shell model: action gates, unsupported/malformed/oversized payloads, safe text and identity checks passed.');
 
 const dataURI = 'data:image/png;base64,YQ==';

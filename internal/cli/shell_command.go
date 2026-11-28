@@ -22,20 +22,21 @@ import (
 // This is a bounded read-only projection for thin shell clients. It deliberately
 // excludes filesystem paths, raw provider diagnostics and private configuration.
 type shellSnapshot struct {
-	Version       int         `json:"version"`
-	Connected     bool        `json:"connected"`
-	Code          string      `json:"code,omitempty"`
-	InstanceID    string      `json:"instance_id,omitempty"`
-	Paused        bool        `json:"paused"`
-	Busy          bool        `json:"busy"`
-	Uncertain     bool        `json:"uncertain"`
-	SetupRequired bool        `json:"setup_required"`
-	CanPrevious   bool        `json:"can_previous"`
-	Warning       bool        `json:"warning"`
-	NextAt        *time.Time  `json:"next_at,omitempty"`
-	Image         *shellImage `json:"image,omitempty"`
-	FlowRevision  string      `json:"flow_revision,omitempty"`
-	Flow          *shellFlow  `json:"flow,omitempty"`
+	Version         int         `json:"version"`
+	Connected       bool        `json:"connected"`
+	Code            string      `json:"code,omitempty"`
+	InstanceID      string      `json:"instance_id,omitempty"`
+	Paused          bool        `json:"paused"`
+	Busy            bool        `json:"busy"`
+	Uncertain       bool        `json:"uncertain"`
+	SetupRequired   bool        `json:"setup_required"`
+	CanPrevious     bool        `json:"can_previous"`
+	CurrentExcluded bool        `json:"current_excluded,omitempty"`
+	Warning         bool        `json:"warning"`
+	NextAt          *time.Time  `json:"next_at,omitempty"`
+	Image           *shellImage `json:"image,omitempty"`
+	FlowRevision    string      `json:"flow_revision,omitempty"`
+	Flow            *shellFlow  `json:"flow,omitempty"`
 }
 
 type shellImage struct {
@@ -62,7 +63,7 @@ type shellNeighbor struct {
 }
 
 func newShellCommand() *cobra.Command {
-	group := &cobra.Command{Use: "shell", Short: "Read bounded data for a thin desktop shell client"}
+	group := &cobra.Command{Use: "shell", Short: "Bounded adapters for a thin desktop shell client"}
 	var socket string
 	var preview, coverFlow bool
 	command := &cobra.Command{
@@ -82,7 +83,7 @@ func newShellCommand() *cobra.Command {
 	command.Flags().StringVar(&socket, "socket", "", "private service control socket")
 	command.Flags().BoolVar(&preview, "preview", false, "include current-image details and a validated cached PNG when available")
 	command.Flags().BoolVar(&coverFlow, "cover-flow", false, "include current-image details and up to three validated cached PNGs")
-	group.AddCommand(command)
+	group.AddCommand(command, newShellImageActionCommand())
 	return group
 }
 
@@ -239,8 +240,9 @@ func projectShellStatus(status playback.Status) shellSnapshot {
 	result := shellSnapshot{Version: 1, Connected: true, InstanceID: status.InstanceID,
 		Paused: status.Paused, Busy: status.Busy, Uncertain: status.Uncertain,
 		SetupRequired: status.SetupRequired, CanPrevious: status.HistoryCursor > 0,
-		Warning: len(status.Warnings) > 0 || len(status.RefreshWarnings) > 0 || status.LastError != nil,
-		NextAt:  status.NextAt}
+		CurrentExcluded: status.CurrentExcluded,
+		Warning:         len(status.Warnings) > 0 || len(status.RefreshWarnings) > 0 || status.LastError != nil,
+		NextAt:          status.NextAt}
 	if status.Current != nil {
 		if status.Current.ImageID <= 0 || status.Current.ID == "" || len(status.Current.ID) > 64 {
 			return shellSnapshot{Version: 1, Code: "invalid_status"}

@@ -54,6 +54,7 @@ function parse(raw, coverFlow) {
         if (typeof value[flags[i]] !== "boolean") return null;
         result[flags[i]] = value[flags[i]];
     }
+    result.current_excluded = value.current_excluded === true;
     result.next_at = text(value.next_at, 40);
     if (value.image !== undefined) {
         var image = value.image;
@@ -80,6 +81,8 @@ function parse(raw, coverFlow) {
 function allowed(snapshot, action) {
     if (!snapshot.connected) return false;
     if (action === "stop") return true;
+    if (isImageAction(action)) return !!snapshot.image && !snapshot.busy && !snapshot.uncertain
+        && (action === "save" || !snapshot.current_excluded);
     if (snapshot.busy || snapshot.setup_required) return false;
     if (action === "previous") return snapshot.can_previous;
     if (action === "next") return true;
@@ -87,6 +90,29 @@ function allowed(snapshot, action) {
     if (action === "pause") return !snapshot.paused;
     if (action === "resume") return snapshot.paused;
     return false;
+}
+
+function isImageAction(action) {
+    return action === "save" || action === "exclude";
+}
+
+function imageActionOutcome(raw, instance, action) {
+    if (typeof raw === "string" && raw.length <= 4096) {
+        try {
+            var value = JSON.parse(raw);
+            if (value && value.version === 1 && value.instance_id === instance) {
+                if (action === "save" && value.outcome === "saved") return {key: "saved", success: true};
+                if (action === "save" && value.outcome === "already_saved") return {key: "alreadySaved", success: true};
+                if (action === "exclude" && value.outcome === "excluded") return {key: "excluded", success: true};
+                if (action === "save" && value.outcome === "save_folder") return {key: "saveFolderRequired"};
+                if (value.outcome === "current_changed" || value.outcome === "instance_changed") return {key: "imageChanged"};
+                if (value.outcome === "config_conflict") return {key: "saveSettingsChanged"};
+                if (value.outcome === "image_unavailable") return {key: "imageUnavailable"};
+                if (value.outcome === "busy") return {key: "imageActionBusy"};
+            }
+        } catch (e) {}
+    }
+    return {key: "imageActionUnconfirmed"};
 }
 function stateKey(snapshot) {
     if (!snapshot.connected) return "disconnected";

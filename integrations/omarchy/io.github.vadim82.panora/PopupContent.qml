@@ -20,6 +20,7 @@ FocusScope {
     readonly property string noticeKey: controller.actionError || (!cliConfigured ? "executableNotice"
         : !status.connected ? "disconnectedNotice"
         : status.uncertain ? "uncertainNotice"
+        : controller.imageResult && !controller.imageResult.success ? controller.imageResult.key
         : status.warning ? "warning" : "")
     readonly property string modeText: {
         if (controller.actionInFlight) return strings.t("busy");
@@ -59,6 +60,20 @@ FocusScope {
     // the layer maps, and Qt retains the user's selected child on focus return.
     onDisplayingChanged: if (displaying) focusFirst()
     Component.onCompleted: if (displaying) focusFirst()
+
+    component ActionIcon: Button {
+        required property string action
+        width: Commons.Style.space(38)
+        foreground: Commons.Color.popups.text
+        bordered: true
+        focusable: true
+        enabled: Model.allowed(root.status, action) && !root.controller.actionInFlight
+        opacity: enabled ? 1 : .45
+        Accessible.role: Accessible.Button
+        Accessible.name: tooltipText
+        Accessible.onPressAction: root.controller.act(action)
+        onClicked: root.controller.act(action)
+    }
 
     Commons.Translations { id: strings; directory: Qt.resolvedUrl("i18n") }
     Column {
@@ -117,6 +132,15 @@ FocusScope {
             fallback: root.image ? strings.t("previewUnavailable") : strings.t("noImage")
             onNavigate: function(action) { root.controller.act(action); }
         }
+        Panora.PlainText {
+            objectName: "arrowShortcuts"
+            width: parent.width
+            visible: root.status.connected && !root.status.setup_required
+            text: strings.t("arrowShortcuts")
+            horizontalAlignment: Text.AlignHCenter
+            font.pixelSize: Commons.Style.font.caption
+            opacity: .85
+        }
         Column {
             width: parent.width
             spacing: Commons.Style.space(4)
@@ -159,23 +183,34 @@ FocusScope {
                 elide: Text.ElideRight
             }
         }
-        Button {
-            id: rotationButton
+        Row {
             anchors.horizontalCenter: parent.horizontalCenter
-            width: Math.min(parent.width, implicitWidth)
-            iconText: root.status.paused ? "▶" : "❚❚"
-            text: tooltipText
-            foreground: Commons.Color.popups.text
-            bordered: true
-            focusable: true
-            readonly property string action: root.status.paused ? "resume" : "pause"
-            enabled: Model.allowed(root.status, action) && !root.controller.actionInFlight
-            opacity: enabled ? 1 : .45
-            tooltipText: strings.t(action)
-            Accessible.role: Accessible.Button
-            Accessible.name: tooltipText
-            Accessible.onPressAction: root.controller.act(action)
-            onClicked: root.controller.act(action)
+            spacing: Commons.Style.space(8)
+            ActionIcon {
+                action: root.status.paused ? "resume" : "pause"
+                iconText: root.status.paused ? "▶" : "❚❚"
+                tooltipText: strings.t(action)
+            }
+            ActionIcon {
+                action: "save"
+                iconText: "⇩"
+                tooltipText: strings.t("save")
+            }
+            ActionIcon {
+                action: "exclude"
+                iconText: "⊘"
+                tooltipText: strings.t(root.status.current_excluded ? "excluded" : "exclude")
+            }
+        }
+        Panora.PlainText {
+            width: parent.width
+            visible: text !== ""
+            horizontalAlignment: Text.AlignHCenter
+            font.pixelSize: Commons.Style.font.bodySmall
+            text: root.status.connected && root.controller.imageResult && root.controller.imageResult.success
+                ? strings.t(root.controller.imageResult.key) : ""
+            Accessible.role: Accessible.StaticText
+            Accessible.name: text
         }
         Panora.PlainText {
             width: parent.width

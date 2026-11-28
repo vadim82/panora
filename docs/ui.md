@@ -238,6 +238,10 @@ appear below, followed by the provider and source name when available. Click
 a side card or use Left or Right in the focused popup to change wallpaper. The
 strip scales with the popup and keeps navigation available when a thumbnail is
 missing. Use the rotation control below the preview to pause or resume.
+The popup lists **← Previous** and **→ Next**. The same row as **Pause** or
+**Resume** has **Save** and **Exclude** icon buttons with tooltips. Save uses the
+save folder from Panora Settings. Exclude keeps the current wallpaper on screen
+and skips it in future rotation.
 **Open Panora** launches the main window when the native client is configured.
 The popup follows the active Omarchy palette, typography and control styling. Right-click
 the button, or press Menu or Shift+F10 in the wallpaper popup, for **Open Panora**,
