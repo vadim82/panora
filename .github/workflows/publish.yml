@@ -1,4 +1,6 @@
-name: Publish pacman repository
+name: Publish release
+
+run-name: Publish ${{ inputs.release_tag || github.event.release.tag_name }}
 
 on:
   release:
@@ -6,29 +8,117 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: Published stable release tag (vX.Y.Z)
+        description: Stable draft or published release tag (vX.Y.Z)
         required: true
         type: string
 
 permissions: {}
 
 concurrency:
-  group: pacman-pages
+  group: publish-release
   cancel-in-progress: false
 
 jobs:
-  stage:
+  release:
+    name: Publish GitHub release
     if: >-
       github.repository == 'vadim82/panora' &&
       ((github.event_name == 'release' && !github.event.release.prerelease) ||
-      github.ref == 'refs/heads/main')
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    outputs:
+      tag: ${{ steps.publish.outputs.tag }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: refs/heads/main
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Publish or reuse the stable release
+        id: publish
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.release_tag || github.event.release.tag_name }}
+        run: |
+          [[ "$TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
+          release=$(gh release view "$TAG" --json isDraft,isPrerelease,targetCommitish,url)
+          jq -e '.isPrerelease == false' <<< "$release" >/dev/null
+
+          if git show-ref --verify --quiet "refs/tags/$TAG"; then
+            revision=$(git rev-parse --verify "refs/tags/$TAG^{commit}")
+          else
+            revision=$(jq -er 'select(.isDraft).targetCommitish' <<< "$release")
+            [[ "$revision" =~ ^[0-9a-f]{40}$ ]]
+          fi
+          git merge-base --is-ancestor "$revision" HEAD
+
+          if [[ "$(jq -r .isDraft <<< "$release")" == true ]]; then
+            gh release edit "$TAG" --draft=false
+          fi
+          printf 'tag=%s\n' "$TAG" >> "$GITHUB_OUTPUT"
+          printf '[GitHub release %s](%s)\n' "$TAG" "$(jq -r .url <<< "$release")" >> "$GITHUB_STEP_SUMMARY"
+
+  homebrew:
+    name: Publish Homebrew formula
+    needs: release
+    runs-on: ubuntu-latest
+    timeout-minutes: 58
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RELEASE_TAG: ${{ needs.release.outputs.tag }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: refs/heads/main
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check whether the formula needs an update
+        id: plan
+        run: python3 tools/homebrew_update.py plan
+      - name: Check the Homebrew App configuration
+        if: steps.plan.outputs.update == 'true'
+        shell: bash
+        env:
+          APP_CLIENT_ID: ${{ vars.PANORA_HOMEBREW_APP_CLIENT_ID }}
+          APP_PRIVATE_KEY: ${{ secrets.PANORA_HOMEBREW_APP_PRIVATE_KEY }}
+        run: |
+          if [[ -z "$APP_CLIENT_ID" || -z "$APP_PRIVATE_KEY" ]]; then
+            echo "::error::Configure the Panora Homebrew GitHub App and retry Publish release. See docs/releases.md."
+            exit 1
+          fi
+      - uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3
+        if: steps.plan.outputs.update == 'true'
+        id: app
+        with:
+          client-id: ${{ vars.PANORA_HOMEBREW_APP_CLIENT_ID }}
+          private-key: ${{ secrets.PANORA_HOMEBREW_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+      - name: Open, verify and merge the formula PR
+        if: steps.plan.outputs.update == 'true'
+        env:
+          APP_TOKEN: ${{ steps.app.outputs.token }}
+          APP_SLUG: ${{ steps.app.outputs.app-slug }}
+        run: python3 tools/homebrew_update.py publish
+
+  stage:
+    name: Stage signed pacman repository
+    needs: release
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment: pacman-signing
     permissions:
       contents: write
     env:
-      TAG: ${{ inputs.release_tag || github.event.release.tag_name }}
+      TAG: ${{ needs.release.outputs.tag }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -103,6 +193,7 @@ jobs:
           path: ${{ runner.temp }}/site
 
   deploy:
+    name: Publish pacman repository
     needs: stage
     runs-on: ubuntu-latest
     timeout-minutes: 10

@@ -20,36 +20,41 @@ draft job refuses to reuse an existing release or tag. For a rehearsal,
 select **Build and stage artifacts without creating a GitHub draft** and
 download the staged files from the workflow run.
 
-Review the draft notes and test the packages in isolated environments before
-publishing. The macOS ZIP is an ad-hoc signed preview. Its receipt and draft
-notes record the minimum macOS version, and Gatekeeper may block the download.
-Publishing a stable release starts the Homebrew formula update.
+## Publish a release
+
+Review the draft notes and test the packages in isolated environments. The
+macOS ZIP is an ad-hoc signed preview. Its receipt and draft notes record the
+minimum macOS version, and Gatekeeper may block the download.
+
+Open **Actions → Publish release → Run workflow**. Select `main` and enter
+the tag as `vX.Y.Z`. The workflow publishes the reviewed draft and updates
+Homebrew and the signed pacman repository in parallel. Open the run to see
+the outcome for both channels. Publishing a stable draft from the GitHub
+release page also starts both updates.
+
+To retry, run **Publish release** again with the same tag. The workflow
+reuses the published GitHub release and any existing formula PR.
 
 ## Update the Homebrew formula
 
-The **Homebrew formula update** workflow opens a formula PR for the newest
+The Homebrew job in **Publish release** opens a formula PR for the newest
 published stable release. The PR changes only the release tag and pinned source
 commit. The workflow reuses an existing PR on retry and checks the exact PR
 head against the generated change. After the Go workflow and the Homebrew
 install and archive checks pass, it attempts a normal protected merge. GitHub
 still enforces branch protection, review requirements and conversation
-resolution. The Actions run summary links to the PR and reports why a check,
-review or older version blocked the merge.
+resolution. The Homebrew job summary links to the PR and reports any blocker.
+If CI fails, fix the failure or rerun a transiently failed check before
+retrying **Publish release**.
 
 To enable unattended updates, [register and install a private GitHub App](https://docs.github.com/en/apps/creating-github-apps/registering-a-github-app/registering-a-github-app)
 on this repository only. Grant it repository **Contents** and **Pull requests**
-write permissions. It does not need a webhook, extra repositories or any
-branch-protection exemption. Set the repository Actions variables
-`PANORA_HOMEBREW_APP_CLIENT_ID` and `PANORA_HOMEBREW_APP_SLUG` (without
-`[bot]`) and the Actions secret `PANORA_HOMEBREW_APP_PRIVATE_KEY`. The App
-opens the PR so GitHub starts its ordinary checks. It also performs the
-protected merge so GitHub starts the Go workflow on the resulting main commit.
-
-Without the App credential, the workflow still opens the formula PR. GitHub
-requires a maintainer to approve the workflow runs and merge the verified PR.
-To retry, run **Homebrew formula update** from `main` with the same published
-`vX.Y.Z` tag. The hourly recheck also handles reviews and conversations that
-were still open when CI completed.
+write permissions and deactivate webhooks. Set the repository Actions
+variable `PANORA_HOMEBREW_APP_CLIENT_ID` and the repository Actions secret
+`PANORA_HOMEBREW_APP_PRIVATE_KEY`. The App opens the PR so GitHub starts
+its ordinary checks. It also performs the protected merge so GitHub starts
+the Go workflow on the resulting main commit. If the credential is missing
+when an update is needed, the Homebrew job reports the configuration error.
 
 ## Stage a shared release
 
@@ -70,12 +75,11 @@ whose parent exists. Staging groups the verified artifacts locally.
 
 ## Publish signed pacman updates
 
-Publishing a stable GitHub release starts **Publish pacman repository**.
+The pacman jobs in **Publish release** update the signed package repository.
 It checks the package name, checksum and source commit against the release,
 signs the package and repository indexes, then deploys the signed files
 to Panora's GitHub Pages site. The `gh-pages` branch retains the published
-files. If the workflow needs a retry, run it from `main` with the same
-published `vX.Y.Z` tag. An older release cannot replace a newer index.
+files. An older release cannot replace a newer index.
 
 The workflow uses only a dedicated signing subkey in the `pacman-signing`
 environment. Keep the primary key offline. Before rotating the subkey, add

@@ -5,6 +5,7 @@ import os
 import re
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 from ci_scope import FORMULA, FORMULA_PIN, git, is_formula_bump
@@ -19,6 +20,10 @@ GO_JOBS = (
     "Test (ubuntu-latest)",
     "Test (macos-latest)",
 )
+
+
+class ChecksPending(ValueError):
+    pass
 
 
 def gh(*args):
@@ -85,8 +90,7 @@ def released_versions():
 def release_revision(tag):
     stable = released_versions()
     if tag not in stable:
-        report(f"{tag} is not a published stable release.")
-        return None
+        raise ValueError(f"{tag} is not a published stable release.")
     latest = max(stable, key=version)
     if tag != latest:
         report(f"{tag} is older than the published stable release {latest}.")
@@ -95,8 +99,7 @@ def release_revision(tag):
     if not re.fullmatch(r"[0-9a-f]{40}", sha):
         raise ValueError("GitHub did not resolve the release tag to a commit.")
     if subprocess.run(["git", "merge-base", "--is-ancestor", sha, "HEAD"]).returncode != 0:
-        report(f"The release commit for {tag} is outside the history of main.")
-        return None
+        raise ValueError(f"The release commit for {tag} is outside the history of main.")
     return sha
 
 
@@ -130,8 +133,6 @@ def pull_request_problem(pr, branch, tag, revision):
 
 
 def check_problem(run, jobs, expected, head):
-    if run["status"] != "completed":
-        return f"The workflow is {run['status'].replace('_', ' ')}."
     if run["conclusion"] != "success":
         return f"The workflow concluded with {run['conclusion']}."
     for name, allowed in expected.items():
@@ -157,7 +158,7 @@ def verification_problem(pr):
             "-f", "per_page=1",
         )["workflow_runs"]
         if not runs:
-            return f"No {workflow} pull-request workflow exists for {head}."
+            raise ChecksPending(f"Waiting for the {workflow} pull-request workflow for {head}.")
         run = runs[0]
         if (
             (run["head_repository"] or {}).get("full_name") != os.environ["GITHUB_REPOSITORY"]
@@ -166,6 +167,10 @@ def verification_problem(pr):
             or run["event"] != "pull_request"
         ):
             return f"The {workflow} workflow does not match this PR head."
+        if run["status"] == "action_required" or run["conclusion"] == "action_required":
+            return f"{workflow} requires approval for this existing PR. [Run details]({run['html_url']})."
+        if run["status"] != "completed":
+            raise ChecksPending(f"{workflow} is {run['status'].replace('_', ' ')}. [Run details]({run['html_url']}).")
         jobs = api(f"actions/runs/{run['id']}/attempts/{run['run_attempt']}/jobs")["jobs"]
         problem = check_problem(run, jobs, expected, head)
         if problem:
@@ -186,51 +191,36 @@ def verification_problem(pr):
     ))
     if status["reviewDecision"] in {"REVIEW_REQUIRED", "CHANGES_REQUESTED"}:
         return f"GitHub reports {status['reviewDecision'].lower().replace('_', ' ')}."
+    if status["mergeStateStatus"] in {"UNKNOWN", "UNSTABLE"}:
+        raise ChecksPending("Waiting for GitHub to finish evaluating the merge.")
     if status["mergeStateStatus"] != "CLEAN":
         return f"GitHub reports merge state {status['mergeStateStatus'].lower()}."
     return None
 
 
-def inspect(tag, allow_open):
+def update_revision(tag):
     version(tag)
-    revision = release_revision(tag)
-    if not revision:
-        return None
-    branch = BRANCH + tag
     formula = Path(FORMULA).read_bytes()
     current = re.search(rb'"(v[0-9.]+)"', formula_pin(formula)[0])[1].decode()
     if version(current) >= version(tag):
         report(f"The formula already tracks Panora {current}.")
         return None
-    pr = find_pr(tag)
-    if not pr:
-        return ("open", revision, "") if allow_open else None
-    url = pr["html_url"]
-    if pr["state"] != "open":
-        report(f"The existing PR for {tag} is closed. [Formula PR]({url}).")
-        return None
-    report(f"Reusing the existing PR for {tag}. [Formula PR]({url}).")
-    problem = pull_request_problem(pr, branch, tag, revision) or verification_problem(pr)
-    if problem:
-        report(problem)
-        return None
-    return ("merge", pr["number"], pr["head"]["sha"])
+    return release_revision(tag)
 
 
-def create_pr(tag, revision, use_app):
+def create_pr(tag, revision):
     branch = BRANCH + tag
     if git("ls-remote", "origin", f"refs/heads/{branch}"):
         git("fetch", "--no-tags", "origin", f"refs/heads/{branch}")
         if not head_matches("HEAD", "FETCH_HEAD", tag, revision):
-            report(f"The existing {branch} branch contains a different change.")
-            return
+            raise ValueError(f"The existing {branch} branch contains a different change.")
     else:
         formula = Path(FORMULA)
         formula.write_bytes(formula_update(formula.read_bytes(), tag, revision))
         subprocess.run(["ruby", "-c", FORMULA], check=True)
         git("add", "--", FORMULA)
         git("diff", "--cached", "--check")
-        bot = f"{os.environ['APP_SLUG']}[bot]" if use_app else ACTIONS_BOT
+        bot = f"{os.environ['APP_SLUG']}[bot]"
         user_id = json.loads(gh("api", f"users/{bot.replace('[', '%5B').replace(']', '%5D')}"))["id"]
         git("config", "user.name", bot)
         git("config", "user.email", f"{user_id}+{bot}@users.noreply.github.com")
@@ -238,18 +228,14 @@ def create_pr(tag, revision, use_app):
         git("commit", "-m", f"Update Homebrew formula to Panora {tag}")
         git("push", "origin", f"HEAD:refs/heads/{branch}")
     body = f"The Homebrew formula now tracks Panora {tag} and its exact release commit."
-    if not use_app:
-        body += (
-            "\n\nApprove the workflow runs and merge the verified PR. "
-            "Configure the release App in docs/releases.md to automate these steps."
-        )
     repo = os.environ["GITHUB_REPOSITORY"]
-    body += f"\n\n[Homebrew formula update runs](https://github.com/{repo}/actions/workflows/homebrew-update.yml)"
-    url = api(
+    body += f"\n\n[Publish release runs](https://github.com/{repo}/actions/workflows/publish.yml)"
+    pr = api(
         "pulls", "--method", "POST", "-f", "base=main", "-f", f"head={branch}",
         "-f", f"title=Update Homebrew formula to Panora {tag}", "-f", f"body={body}",
-    )["html_url"]
-    report(f"Opened the formula update. [Formula PR]({url}).")
+    )
+    report(f"Opened the formula update. [Formula PR]({pr['html_url']}).")
+    return pr
 
 
 def merge_pr(number, head):
@@ -260,55 +246,74 @@ def merge_pr(number, head):
 
 
 def plan():
-    event = os.environ["GITHUB_EVENT_NAME"]
-    branch = os.getenv("RUN_BRANCH", "")
-    tag = os.getenv("RELEASE_TAG", "")
-    if event == "schedule":
-        stable = released_versions()
-        if not stable:
-            return
-        tag = max(stable, key=version)
-    elif event == "workflow_run":
-        if not branch.startswith(BRANCH) or not re.fullmatch(TAG, branch.removeprefix(BRANCH)):
-            return
-        tag = branch.removeprefix(BRANCH)
-
-    result = inspect(tag, allow_open=event in {"release", "workflow_dispatch"})
-    if result:
-        action, _, head = result
+    if update_revision(os.environ["RELEASE_TAG"]):
         with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
-            output.write(f"action={action}\ntag={tag}\nhead={head}\n")
+            output.write("update=true\n")
 
 
-def apply():
-    action = os.environ["UPDATE_ACTION"]
+def as_app(operation, *args):
+    token = os.environ["GH_TOKEN"]
+    os.environ["GH_TOKEN"] = os.environ["APP_TOKEN"]
+    try:
+        return operation(*args)
+    finally:
+        os.environ["GH_TOKEN"] = token
+
+
+def publish():
     tag = os.environ["RELEASE_TAG"]
-    token = os.getenv("APP_TOKEN")
-    if token and os.environ["TOKEN_APP_SLUG"] != os.environ["APP_SLUG"]:
-        raise ValueError("The configured Homebrew App slug does not match its credential.")
+    revision = update_revision(tag)
+    if not revision:
+        return
+    pr = find_pr(tag)
+    if pr:
+        report(f"Reusing the existing PR for {tag}. [Formula PR]({pr['html_url']}).")
+    else:
+        pr = as_app(create_pr, tag, revision)
+    if pr["state"] != "open":
+        raise ValueError(f"The existing formula PR for {tag} is closed.")
+    branch = BRANCH + tag
+    problem = pull_request_problem(pr, branch, tag, revision)
+    if problem:
+        raise ValueError(problem)
 
-    # Refresh main and repeat every gate after planning and before selecting the
-    # write credential. GitHub also checks branch protection and the supplied SHA.
+    deadline = time.monotonic() + 53 * 60
+    last_pending = ""
+    while True:
+        try:
+            problem = verification_problem(pr)
+        except ChecksPending as pending:
+            if time.monotonic() >= deadline:
+                raise ValueError(f"Timed out waiting for formula checks. {pending}") from pending
+            if str(pending) != last_pending:
+                last_pending = str(pending)
+                report(last_pending)
+            time.sleep(15)
+        else:
+            if problem:
+                raise ValueError(problem)
+            break
+
+    # Refresh main and recheck the PR before writing. GitHub independently
+    # enforces branch protection and the supplied head SHA at merge.
     git("fetch", "--no-tags", "origin", "refs/heads/main")
     git("checkout", "--detach", "FETCH_HEAD")
-    result = inspect(tag, allow_open=action == "open")
-    if not result or result[0] != action:
-        report("The release or PR changed before the update could be applied.")
+    current_revision = update_revision(tag)
+    if not current_revision:
         return
-    _, value, head = result
-    if token:
-        os.environ["GH_TOKEN"] = token
-    if action == "open":
-        create_pr(tag, value, bool(token))
-    elif token and head == os.environ["EXPECTED_HEAD"]:
-        merge_pr(value, head)
-    else:
-        report("The PR head changed before merge.")
+    current = find_pr(tag)
+    head = pr["head"]["sha"]
+    if current_revision != revision or not current or current["state"] != "open" or current["head"]["sha"] != head:
+        raise ValueError("The release or PR head changed before merge.")
+    problem = pull_request_problem(current, branch, tag, revision) or verification_problem(current)
+    if problem:
+        raise ValueError(problem)
+    as_app(merge_pr, current["number"], head)
 
 
 if __name__ == "__main__":
     try:
-        {"plan": plan, "apply": apply}[sys.argv[1]]()
+        {"plan": plan, "publish": publish}[sys.argv[1]]()
     except (ValueError, subprocess.CalledProcessError) as error:
         report(str(error))
         sys.exit(1)
