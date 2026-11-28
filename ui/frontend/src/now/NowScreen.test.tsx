@@ -38,6 +38,40 @@ async function ready() {
   await waitFor(() => expect(screen.getByRole('button', { name: 'Next wallpaper' })).toBeEnabled());
 }
 describe('Now', () => {
+  it('shows the affected provider, reason and retry time without blocking playback', async () => {
+    const mock = installBridge();
+    const next = new Date(2026, 10, 28, 19).toISOString();
+    mock.Status.mockResolvedValue({
+      ...snapshot,
+      status: {
+        ...snapshot.status,
+        providers: [
+          { id: 'wallhaven', enabled: true, state: 'ready', inputs: [] },
+          {
+            id: 'alpha-coders',
+            enabled: true,
+            state: 'failed',
+            inputs: [
+              {
+                id: 'alpha-search',
+                state: 'failed',
+                failure: { code: 'rate_limited', message: 'provider rate limit reached' },
+                next_refresh: next,
+              },
+            ],
+          },
+        ],
+      },
+    });
+    mount();
+    await ready();
+    const warning = screen.getByText(/^Alpha Coders reached its API rate limit\./);
+    expect(warning).toHaveAttribute('role', 'status');
+    expect(warning).toHaveTextContent(/Can check again at .+/);
+    expect(warning.parentElement).toHaveAttribute('data-warning', 'true');
+    expect(screen.getByRole('button', { name: 'Check sources →' })).toBeVisible();
+  });
+
   it('saves from Image actions, remembers the folder and reports an already saved wallpaper', async () => {
     const mock = installBridge();
     const user = userEvent.setup();

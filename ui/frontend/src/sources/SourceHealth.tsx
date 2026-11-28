@@ -29,20 +29,32 @@ const stateLabels: Record<string, string> = {
   failed: 'Needs attention',
   retrying: 'Waiting to retry',
 };
-export function sourceAttention(providers: ProviderHealth[] = []): string {
-  const affected = providers.filter(
-    (provider) =>
-      provider.enabled &&
-      (provider.state === 'failed' ||
-        provider.retries?.length ||
-        provider.inputs?.some(
-          (input) => input.state !== 'disabled' && (input.failure || input.retries?.length),
-        )),
-  );
-  return affected.length
-    ? affected.map((provider) => providerLabel(provider.id)).join(' and ') +
-        ' need attention. Other eligible local or cached images can still rotate when available.'
-    : '';
+export function sourceAttention(
+  providers: ProviderHealth[] = [],
+  config?: Configuration | null,
+): string {
+  return providers
+    .filter((provider) => provider.enabled && provider.state !== 'disabled')
+    .map((provider) => {
+      const inputs = provider.inputs.filter((input) => input.state !== 'disabled');
+      const retries = [
+        ...(provider.retries || []),
+        ...inputs.flatMap((input) => input.retries || []),
+      ];
+      const rateLimit = retries.find((retry) => retry.failure.code === 'rate_limited');
+      const failedInput = inputs.find((input) => input.failure);
+      const failure = rateLimit?.failure ?? failedInput?.failure ?? retries[0]?.failure;
+      const label = providerLabel(provider.id, config);
+      if (!failure) return provider.state === 'failed' ? `Panora could not check ${label}.` : '';
+      const matchingRetry = retries.find((retry) => sameFailure(retry.failure, failure));
+      const next = matchingRetry?.next_retry ?? failedInput?.next_refresh;
+      return (
+        failureText(failure, provider.id, label) +
+        (next ? ` Can check again at ${clock(next)}.` : '')
+      );
+    })
+    .filter(Boolean)
+    .join(' ');
 }
 export function clock(value?: string): string {
   if (!value) return 'Time unavailable';
@@ -56,23 +68,31 @@ export function clock(value?: string): string {
         minute: '2-digit',
       });
 }
-export function failureText(failure: Failure, provider: string): string {
+function sameFailure(first: Failure, second: Failure): boolean {
+  return (
+    first.code === second.code && (!first.stage || !second.stage || first.stage === second.stage)
+  );
+}
+function sameRetry(first: Retry, second: Retry): boolean {
+  return first.next_retry === second.next_retry && sameFailure(first.failure, second.failure);
+}
+export function failureText(failure: Failure, provider: string, label?: string): string {
   const local = provider === 'local';
+  const subject = label || 'This source';
+  const credentialHelp = provider === 'alpha-coders' ? ' Use Manage key in Sources.' : '';
   const messages: Record<string, string> = {
     unavailable: local
       ? 'Folder access is unavailable. Check that the folder is connected and Panora can read it.'
-      : 'This source is unavailable. Check your connection; Panora will retry automatically.',
-    rate_limited: 'This source has asked Panora to wait. The service will respect its retry time.',
-    auth_required:
-      'This source requires authentication. Credential editing is not available in Panora yet.',
-    auth_rejected:
-      'This source rejected authentication. Credential editing is not available in Panora yet.',
+      : `${subject} is unavailable. Check your internet connection.`,
+    rate_limited: `${subject} reached its API rate limit.`,
+    auth_required: `${subject} requires credentials.${credentialHelp}`,
+    auth_rejected: `${subject} rejected its credentials.${credentialHelp}`,
     invalid_config: 'The source settings need attention. Review the saved folder or search.',
     not_found: local
       ? 'The folder or an image could not be found. Check the saved location and folder access.'
       : 'The source could not find a search input or image.',
-    timeout: 'The source took too long to respond. Panora will retry automatically.',
-    canceled: 'The last check was interrupted. The next automatic check remains managed by Panora.',
+    timeout: `${subject} took too long to respond.`,
+    canceled: `The last check for ${label || 'this source'} was interrupted.`,
     download_failed:
       'An original image could not be downloaded. Other eligible local or cached images can still be used when available.',
     invalid_content:
@@ -87,25 +107,30 @@ export function failureText(failure: Failure, provider: string): string {
     discovery_failed:
       'Panora could not finish checking this source. Review its settings and connection.',
   };
-  return (
-    messages[failure.code] ||
-    failure.message ||
-    'The last check failed. Panora will manage the next automatic check.'
-  );
+  const message = messages[failure.code] || 'Panora could not complete the source check.';
+  return label && !message.includes(label) ? `${label} — ${message}` : message;
 }
-function Retries({ retries, provider }: { retries?: Retry[]; provider: string }) {
+function Retries({
+  retries,
+  provider,
+  label,
+}: {
+  retries: Retry[];
+  provider: string;
+  label?: string;
+}) {
   return (
     <>
-      {retries?.map((retry, index) => (
+      {retries.map((retry, index) => (
         <div className="source-retry" key={`${retry.scope}-${retry.failure.code}-${index}`}>
-          <p>{failureText(retry.failure, provider)}</p>
-          <p className="source-time">Retry at {clock(retry.next_retry)}</p>
+          <p className="source-failure">{failureText(retry.failure, provider, label)}</p>
+          <p className="source-time">Can check again at {clock(retry.next_retry)}</p>
           <details>
             <summary>Retry details</summary>
             <p>
-              {retry.attempts || 0} attempts ·{' '}
+              {retry.attempts || 0} {retry.attempts === 1 ? 'attempt' : 'attempts'} ·{' '}
               {retry.affected_images ? `${retry.affected_images} affected images · ` : ''}
-              {retry.failure.stage || retry.scope || 'Source check'}
+              {retry.failure.stage || retry.scope || 'Source check'} · {retry.failure.code}
             </p>
           </details>
         </div>
@@ -140,24 +165,26 @@ export function SourceHealth({
   const unreported = wallhaven?.omitted_inputs
     ? []
     : [...searches.values()].filter((search) => !reportedSearches.has(search.id));
-  const providers: ProviderHealth[] = unreported.length
-    ? [
-        ...reported.filter((provider) => provider.id !== 'wallhaven'),
-        {
-          id: 'wallhaven',
-          enabled: unreported.some((search) => search.enabled),
-          state: 'unreported',
-          ...wallhaven,
-          inputs: [
-            ...(wallhaven?.inputs || []),
-            ...unreported.map((search) => ({
-              id: search.id,
-              state: search.enabled ? 'unreported' : 'disabled',
-            })),
-          ],
-        },
-      ]
-    : reported;
+  const providers: ProviderHealth[] = (
+    unreported.length
+      ? [
+          ...reported.filter((provider) => provider.id !== 'wallhaven'),
+          {
+            id: 'wallhaven',
+            enabled: unreported.some((search) => search.enabled),
+            state: 'unreported',
+            ...wallhaven,
+            inputs: [
+              ...(wallhaven?.inputs || []),
+              ...unreported.map((search) => ({
+                id: search.id,
+                state: search.enabled ? 'unreported' : 'disabled',
+              })),
+            ],
+          },
+        ]
+      : reported
+  ).filter((provider) => provider.enabled && provider.state !== 'disabled');
   const revision = configuration?.revision;
   const active = open && ui.page === 'providers';
   const connection =
@@ -187,13 +214,26 @@ export function SourceHealth({
   const draftInStatus =
     activeDraft?.id &&
     searches.has(activeDraft.id) &&
-    (!wallhaven?.omitted_inputs || reportedSearches.has(activeDraft.id));
+    providers.some(
+      (provider) =>
+        provider.id === 'wallhaven' &&
+        provider.inputs.some((input) => input.id === activeDraft.id && input.state !== 'disabled'),
+    );
   const [checking, setChecking] = useState(false),
     [notice, setNotice] = useState('');
   const checkingRef = useRef(false),
     refreshRef = useRef<HTMLButtonElement>(null);
-  const attention = sourceAttention(providers),
-    warnings = [...playbackWarnings(status?.warnings), ...(status?.refresh_warnings || [])];
+  const reportedFailures = new Set(
+    reported.flatMap((provider) =>
+      provider.inputs.flatMap(({ id, failure }) =>
+        failure ? [`${provider.id}/${id} [${failure.code}]: ${failure.message}`] : [],
+      ),
+    ),
+  );
+  const warnings = [
+    ...playbackWarnings(status?.warnings),
+    ...(status?.refresh_warnings || []).filter((warning) => !reportedFailures.has(warning)),
+  ];
   const disabled = ui.busy || !ui.connected || ui.blocked;
   async function check() {
     if (checkingRef.current || ui.getState().busy) return;
@@ -205,7 +245,7 @@ export function SourceHealth({
       if (result?.connected) setCountRefresh((value) => value + 1);
       setNotice(
         result?.connected
-          ? 'Status refreshed. Automatic source checks and retry times are unchanged.'
+          ? 'Status refreshed.'
           : 'Panora could not be reached. Your saved sources are kept; reconnect or review service controls in Settings.',
       );
     } finally {
@@ -245,10 +285,9 @@ export function SourceHealth({
           ? 'Disconnected · These are the last reported values. Reconnect to check current source health.'
           : status?.setup_required
             ? 'Add a folder or Wallhaven search, or enable a saved source to begin.'
-            : attention ||
-              (status?.refreshing
-                ? 'Checking for new images… Rotation and source checks run independently.'
-                : 'Sources are checked automatically. Use Refresh status to read the latest result.')}
+            : status?.refreshing
+              ? 'Checking for new images…'
+              : 'Refresh status reads the latest source results.'}
       </p>
       <Notice id="provider-read-notice" hidden={!notice}>
         {notice}
@@ -264,26 +303,41 @@ export function SourceHealth({
         {providers.map((provider) => (
           <li
             className="source-health-card"
-            data-attention={Boolean(provider.enabled && sourceAttention([provider]))}
+            data-attention={Boolean(sourceAttention([provider], configuration))}
             key={provider.id}
           >
             <div className="source-card-heading">
               <h3>{providerLabel(provider.id, configuration)}</h3>
               <span className="source-state">
-                {!provider.enabled
-                  ? 'Disabled'
-                  : stateLabels[provider.state] || 'Status unavailable'}
+                {stateLabels[provider.state] || 'Status unavailable'}
               </span>
             </div>
-            {!provider.enabled && (
-              <p className="subtext">
-                Saved inputs stay available, but this provider does not contribute new images.
-              </p>
-            )}
-            {provider.enabled && !provider.inputs.length && !provider.omitted_inputs && (
+            <Retries
+              retries={provider.retries || []}
+              provider={provider.id}
+              label={providerLabel(provider.id, configuration)}
+            />
+            {!provider.inputs.length && !provider.omitted_inputs && (
               <p className="subtext">No inputs reported. Add a source above.</p>
             )}
             {provider.inputs.map((input) => {
+              if (input.state === 'disabled') return null;
+              const providerRetries = provider.retries || [];
+              const retries = (input.retries || []).filter(
+                (retry) =>
+                  !providerRetries.some((providerRetry) => sameRetry(providerRetry, retry)),
+              );
+              const failure = input.failure;
+              const matchingRetry =
+                failure &&
+                [...providerRetries, ...retries].find((retry) =>
+                  sameFailure(failure, retry.failure),
+                );
+              const issue = matchingRetry ? undefined : failure;
+              const next = input.next_refresh;
+              const showNext =
+                next &&
+                ![...providerRetries, ...retries].some((retry) => retry.next_retry === next);
               const folder =
                 provider.id === 'local'
                   ? configuration?.folders.find((item) => item.id === input.id)
@@ -306,9 +360,13 @@ export function SourceHealth({
               return (
                 <section className="input-health" key={input.id}>
                   <h4>{name}</h4>
-                  <p className="source-state">{stateLabels[input.state] || 'Status unavailable'}</p>
+                  {!matchingRetry && (
+                    <p className="source-state">
+                      {stateLabels[input.state] || 'Status unavailable'}
+                    </p>
+                  )}
                   {folder?.path && <p className="source-path">{folder.path}</p>}
-                  {input.counts ? (
+                  {input.counts && (
                     <>
                       <p className="source-counts">
                         {input.counts.inspected} inspected in the latest check ·{' '}
@@ -323,8 +381,6 @@ export function SourceHealth({
                         Metadata from this check; original bytes may still need inspection.
                       </p>
                     </>
-                  ) : (
-                    <p className="subtext">Image counts have not been reported for this check.</p>
                   )}
                   {active && search?.enabled && (
                     <SavedSearchCount
@@ -353,25 +409,19 @@ export function SourceHealth({
                         : 'Try broader search terms.'}
                     </p>
                   )}
-                  <p className="source-time">
-                    {input.last_success
-                      ? 'Last successful check at ' + clock(input.last_success)
-                      : 'No successful check reported yet.'}
-                  </p>
-                  {input.next_refresh && input.state !== 'disabled' && provider.enabled && (
-                    <p className="source-time">Eligible to check at {clock(input.next_refresh)}</p>
+                  {input.last_success && (
+                    <p className="source-time">
+                      Last successful check at {clock(input.last_success)}
+                    </p>
                   )}
-                  {input.failure && (
-                    <p className="source-failure">{failureText(input.failure, provider.id)}</p>
-                  )}
-                  {provider.enabled && input.state !== 'disabled' && (
-                    <Retries retries={input.retries} provider={provider.id} />
-                  )}
-                  {input.failure && (
+                  {showNext && <p className="source-time">Can check again at {clock(next)}</p>}
+                  {issue && <p className="source-failure">{failureText(issue, provider.id)}</p>}
+                  <Retries retries={retries} provider={provider.id} />
+                  {issue && (
                     <details>
                       <summary>Check details</summary>
                       <p>
-                        {input.failure.stage || 'Source check'} · {input.failure.code || 'unknown'}
+                        {issue.stage || 'Source check'} · {issue.code || 'unknown'}
                       </p>
                       {input.last_attempt && <p>Last attempt at {clock(input.last_attempt)}</p>}
                     </details>
@@ -414,7 +464,6 @@ export function SourceHealth({
                 {provider.omitted_inputs} additional inputs are outside this status response.
               </p>
             )}
-            {provider.enabled && <Retries retries={provider.retries} provider={provider.id} />}
           </li>
         ))}
       </ul>
@@ -431,10 +480,6 @@ export function SourceHealth({
           </details>
         )}
       </div>
-      <p className="subtext">
-        Panora checks sources automatically, even while rotation is paused. Catalog counts use known
-        image dimensions. Panora validates originals when selecting wallpapers.
-      </p>
     </details>
   );
 }
