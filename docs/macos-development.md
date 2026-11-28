@@ -85,14 +85,11 @@ Apple notarization ticket. [Apple's notarization guide](https://developer.apple.
 ## Update the Homebrew formula
 
 The public repository also serves as the Homebrew tap. The formula pins the
-release tag and its full source commit. After a stable GitHub release,
-the **Homebrew formula update** workflow opens the PR and attempts a protected
-merge once verification passes. If another workflow publishes a release with
-`GITHUB_TOKEN`, dispatch **Homebrew formula update** from `main` with the
-published tag as `release_tag`.
+release tag and its full source commit. The Homebrew job in **Publish release**
+opens the PR and merges it through branch protection after verification.
 
 See [release preparation](releases.md#update-the-homebrew-formula) for the
-GitHub App setup, retry instructions and manual approval path.
+GitHub App setup and retry instructions.
 
 The PR checks build and test the formula on an Apple silicon Mac. They also
 upload the verified ad-hoc ZIP, checksum list, and build receipt for the same
