@@ -86,7 +86,7 @@ ratio="monitor-similar"
 		}
 		if id == "custom" && (q.Get("atleast") != "5120x1440" || q.Has("ratios") ||
 			q.Get("q") != `+space | +"space art"` || q.Get("colors") != "999999,000000,cccccc" ||
-			q.Get("purity") != "100") {
+			q.Get("purity") != "111") {
 			t.Fatalf("custom filters: %v", q)
 		}
 	}

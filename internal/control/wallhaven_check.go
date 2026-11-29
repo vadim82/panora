@@ -58,6 +58,6 @@ func CheckWallhaven(ctx context.Context, path string, query playback.WallhavenCh
 		return WallhavenCheck{}, err
 	}
 	var result WallhavenCheck
-	err = requestBody(ctx, path, http.MethodPost, wallhavenCheckRoute, raw, &result, 1<<20)
+	err = requestBody(ctx, path, http.MethodPost, wallhavenCheckRoute, raw, &result, 7<<20)
 	return result, err
 }

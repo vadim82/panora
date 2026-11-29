@@ -466,19 +466,19 @@ count. The route reads discovery-prepared thumbnails and rules.
 | `PATCH /v1/configuration/searches` | Edit with `revision`, `id` and at least one supported setting |
 | `DELETE /v1/configuration/searches` | Remove with a `revision`/`id` object; preserve history and provenance |
 | `GET /v1/wallhaven/candidates?id=…&revision=…` | Count discovered and eligible candidates for an enabled search |
-| `POST /v1/wallhaven/check` | Sample thumbnails from the first SFW search page for a draft |
+| `POST /v1/wallhaven/check` | Sample thumbnails from the first search page for a draft |
 
 Each edit returns the updated configuration, including `searches` summaries.
 Names are separate from generated stable IDs. Summaries include the display `name`, saved `custom_name`, query, tags, effective `tag_match`, colors,
 resolved provider settings, effective `enabled`, saved `input_enabled`, effective
-refresh interval and fixed `purity: "sfw"`. Discovery health reports availability
+refresh interval and the effective `purity` mask. Discovery health reports availability
 separately; saving does not probe the provider or claim a verified search.
 
-POST/PATCH accept `name`, `query`, `enabled`, `categories`, `tags`, `tag_match`, `colors`,
+POST/PATCH accept `name`, `query`, `enabled`, `categories`, `purity`, `tags`, `tag_match`, `colors`,
 `sorting`, `order`, `max_pages`, `top_range`, `refresh_interval`, and either
 `image_rules` or `inherit_rules: true`. An `image_rules` block can include
 `exact_resolutions` as a list of `"WxH"` strings. A blank name displays the
-query or **Wallhaven**. POST defaults to all SFW categories and
+query or **Wallhaven**. POST defaults to all three search categories and
 `tag_match: "any"`. Existing searches without a stored mode return
 `tag_match: "all"`. PATCH keeps omitted fields unchanged and accepts empty
 arrays to clear tags or colors.
@@ -493,7 +493,7 @@ For example, add a search with:
 
 The same 16 KiB limit, strict JSON decoding, revision conflict handling and
 no-retry rule as [folder/preference routes](#configuration-routes) apply.
-`search_not_found` returns HTTP 404. Credentials and purity controls are rejected.
+`search_not_found` returns HTTP 404. Credentials are rejected. The three-bit `purity` mask defaults to `111`.
 See [Wallhaven](providers/wallhaven.md#search-settings) for supported values.
 
 The candidate count is a read-only snapshot of the current source revision's
@@ -507,7 +507,7 @@ Originals still undergo full validation at selection time.
 
 `POST /v1/wallhaven/check` takes `revision`, Wallhaven `settings`, and optional
 `image_rules`. Omit rules to inherit the shared settings. It returns `version`
-and up to three `samples` with reported dimensions and bounded thumbnail data.
+and a page of matching `samples` with reported dimensions and bounded thumbnail data.
 An empty thumbnail means the image could not be loaded. The check fetches no
 originals and leaves settings, the catalog and playback alone.
 

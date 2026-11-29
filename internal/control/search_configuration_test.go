@@ -51,7 +51,7 @@ func TestSearchConfigurationRoutes(t *testing.T) {
 		{"PATCH", `{"revision":"stale","id":"saved","query":"stars"}`, 409, 1},
 		{"DELETE", `{"revision":"reviewed","id":"missing"}`, 404, 1},
 		{"GET", ``, 405, 0},
-		{"POST", `{"revision":"reviewed","name":"Nature","query":"nature","purity":"111"}`, 400, 0},
+		{"POST", `{"revision":"reviewed","name":"Nature","query":"nature","purity":222}`, 400, 0},
 		{"POST", `{"revision":"reviewed","name":"Nature","query":"nature","apikey":"secret"}`, 400, 0},
 		{"POST", `{"revision":"reviewed","query":"nature"}`, 200, 1},
 		{"POST", `{"revision":"reviewed","name":"Nature"}`, 200, 1},

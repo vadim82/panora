@@ -22,7 +22,7 @@ func (s SearchConfig) label() string {
 }
 func (s SearchConfig) settings(revision string) source.WallhavenConfig {
 	c := source.DefaultWallhavenConfig()
-	c.Query, c.Revision = s.Query, revision
+	c.Query, c.Revision, c.Purity = s.Query, revision, s.Purity
 	c.Tags, c.TagMatch, c.Colors = s.Tags, s.TagMatch, s.Colors
 	if s.Categories != "" {
 		c.Categories = s.Categories
@@ -75,7 +75,7 @@ func configuredSearches(config Config) []ConfiguredSearch {
 				ImageRules: search.ImageRules, EffectiveRules: effectiveSourceRules(config, search.ImageRules), RuleResolution: staticRuleResolution(effectiveSourceRules(config, search.ImageRules).Ratio),
 				Enabled: p.Enabled && search.enabled(), InputEnabled: search.enabled(),
 				Categories: c.Categories, Sorting: c.Sorting, Order: c.Order,
-				MaxPages: c.MaxPages, TopRange: c.TopRange, Purity: "sfw",
+				MaxPages: c.MaxPages, TopRange: c.TopRange, Purity: c.EffectivePurity(),
 				RefreshInterval: refreshInterval(p.RefreshInterval, search.RefreshInterval).String(),
 			})
 		}
@@ -94,6 +94,7 @@ type AddSearchRequest struct {
 	Colors          []string          `json:"colors,omitempty"`
 	Enabled         *bool             `json:"enabled,omitempty"`
 	Categories      string            `json:"categories,omitempty"`
+	Purity          string            `json:"purity,omitempty"`
 	Sorting         string            `json:"sorting,omitempty"`
 	Order           string            `json:"order,omitempty"`
 	MaxPages        *int              `json:"max_pages,omitempty"`
@@ -113,6 +114,7 @@ type UpdateSearchRequest struct {
 	Colors          *[]string         `json:"colors,omitempty"`
 	Enabled         *bool             `json:"enabled,omitempty"`
 	Categories      *string           `json:"categories,omitempty"`
+	Purity          *string           `json:"purity,omitempty"`
 	Sorting         *string           `json:"sorting,omitempty"`
 	Order           *string           `json:"order,omitempty"`
 	MaxPages        *int              `json:"max_pages,omitempty"`
@@ -162,7 +164,7 @@ func (s *Service) AddSearch(ctx context.Context, request AddSearchRequest) (Conf
 		}
 		provider.Searches = append(provider.Searches, SearchConfig{
 			ImageRules: rules, ID: "search-" + hex.EncodeToString(id[:]), Name: strings.TrimSpace(request.Name),
-			Query: request.Query, Enabled: request.Enabled, Categories: categories,
+			Query: request.Query, Enabled: request.Enabled, Categories: categories, Purity: request.Purity,
 			Tags: slices.Clone(request.Tags), TagMatch: tagMatch, Colors: slices.Clone(request.Colors),
 			Sorting: request.Sorting, Order: request.Order, MaxPages: request.MaxPages,
 			TopRange: request.TopRange, RefreshInterval: request.RefreshInterval,
@@ -172,7 +174,7 @@ func (s *Service) AddSearch(ctx context.Context, request AddSearchRequest) (Conf
 }
 
 func (s *Service) UpdateSearch(ctx context.Context, request UpdateSearchRequest) (Configuration, error) {
-	if request.Name == nil && request.Query == nil && request.Enabled == nil && request.Categories == nil && request.Sorting == nil && request.Order == nil && request.MaxPages == nil && request.TopRange == nil && request.RefreshInterval == nil && request.ImageRules == nil && request.InheritRules == nil && request.Tags == nil && request.TagMatch == nil && request.Colors == nil {
+	if request.Name == nil && request.Query == nil && request.Enabled == nil && request.Categories == nil && request.Purity == nil && request.Sorting == nil && request.Order == nil && request.MaxPages == nil && request.TopRange == nil && request.RefreshInterval == nil && request.ImageRules == nil && request.InheritRules == nil && request.Tags == nil && request.TagMatch == nil && request.Colors == nil {
 		return Configuration{}, &Error{Code: "invalid_request", Message: "provide at least one search setting to update"}
 	}
 	return s.editConfiguration(ctx, request.Revision, func(config *Config) (bool, error) {
@@ -195,6 +197,7 @@ func (s *Service) UpdateSearch(ctx context.Context, request UpdateSearchRequest)
 			changed = true
 		}
 		changed = setPreference(&search.Categories, request.Categories) || changed
+		changed = setPreference(&search.Purity, request.Purity) || changed
 		changed = setPreference(&search.TagMatch, request.TagMatch) || changed
 		for _, field := range []struct{ saved, supplied *[]string }{{&search.Tags, request.Tags}, {&search.Colors, request.Colors}} {
 			if field.supplied != nil && !slices.Equal(*field.saved, *field.supplied) {

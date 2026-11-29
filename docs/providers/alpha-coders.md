@@ -1,6 +1,6 @@
 # Alpha Coders
 
-Alpha Coders (Wallpaper Abyss) is an opt-in source for family-friendly desktop
+Alpha Coders (Wallpaper Abyss) is an opt-in source for desktop
 wallpapers. Under **Sources → Add source → Alpha Coders**, connect a personal
 API key, select tags, choose image rules, then save the source. The personal
 tier allows open-source projects and has an account-wide quota of 30 requests

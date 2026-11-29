@@ -98,4 +98,4 @@ Use two eligible images at the display’s pixel size, a third with a
 deliberately mismatched aspect ratio, and a smaller asymmetric image to
 check centering and the enlargement setting. For a 5120 × 1440 display,
 use a 5120 × 1439 mismatch and a 1280 × 720 smaller fixture. Use an
-explicitly enabled SFW Wallhaven search to check mixed rotation.
+explicitly enabled Wallhaven search to check mixed rotation.

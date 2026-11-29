@@ -6,8 +6,8 @@ manages selection, cache, history and rotation.
 | Provider | Inputs |
 | --- | --- |
 | [Local files](local.md) | JPEG, PNG, static WebP, and silent H.264 MP4 on Omarchy |
-| [Wallhaven](wallhaven.md) | Named SFW searches |
-| [Alpha Coders](alpha-coders.md) | Named family-friendly searches using a personal API key |
+| [Wallhaven](wallhaven.md) | Named searches |
+| [Alpha Coders](alpha-coders.md) | Named searches using a personal API key |
 | [Omarchy theme](omarchy.md) | The active theme’s native still backgrounds |
 
 ## Provider settings

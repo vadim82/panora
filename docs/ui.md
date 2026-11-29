@@ -53,7 +53,7 @@ The title and navigation tabs stay visible as you scroll each section.
   folder** lets you change the destination. Now confirms the save and names
   the folder. To rotate saved wallpapers, add the folder from
   **Sources → Add folder**.
-- **Sources** manages folders, saved SFW Wallhaven and Alpha Coders searches, the active
+- **Sources** manages folders, saved Wallhaven and Alpha Coders searches, the active
   Omarchy theme, and inputs for installed providers. Open **Add source** to
   choose a source. Select **Start wallpapers** when a saved source is ready and
   no wallpaper has been displayed.
@@ -103,8 +103,8 @@ ready. Cancel in the picker to leave setup as it was. If the check takes longer,
 the folder stays saved and **Start wallpapers** lets you continue later.
 
 To preview a Wallhaven search, open its editor in **Sources** and choose
-**Check results**. Panora sends the draft to Wallhaven and shows a few
-safe-for-work thumbnails from the first page with provider-reported dimensions.
+**Check results**. Panora sends the draft to Wallhaven and shows the matching
+thumbnails from the first page with provider-reported dimensions.
 Use **Add search to rotation** to save and enable the search. The check leaves
 settings, the catalog and playback alone.
 
@@ -128,7 +128,7 @@ New searches default to Any. Older searches keep their saved behavior. Enter
 a tag name and press Enter or click **Add tag**. Choose a
 [bundled suggestion](providers/wallhaven-tags.md) or **Browse Wallhaven tags**
 to look up other tags. With no categories selected, Panora searches all
-three safe-for-work categories.
+three search categories in the editor. **Content rating** defaults to **Any rating**.
 
 **Add color** opens the Wallhaven swatches, a custom color control, and
 **Use theme palette**. The palette action copies the current Omarchy swatches

@@ -353,7 +353,7 @@ describe('source-first onboarding', () => {
     flow.mount();
     await ready();
     await userEvent.click(screen.getByRole('button', { name: 'Set up Wallhaven in Sources' }));
-    expect(await screen.findByText(/enables network requests.*safe-for-work/)).toBeVisible();
+    expect(await screen.findByText(/enables network requests.*Wallhaven/)).toBeVisible();
     await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(flow.api.AddSearch).not.toHaveBeenCalled();
     expect(flow.api.Action).not.toHaveBeenCalled();

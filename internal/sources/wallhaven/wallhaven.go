@@ -1,4 +1,4 @@
-// Package wallhaven discovers public SFW image metadata. It never downloads
+// Package wallhaven discovers public image metadata. It never downloads
 // originals, chooses wallpapers, or writes playback state.
 package wallhaven
 
@@ -189,7 +189,7 @@ func (p *Provider) Discover(ctx context.Context, params source.DiscoverParams) (
 		if w.Purity != "sfw" && w.Purity != "sketchy" && w.Purity != "nsfw" || w.MIME == "" {
 			return result, source.Failure("unavailable", "Wallhaven returned incomplete image metadata")
 		}
-		if w.Purity != "sfw" || w.MIME != "image/jpeg" && w.MIME != "image/png" {
+		if !c.AllowsPurity(w.Purity) || w.MIME != "image/jpeg" && w.MIME != "image/png" {
 			continue
 		}
 		item, err := candidate(w)
@@ -239,7 +239,7 @@ func searchValues(c Config, filter *source.FilterHints) url.Values {
 		categories = "111"
 	}
 	q := url.Values{
-		"q": {searchQuery(c)}, "categories": {categories}, "purity": {"100"},
+		"q": {searchQuery(c)}, "categories": {categories}, "purity": {c.EffectivePurity()},
 		"sorting": {c.Sorting}, "order": {c.Order},
 	}
 	if c.Sorting == "toplist" {
@@ -356,7 +356,8 @@ func setGeometryQuery(q url.Values, f *source.FilterHints) {
 
 func (p *Provider) Resolve(ctx context.Context, params source.ResolveParams) (source.Resolved, error) {
 	var result source.Resolved
-	if _, err := parseConfig(ctx, params.Config); err != nil {
+	settings, err := parseConfig(ctx, params.Config)
+	if err != nil {
 		return result, err
 	}
 	var ref reference
@@ -372,8 +373,8 @@ func (p *Provider) Resolve(ctx context.Context, params source.ResolveParams) (so
 	if reply.Data.ID != params.ID {
 		return result, source.Failure("unavailable", "Wallhaven resolved a different image")
 	}
-	if reply.Data.Purity != "sfw" || reply.Data.MIME != "image/jpeg" && reply.Data.MIME != "image/png" {
-		return result, source.Failure("unsupported", "Wallhaven image is not supported SFW content")
+	if !settings.AllowsPurity(reply.Data.Purity) || reply.Data.MIME != "image/jpeg" && reply.Data.MIME != "image/png" {
+		return result, source.Failure("unsupported", "Wallhaven image does not meet the format or content filter")
 	}
 	c, err := candidate(reply.Data)
 	if err != nil {

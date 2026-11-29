@@ -1,4 +1,4 @@
-import { Button, Field, FormActions, Notice, TextInput } from '../components/ui';
+import { Button, Field, FormActions, Notice, Select, TextInput } from '../components/ui';
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { bridge, usePanora } from '../client';
@@ -21,6 +21,7 @@ type Draft = SearchFilterDraft & {
   name: string;
   query: string;
   enabled: boolean;
+  purity: string;
   sorting: string;
   order: string;
   max_pages: string;
@@ -36,6 +37,7 @@ const defaults: Draft = {
   tags: (providerDefaults.tags as string[]).join('\n'),
   tag_match: 'any',
   colors: (providerDefaults.colors as string[]).join(','),
+  purity: '111',
   sorting: String(providerDefaults.sorting),
   order: String(providerDefaults.order),
   max_pages: String(providerDefaults.max_pages),
@@ -50,6 +52,7 @@ const values = (search: ConfiguredSearch, inherited: ImageRules): Draft => ({
   query: search.query,
   enabled: search.input_enabled,
   categories: search.categories,
+  purity: /^[01]{3}$/.test(search.purity) ? search.purity : defaults.purity,
   sorting: search.sorting,
   order: search.order,
   max_pages: String(search.max_pages),
@@ -116,6 +119,7 @@ export function SearchEditor({
   const settings = {
     query: draft.query,
     categories: draft.categories,
+    purity: draft.purity,
     tags: draft.tags ? draft.tags.split('\n') : [],
     tag_match: draft.tag_match,
     colors: draft.colors ? draft.colors.split(',') : [],
@@ -169,6 +173,7 @@ export function SearchEditor({
       if (!existing || draft[field] !== baseline[field])
         Object.assign(edit, { [field]: settings[field] });
     }
+    if (draft.purity !== (existing ? baseline.purity : defaults.purity)) edit.purity = draft.purity;
     Object.assign(edit, sourceRulePatch(draft, baseline, Boolean(existing)));
     if (lock.current) return;
     lock.current = true;
@@ -204,7 +209,10 @@ export function SearchEditor({
     const source = { id, revision };
     if (!existing || !saved) return { ...source, reason: 'unenrolled' };
     if (!saved.enabled || !draft.enabled) return { ...source, reason: 'disabled' };
-    if (searchCriteria.some((key) => draft[key] !== baseline[key]))
+    if (
+      draft.purity !== baseline.purity ||
+      searchCriteria.some((key) => draft[key] !== baseline[key])
+    )
       return { ...source, reason: 'criteria_changed' };
     const rules = sourceRulePatch(draft, baseline, true);
     if (!rules.image_rules && !rules.inherit_rules) return null;
@@ -256,9 +264,7 @@ export function SearchEditor({
             </Field>
           </div>
           {firstSearch && (
-            <p className="subtext">
-              Including this search enables network requests to Wallhaven for safe-for-work results.
-            </p>
+            <p className="subtext">Including this search enables network requests to Wallhaven.</p>
           )}
           <ProviderField
             id="search-query"
@@ -267,6 +273,22 @@ export function SearchEditor({
             optionalLabel
             onChange={(value) => edit('query', String(value))}
           />
+          <Field htmlFor="search-content-rating">
+            Content rating
+            <Select
+              id="search-content-rating"
+              value={draft.purity}
+              onChange={(event) => edit('purity', event.target.value)}
+            >
+              <option value="111">Any rating</option>
+              <option value="100">General only</option>
+              <option value="110">General and suggestive</option>
+              <option value="101">General and explicit</option>
+              <option value="010">Suggestive only</option>
+              <option value="011">Suggestive and explicit</option>
+              <option value="001">Explicit only</option>
+            </Select>
+          </Field>
           <SearchFilters
             draft={draft}
             inherited={config.rules}
@@ -278,7 +300,7 @@ export function SearchEditor({
           />
           <div className="search-check-results">
             <p className="subtext">
-              Check results sends this draft to Wallhaven for a sample of safe-for-work results.
+              Check results sends this draft to Wallhaven and shows a sample of the results.
             </p>
             <Button
               variant="secondary"

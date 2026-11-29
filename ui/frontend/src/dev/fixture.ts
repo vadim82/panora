@@ -71,7 +71,7 @@ export function installFixture(
         order: 'desc',
         max_pages: 2,
         top_range: '1M',
-        purity: '100',
+        purity: '111',
         refresh_interval: '5m',
       },
     ],
@@ -550,7 +550,7 @@ export function installFixture(
         order: edit.order || 'desc',
         max_pages: edit.max_pages || 2,
         top_range: edit.top_range || '1M',
-        purity: '100',
+        purity: edit.purity ?? '111',
         refresh_interval: edit.refresh_interval || '5m',
       });
       applyRules(config.searches.at(-1)!, edit);
@@ -569,6 +569,7 @@ export function installFixture(
           'colors',
           'query',
           'categories',
+          'purity',
           'sorting',
           'order',
           'max_pages',

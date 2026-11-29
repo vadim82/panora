@@ -163,7 +163,9 @@ The [Wallhaven guide](providers/wallhaven.md#search-settings) covers categories,
 ordering, paging, and defaults. Saved TOML without `tag_match` requires all
 selected tags. Searches created through the app or private API default to
 matching any selected tag. Discovery confirms availability after saving.
-Wallhaven is restricted to SFW searches.
+
+Wallhaven searches can set a three-bit `purity` mask for the content rating
+filter. Omit it to request all ratings (`111`).
 
 ### Refresh schedules
 

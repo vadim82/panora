@@ -137,7 +137,7 @@ describe('browser fixture source contracts', () => {
     expect(config.searches[0]).toMatchObject({
       input_enabled: false,
       enabled: false,
-      purity: '100',
+      purity: '111',
       image_rules: { min_width: 1, min_height: 1, ratio: 'any' },
     });
     expect((await api.Status()).status).toMatchObject({ setup_required: true, history_length: 0 });
