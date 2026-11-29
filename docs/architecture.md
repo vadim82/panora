@@ -110,6 +110,10 @@ Adapters implement the Go `WallpaperBackend` interface under
 [`internal/desktop`](../internal/desktop). The service supplies a validated
 file and presentation options. Desktop rendering remains with the OS or shell.
 
+On Omarchy, the service samples window coverage only for an active local
+video. The adapter manages the renderer pause without changing accepted
+history, the selected wallpaper, or the rotation timer.
+
 | Desktop | Integration |
 | --- | --- |
 | Omarchy | `omarchy theme bg set <path>` hands the file to the shell |

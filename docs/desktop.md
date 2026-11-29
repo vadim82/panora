@@ -18,6 +18,15 @@ and cache behavior.
 Silent local MP4s use Omarchy's native video placement and loop policy. The
 still-image Fit and upscale settings do not apply to videos.
 
+Panora pauses its active video when visible window rectangles cover at least
+85% of each powered display. Overlapping windows count once. Panora resumes
+below the configured threshold with a margin of three percentage points
+(at least 1%) so minor layout changes do not repeatedly start and stop the
+video. The wallpaper holds its current frame. Panora leaves OWE's native
+pause rules and its own rotation schedule in effect. Use **Settings →
+Desktop integration** to change the percentage or set it to 0 to disable
+coverage pausing. This policy applies to videos selected by Panora.
+
 With the **Omarchy theme** source included, each native theme activation starts
 a new rotation interval after the shell reports that its opening intro and
 reveal have finished. This also gives a native still or video an interval in

@@ -41,6 +41,9 @@ wallpapers with stills. Omarchy loops the selected video on your desktop.
 Cover Flow and History show a still frame, and **Next** and **Previous**
 work for both. [Local video support](docs/providers/local.md)
 
+Panora can pause video animation when windows cover most of the desktop.
+The default is 85%, and you can change it in **Settings → Desktop integration**.
+
 By default, **Balance sources** gives each eligible provider an equal chance,
 so a large folder collection doesn’t crowd out Wallhaven. Choose **Shuffle
 all images** to give each distinct eligible image in the loaded collection an

@@ -87,6 +87,7 @@ func newServeCommand(resolve func(context.Context) (desktop.WallpaperBackend, er
 			request.Options = configuredDisplayOptions(cmd, config.Desktop, request.Options)
 			resolver := resolve
 			if resolver == nil {
+				hooks.CoveragePause = runtime.GOOS == "linux"
 				if runtime.GOOS == "darwin" {
 					hooks.WatchDesktop = desktop.WatchMacOSSpaces
 				}
