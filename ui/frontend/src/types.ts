@@ -196,18 +196,45 @@ export interface OmarchyThemePreview {
     jpeg: string;
   }[];
 }
+export interface WallhavenCheckRequest {
+  revision: string;
+  settings: Pick<
+    ConfiguredSearch,
+    | 'query'
+    | 'categories'
+    | 'tags'
+    | 'tag_match'
+    | 'colors'
+    | 'sorting'
+    | 'order'
+    | 'max_pages'
+    | 'top_range'
+  >;
+  image_rules?: Pick<
+    ImageRules,
+    | 'min_width'
+    | 'min_height'
+    | 'ratio'
+    | 'ratio_presets'
+    | 'exact_resolutions'
+    | 'ratio_tolerance_percent'
+  >;
+}
+
 export interface AlphaTag {
   id: number;
   name: string;
   wallpaper_count?: number;
 }
-export interface AlphaSample {
+export interface SearchSample {
   title: string;
   width: number;
   height: number;
   thumbnail: string;
   page?: string;
 }
+export type AlphaSample = SearchSample;
+
 export interface AlphaCheck {
   count: number;
   scopes: { name: string; count: number; pages: number; more: boolean; error?: string }[];
@@ -514,6 +541,9 @@ export interface Bridge {
   AddSearch(edit: SearchEdit): Promise<Result>;
   UpdateSearch(edit: SearchEdit): Promise<Result>;
   RemoveSearch(edit: { revision: string; id: string }): Promise<Result>;
+  CheckWallhaven(
+    query: WallhavenCheckRequest,
+  ): Promise<{ samples?: SearchSample[]; error?: string }>;
   AlphaCoders(query: AlphaRequest): Promise<AlphaResult>;
   OpenAlphaCodersPage(url: string): Promise<OpenResult>;
   AddProviderInput(edit: ProviderInputEdit): Promise<Result>;

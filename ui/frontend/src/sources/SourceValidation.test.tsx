@@ -70,7 +70,7 @@ it('accepts empty terms and filters through the original opt-in flow', async () 
   await user.click(screen.getByRole('button', { name: 'Add source options' }));
   await user.click(screen.getByRole('button', { name: 'Wallhaven search' }));
   expect(screen.getByRole('textbox', { name: 'Search terms (optional)' })).toHaveValue('');
-  await user.click(screen.getByRole('button', { name: 'Enable Wallhaven and add source' }));
+  await user.click(screen.getByRole('button', { name: 'Add search to rotation' }));
   await waitFor(() =>
     expect(api.AddSearch).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -101,7 +101,7 @@ it('allows removing the final category and keeps optional terms', async () => {
   await user.click(anime);
   await user.click(general);
   expect(general).not.toBeChecked();
-  await user.click(screen.getByRole('button', { name: 'Enable Wallhaven and add source' }));
+  await user.click(screen.getByRole('button', { name: 'Add search to rotation' }));
   await waitFor(() =>
     expect(api.AddSearch).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -165,7 +165,7 @@ it('focuses an invalid page limit and omits the old discovery interval', async (
   expect(screen.queryByRole('textbox', { name: 'Refresh interval' })).not.toBeInTheDocument();
   await user.clear(pages);
   await user.click(screen.getByRole('button', { name: 'More settings' }));
-  await user.click(screen.getByRole('button', { name: 'Enable Wallhaven and add source' }));
+  await user.click(screen.getByRole('button', { name: 'Add search to rotation' }));
   await waitFor(() => expect(pages).toHaveFocus());
   expect(pages).toHaveAccessibleDescription('Use a whole number from 1 to 100 pages per refresh.');
   expect(api.AddSearch).not.toHaveBeenCalled();

@@ -20,6 +20,7 @@ import square from './sunset.png?url';
 export function installFixture(
   scenario = new URLSearchParams(location.search).get('fixture') || 'populated',
 ): Bridge {
+  const wallhavenPreview = scenario === 'wallhaven-preview';
   const firstRun = scenario === 'first-run';
   let sequence = 2;
   const config: Configuration = {
@@ -391,7 +392,14 @@ export function installFixture(
         ],
         geometry: {
           state: 'known',
-          displays: [{ name: 'Preview display', width: 3024, height: 1964, scale: 2 }],
+          displays: [
+            {
+              name: 'Preview display',
+              width: wallhavenPreview ? 5120 : 3024,
+              height: wallhavenPreview ? 1440 : 1964,
+              scale: 2,
+            },
+          ],
         },
       },
     }),
@@ -585,6 +593,19 @@ export function installFixture(
     RemoveProviderInput: async () => ({
       error: 'No external providers are installed in this preview.',
     }),
+    CheckWallhaven: async ({ settings }) => {
+      if (!wallhavenPreview || settings.query === 'empty') return { samples: [] };
+      if (settings.query === 'error')
+        return { error: 'Wallhaven is rate-limited. Try again shortly.' };
+      return {
+        samples: [left, center, right].map((thumbnail, i) => ({
+          title: `Canyon wallpaper ${i + 1}`,
+          thumbnail,
+          width: 5120,
+          height: 1440,
+        })),
+      };
+    },
     AlphaCoders: async () => ({ connected: false }),
     OpenAlphaCodersPage: async () => ({ opened: false }),
     SuggestProviderInput: async () => ({ values: [] }),

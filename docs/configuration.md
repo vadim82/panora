@@ -1,9 +1,7 @@
 # Configure Panora
 
-Use [Sources and Settings](ui.md) for ordinary setup and editing. This reference
-covers saved TOML, defaults, and which changes take effect while Panora runs.
-`panora config path` locates the file. `panora config check` validates it without
-creating or changing anything.
+Edit settings in [Sources and Settings](ui.md). `panora config path` locates
+the TOML file. `panora config check` validates it without writing any files.
 
 ## First-run defaults
 

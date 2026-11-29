@@ -679,7 +679,7 @@
 }
 
 .alpha-tags,
-.alpha-results,
+.search-check-results,
 .alpha-connection-form {
   display: grid;
   min-width: 0;
@@ -707,27 +707,27 @@
   border-radius: 6px;
 }
 
-.alpha-results {
+.search-check-results {
   border-top: 1px solid var(--line);
   padding-top: 12px;
 }
 
-.alpha-results > p,
-.alpha-sample-list p {
+.search-check-results > p,
+.search-sample-list p {
   margin: 0;
 }
 
-.alpha-sample-list {
+.search-sample-list {
   display: grid;
   gap: 8px;
   grid-template-columns: repeat(auto-fit, minmax(min(140px, 100%), 1fr));
 }
 
-.alpha-sample-list > div {
+.search-sample-list > div {
   min-width: 0;
 }
 
-.alpha-sample-list img {
+.search-sample-list img {
   display: block;
   width: 100%;
   aspect-ratio: 16 / 10;
@@ -735,7 +735,7 @@
   border-radius: 6px;
 }
 
-.alpha-sample-list button.ui-button {
+.search-sample-list button.ui-button {
   max-width: 100%;
   min-height: 30px;
   display: block;
@@ -745,18 +745,18 @@
   padding-inline: 0;
 }
 
-.alpha-results > .ui-button {
+.search-check-results > .ui-button {
   justify-self: start;
 }
 
 .alpha-tag-list > .ui-button,
-.alpha-results > .ui-button {
+.search-check-results > .ui-button {
   background: var(--panel);
   border-color: var(--line);
 }
 
 .alpha-tag-list > .ui-button:hover,
-.alpha-results > .ui-button:hover {
+.search-check-results > .ui-button:hover {
   background: var(--hover);
 }
 

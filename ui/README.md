@@ -1,8 +1,8 @@
 # Native client
 
-This Go module builds the Wails window. Its React frontend uses the
-[private service socket](../docs/socket-api.md) for playback and settings.
-The service owns discovery, rotation, and storage.
+This Go module builds the Wails window and embeds its React frontend.
+The client sends playback and settings requests over the
+[private service socket](../docs/socket-api.md).
 
 ## Executable names
 

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -423,4 +424,45 @@ func marshalConfig(t *testing.T, config Config) json.RawMessage {
 		t.Fatal(err)
 	}
 	return raw
+}
+
+type transportFunc func(*http.Request) (*http.Response, error)
+
+func (f transportFunc) RoundTrip(req *http.Request) (*http.Response, error) {
+	return f(req)
+}
+
+func TestDraftCheckSamplesOneSFWPage(t *testing.T) {
+	requests, thumbnails := 0, atomic.Int32{}
+	p := fixtureProvider(t, func(w http.ResponseWriter, r *http.Request) {
+		requests++
+		if r.URL.Path != "/search" || r.URL.Query().Get("page") != "1" ||
+			r.URL.Query().Get("purity") != "100" || r.URL.Query().Get("atleast") != "5120x1440" {
+			t.Errorf("unexpected search: %s", r.URL)
+		}
+		adult, small := item("aa0001"), item("aa0002")
+		adult["purity"], small["dimension_x"] = "nsfw", 1920
+		listingReply(w, 1, 4, "", []map[string]any{adult, small, item("aa0003"), item("aa0004")})
+	})
+	p.client.Transport = transportFunc(func(r *http.Request) (*http.Response, error) {
+		if r.URL.Host != "th.wallhaven.cc" {
+			return http.DefaultTransport.RoundTrip(r)
+		}
+		thumbnails.Add(1)
+		if r.URL.Path == "/small/aa/aa0004.jpg" {
+			return nil, errors.New("fixture thumbnail failed")
+		}
+		if r.URL.Path != "/small/aa/aa0003.jpg" {
+			t.Errorf("unexpected thumbnail: %s", r.URL)
+		}
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader("\xff\xd8\xff"))}, nil
+	})
+	result, err := p.Check(t.Context(), source.DefaultWallhavenConfig(),
+		&source.FilterHints{MinWidth: 5120, MinHeight: 1440},
+		func(d source.Dimensions) bool { return d.Width == 5120 && d.Height == 1440 })
+	if err != nil || len(result) != 2 || result[0].Width != 5120 ||
+		!strings.HasPrefix(result[0].Thumbnail, "data:image/jpeg;") || result[1].Thumbnail != "" ||
+		requests != 1 || thumbnails.Load() != 2 {
+		t.Fatalf("check = %+v, %v; requests %d/%d", result, err, requests, thumbnails.Load())
+	}
 }

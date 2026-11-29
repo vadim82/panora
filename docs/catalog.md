@@ -1,9 +1,8 @@
 # Catalog and playback storage
 
-The catalog retains image identity, discovery progress and playback state in one
-service-owned SQLite database. `internal/catalog` owns its SQL and transactions.
-Image bytes stay in files; [configuration](configuration.md) defines their paths
-and budgets.
+The service stores image identity, discovery progress and playback state in
+SQLite. `internal/catalog` owns the schema and transactions. Image bytes stay
+in files. [Paths and budgets](configuration.md)
 
 ## Schema and identity
 

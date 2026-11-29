@@ -1,14 +1,9 @@
 # Omarchy shell client
 
-`io.github.vadim82.panora/` is a native Quickshell bar-widget plugin for the current Omarchy
-shell plugin API. The popup shows the last accepted image in the center and
-cached Previous and Next cards when available. Click a card to change wallpaper.
-The arrows stay in the strip when navigation is available, including when a
-thumbnail is missing. The strip scales with the popup. Rotation controls and
-service feedback sit below the preview. **Open Panora** opens the
-main window when its executable is configured. The bar icon and popup use the
-shared `qs.Ui` and `qs.Commons` kit for the active theme's colors, typography and
-controls.
+The Panora Quickshell widget shows the current wallpaper and cached neighbors.
+Select a card to navigate. Rotation controls and service status are below the
+preview. **Open Panora** launches the app when its executable is configured.
+The widget uses the active Omarchy theme.
 
 ## Install from the Marketplace
 

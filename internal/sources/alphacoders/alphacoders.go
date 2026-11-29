@@ -3,7 +3,6 @@ package alphacoders
 
 import (
 	"context"
-	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"io"
@@ -428,13 +427,13 @@ func (p *Provider) Check(ctx context.Context, raw json.RawMessage, filter *sourc
 	if _, err = p.key(); err != nil {
 		return source.AlphaCheck{}, err
 	}
-	result := source.AlphaCheck{Scopes: []source.AlphaScope{}, Samples: []source.AlphaSample{}}
-	groups := [][]source.AlphaSample{}
+	result := source.AlphaCheck{Scopes: []source.AlphaScope{}, Samples: []source.SearchSample{}}
+	groups := [][]source.SearchSample{}
 	seen := map[string]bool{}
 	targets := searches(cfg)
 	for i, target := range targets {
 		scope := source.AlphaScope{Name: target.name}
-		group := []source.AlphaSample{}
+		group := []source.SearchSample{}
 		local := map[string]bool{}
 		for page := 1; page <= 2; page++ {
 			data, err := p.get(ctx, target.endpoint, queryFor(filter, cfg.Sort, page, target.keyword))
@@ -465,7 +464,7 @@ func (p *Provider) Check(ctx context.Context, raw json.RawMessage, filter *sourc
 				seen[key] = true
 				if thumbnailURL(x.Thumb) {
 					title := strings.ToValidUTF8(x.Title[:min(len(x.Title), 256)], "")
-					group = append(group, source.AlphaSample{Title: title, Width: x.Width, Height: x.Height, Thumbnail: x.Thumb, Page: candidate.Attribution.PageURL})
+					group = append(group, source.SearchSample{Title: title, Width: x.Width, Height: x.Height, Thumbnail: x.Thumb, Page: candidate.Attribution.PageURL})
 				}
 			}
 			if !scope.More {
@@ -509,23 +508,5 @@ func (p *Provider) Thumbnail(ctx context.Context, raw string) (string, error) {
 	if !thumbnailURL(raw) {
 		return "", source.Failure("invalid_settings", "invalid Alpha Coders preview URL")
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, raw, nil)
-	if err != nil {
-		return "", source.Failure("unavailable", "preview unavailable")
-	}
-	res, err := p.client.Do(req)
-	if err != nil {
-		return "", source.Failure("unavailable", "preview unavailable")
-	}
-	defer res.Body.Close()
-	const size = 192 << 10
-	data, err := io.ReadAll(io.LimitReader(res.Body, size+1))
-	if err != nil || res.StatusCode != 200 || len(data) > size {
-		return "", source.Failure("unavailable", "preview unavailable")
-	}
-	mime := http.DetectContentType(data)
-	if mime != "image/jpeg" && mime != "image/png" && mime != "image/webp" {
-		return "", source.Failure("unavailable", "preview format unavailable")
-	}
-	return "data:" + mime + ";base64," + base64.StdEncoding.EncodeToString(data), nil
+	return source.FetchPreviewThumbnail(ctx, p.client, raw)
 }

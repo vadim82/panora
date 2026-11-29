@@ -1,8 +1,10 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { bridge } from '../client';
 import { Button, Field, Notice, Select, TextInput } from '../components/ui';
-import type { AlphaCheck, AlphaRequest, AlphaSample, AlphaTag } from '../types';
+import type { AlphaRequest, AlphaSample, AlphaTag } from '../types';
 import type { ProviderValues } from './providerManifest';
+import { SearchThumbnail } from './SearchThumbnail';
+import { useDraftCheck } from './useDraftCheck';
 import { SuggestionInput } from './SuggestionInput';
 
 const count = new Intl.NumberFormat();
@@ -279,58 +281,35 @@ export function AlphaCodersResults({
   query: AlphaRequest;
   disabled: boolean;
 }) {
-  const [check, setCheck] = useState<AlphaCheck | null>(null);
-  const [pending, setPending] = useState(false);
-  const [error, setError] = useState('');
   const [limit, setLimit] = useState(3);
-  const fingerprint = JSON.stringify(query);
-  const latest = useRef(fingerprint);
-  latest.current = fingerprint;
-  const alive = useRef(true);
-  useEffect(() => {
-    alive.current = true;
-    return () => {
-      alive.current = false;
-    };
-  }, []);
-  const [checked, setChecked] = useState('');
-  const current = check && checked === fingerprint ? check : null;
-  const samples = useMemo(() => current?.samples.slice(0, limit) || [], [current, limit]);
-
-  async function inspect() {
-    if (pending || disabled) return;
-    setPending(true);
-    setError('');
-    setCheck(null);
-    setLimit(3);
-    setChecked(fingerprint);
-    try {
-      const result = await alpha(query);
-      if (alive.current && latest.current === fingerprint) setCheck(result.check || null);
-    } catch (err) {
-      if (alive.current && latest.current === fingerprint)
-        setError(err instanceof Error ? err.message : 'Could not check results.');
-    } finally {
-      if (alive.current) setPending(false);
-    }
-  }
+  const {
+    inspect,
+    pending,
+    error,
+    result: current,
+    changed,
+  } = useDraftCheck(JSON.stringify(query), async () => (await alpha(query)).check);
+  const samples = current?.samples.slice(0, limit) || [];
 
   const pages = current?.scopes.reduce((sum, row) => sum + row.pages, 0) || 0;
   const partial = current?.scopes.some((row) => row.more || row.error);
   const failure = current?.scopes.find((row) => row.error)?.error;
 
   return (
-    <div className="alpha-results">
+    <div className="search-check-results">
       <Button
         variant="secondary"
         pending={pending}
         disabled={disabled}
-        onClick={() => void inspect()}
+        onClick={() => {
+          setLimit(3);
+          void inspect();
+        }}
       >
         Check results
       </Button>
-      {error && checked === fingerprint && <Notice tone="error">{error}</Notice>}
-      {check && !current && <p className="subtext">Search changed. Check results again.</p>}
+      {error && <Notice tone="error">{error}</Notice>}
+      {changed && <p className="subtext">Search changed. Check results again.</p>}
       {current && !pages && failure && <Notice tone="error">{failure}</Notice>}
       {current && pages > 0 && (
         <>
@@ -359,7 +338,7 @@ export function AlphaCodersResults({
             </ul>
           )}
           {samples.length > 0 && (
-            <div className="alpha-sample-list">
+            <div className="search-sample-list">
               {samples.map((sample) => (
                 <Thumbnail key={sample.thumbnail} sample={sample} />
               ))}
@@ -414,7 +393,7 @@ function Thumbnail({ sample }: { sample: AlphaSample }) {
   return (
     <div>
       {url ? (
-        <img src={url} alt="" />
+        <SearchThumbnail key={url} url={url} alt="" />
       ) : (
         <p className="subtext">{unavailable ? 'Preview unavailable' : 'Loading preview…'}</p>
       )}

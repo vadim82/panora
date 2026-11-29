@@ -1,11 +1,10 @@
 # Desktop integration
 
-Panora submits a validated wallpaper to the selected desktop adapter. The service
-records accepted requests. Use an actual display observation when checking how
-an image appeared. Stopping playback or the service leaves the last wallpaper
-in place. Changes made externally or through `debug set` do not enter Panora
-history. An interrupted or uncertain apply pauses automatic rotation until
-explicit recovery.
+Panora sends validated wallpapers to the desktop adapter and records accepted
+requests in History. Check the display to verify placement. The current
+wallpaper stays visible when playback or the service stops. External changes
+and `debug set` bypass History. An uncertain apply pauses rotation until you
+recover it.
 
 ## Omarchy
 

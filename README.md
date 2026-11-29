@@ -6,20 +6,14 @@
 
 **A desktop wallpaper rotator for Apple silicon Macs and Omarchy.**
 
-Keep your favorite wallpapers in rotation while discovering new ones. Mix local folders,
-saved Wallhaven searches, and saved Alpha Coders searches. Decide which images
-qualify for your screen, and let Panora change the wallpaper in the background.
-On Omarchy, the active theme’s wallpapers can join the same rotation.
+Rotate local wallpapers, saved Wallhaven and Alpha Coders searches, and the
+active Omarchy theme. Set resolution and aspect-ratio rules for each source.
 
 [Install on macOS](#install-on-macos-apple-silicon) ·
 [Install on Omarchy](#install-on-omarchy) ·
 [What Panora can do](#what-panora-can-do)
 
 [![Panora’s desktop app shows the current wallpaper between angled Previous and Next previews, with tabs for Sources and History.](assets/screenshots/panora-cover-flow.gif)](assets/screenshots/panora-demo.mp4)
-
-The [desktop app demo](assets/screenshots/panora-demo.mp4) shows wallpaper
-rotation, source settings, and History on Omarchy. See the
-[macOS appearance preview](#install-on-macos-apple-silicon) below.
 
 ## What Panora can do
 
@@ -31,18 +25,14 @@ Online discovery is opt-in and limited to family-friendly results.
 | Source | What you can add |
 | --- | --- |
 | [Local folders](docs/providers/local.md) | Your JPEG, PNG, and static WebP files, plus silent H.264 MP4s on Omarchy |
-| [Wallhaven](docs/providers/wallhaven.md) | Saved searches with keywords, tags, categories, and colors |
+| [Wallhaven](docs/providers/wallhaven.md) | Saved searches with keywords, tags, categories, colors, and a thumbnail preview |
 | [Alpha Coders](docs/providers/alpha-coders.md) | Saved searches with tag autocomplete, a result check with thumbnails, and your personal API key |
 | [Omarchy theme](docs/providers/omarchy.md) | The active theme’s still backgrounds on Omarchy |
 | [Provider plugins](docs/providers/README.md#custom-provider-programs) | Additional collections from trusted installed providers |
 
-On Omarchy, put silent H.264 MP4s in any Local Folder source to mix video
-wallpapers with stills. Omarchy loops the selected video on your desktop.
-Cover Flow and History show a still frame, and **Next** and **Previous**
-work for both. [Local video support](docs/providers/local.md)
-
-Panora can pause video animation when windows cover most of the desktop.
-The default is 85%, and you can change it in **Settings → Desktop integration**.
+Omarchy loops local videos and shows still frames in Cover Flow and History.
+Animation pauses at 85% window coverage by default. Adjust it under
+**Settings → Desktop integration**. [Local video support](docs/providers/local.md)
 
 By default, **Balance sources** gives each eligible provider an equal chance,
 so a large folder collection doesn’t crowd out Wallhaven. Choose **Shuffle
@@ -51,10 +41,8 @@ equal chance. [Rotation settings](docs/configuration.md#rotation-mode)
 
 ### Set shared filters or tune each source
 
-Set a shared minimum resolution and aspect ratio in **Settings**. Sources set
-to **Use shared rules** follow those settings. For example, set a shared
-minimum of 2560 × 1440, then give *night skies* its own 5120 × 1440 minimum and
-32:9 aspect ratio. [Image rules](docs/configuration.md#image-rules-for-each-source)
+Set a shared minimum resolution and aspect ratio in **Settings**. Override
+either rule in a source’s editor. [Image rules](docs/configuration.md#image-rules-for-each-source)
 
 Once Panora picks an image, choose how it looks on the desktop. **Fit** shows
 the whole image and **Crop** fills the display on supported setups.

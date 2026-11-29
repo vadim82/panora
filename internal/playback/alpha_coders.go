@@ -66,23 +66,9 @@ func (s *Service) AlphaCoders(ctx context.Context, req AlphaRequest) (AlphaResul
 		}
 		result.Counts = &counts
 	case "check":
-		config, _, saved, readErr := ReadConfig(s.request.ConfigPath)
-		if readErr != nil {
-			return result, invalidSavedConfiguration()
-		}
-		if req.Revision == "" || configRevision(saved) != req.Revision {
-			return result, &Error{Code: "config_conflict", Message: "settings changed; reload them before checking this draft"}
-		}
-		if err = validateSourceRules(req.Rules); err != nil {
-			return result, &Error{Code: "invalid_settings", Message: err.Error()}
-		}
-		rules := effectiveSourceRules(config, req.Rules)
-		s.statusMu.RLock()
-		backend := s.effectiveSettings.Backend
-		s.statusMu.RUnlock()
-		ratio, resolution := s.resolveRatioRule(ctx, rules.ratioRule(config.RatioTolerancePixels()), backend)
-		if resolution.State != "resolved" {
-			return result, unresolvedRuleError(resolution)
+		rules, ratio, ruleErr := s.draftSearchRules(ctx, req.Revision, req.Rules)
+		if ruleErr != nil {
+			return result, ruleErr
 		}
 		description, _ := s.request.provider(source.AlphaCodersID).Describe(ctx)
 		filter := discoveryFilter(rules, ratio, description.FilterHints)
