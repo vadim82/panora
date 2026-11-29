@@ -19,7 +19,15 @@ function useThumbnail(
   const key = JSON.stringify([scope, historyID, imageID, entry?.content_revision]);
   const revision = entry?.content_revision;
   const cachedSrc = reuse && thumbnails.get(imageID, revision);
-  const [preview, setPreview] = useState<{ key: string; src: string | null; revision?: string }>();
+  const [preview, setPreview] = useState<{
+    key: string;
+    src: string | null;
+    revision?: string;
+    animated?: boolean;
+  }>();
+  const animated = cachedSrc
+    ? thumbnails.animated(imageID, revision)
+    : preview?.key === key && Boolean(preview.animated);
 
   useEffect(() => {
     if (!enabled || !imageID || cachedSrc || (!direct && !historyID)) return;
@@ -34,6 +42,7 @@ function useThumbnail(
             key,
             src: previewImage(result, imageID),
             revision: result.preview?.content_revision,
+            animated: result.preview?.animated,
           });
       } catch {
         if (!canceled) setPreview({ key, src: null });
@@ -47,8 +56,10 @@ function useThumbnail(
   return {
     src: cachedSrc || (preview?.key === key ? preview.src : null),
     decoded: Boolean(cachedSrc),
+    animated,
     cacheDecoded(image: HTMLImageElement) {
-      if (imageID) thumbnails.remember(imageID, cachedSrc ? revision : preview?.revision, image);
+      if (imageID)
+        thumbnails.remember(imageID, cachedSrc ? revision : preview?.revision, image, animated);
     },
     markUnavailable() {
       if (cachedSrc) thumbnails.forget(imageID, revision);
@@ -361,6 +372,7 @@ export function WallpaperStrip({
   const browsing = targetOffset !== undefined && showing && currentID === navigationOrigin;
   const acceptedNeighbor = {
     src,
+    animated: status.current?.path?.toLowerCase().endsWith('.mp4') === true,
     cacheDecoded: undefined,
     markUnavailable: undefined,
   };
@@ -438,7 +450,11 @@ export function WallpaperStrip({
           type="button"
           id="previous"
           className="wallpaper-neighbor"
-          aria-label="Previous wallpaper"
+          aria-label={
+            shownEarlier.src && shownEarlier.animated
+              ? 'Previous wallpaper (video)'
+              : 'Previous wallpaper'
+          }
           disabled={previousDisabled}
           data-start={(status.history_cursor ?? 0) + offset === 0}
           onClick={previous}
@@ -455,6 +471,9 @@ export function WallpaperStrip({
                 }}
                 onError={shownEarlier.markUnavailable}
               />
+            )}
+            {shownEarlier.src && shownEarlier.animated && (
+              <span className="video-indicator">▶</span>
             )}
             <span className="neighbor-chevron" />
           </span>
@@ -492,7 +511,9 @@ export function WallpaperStrip({
           type="button"
           id="next"
           className="wallpaper-neighbor"
-          aria-label="Next wallpaper"
+          aria-label={
+            shownLater.src && shownLater.animated ? 'Next wallpaper (video)' : 'Next wallpaper'
+          }
           disabled={nextDisabled}
           onClick={next}
         >
@@ -509,6 +530,7 @@ export function WallpaperStrip({
                 onError={shownLater.markUnavailable}
               />
             )}
+            {shownLater.src && shownLater.animated && <span className="video-indicator">▶</span>}
             <span className="neighbor-chevron" />
           </span>
         </button>

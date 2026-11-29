@@ -6,17 +6,26 @@ const maxThumbnails = 6;
 export class ThumbnailCache {
   constructor(readonly scope: string) {}
 
-  private images = new Map<string, { src: string; image: HTMLImageElement }>();
+  private images = new Map<string, { src: string; image: HTMLImageElement; animated: boolean }>();
 
   get(imageID: number | undefined, revision: string | undefined) {
     if (imageID && revision) return this.images.get(key(imageID, revision))?.src;
   }
 
-  remember(imageID: number, revision: string | undefined, image: HTMLImageElement) {
+  animated(imageID: number | undefined, revision: string | undefined) {
+    return Boolean(imageID && revision && this.images.get(key(imageID, revision))?.animated);
+  }
+
+  remember(
+    imageID: number,
+    revision: string | undefined,
+    image: HTMLImageElement,
+    animated = false,
+  ) {
     if (!revision) return;
     const identity = key(imageID, revision);
     this.images.delete(identity);
-    this.images.set(identity, { src: image.src, image });
+    this.images.set(identity, { src: image.src, image, animated });
     if (this.images.size > maxThumbnails) {
       const oldest = this.images.keys().next();
       if (!oldest.done) this.images.delete(oldest.value);

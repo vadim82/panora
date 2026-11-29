@@ -87,20 +87,22 @@ func (c *Cache) Reuse(ctx context.Context, result Result, protected ...string) (
 	if n != result.Bytes {
 		return Result{}, fmt.Errorf("cached image size differs from validated metadata")
 	}
-	// A header mismatch means the recorded dimensions cannot be trusted.
-	config, format, err := inspectImage(ctx, f, n)
-	if err != nil {
-		return Result{}, err
-	}
-	if filepath.Ext(result.Path) != imageExtension(format) {
-		return Result{}, fmt.Errorf("cached image format changed")
-	}
-	if config.Width != result.Width || config.Height != result.Height {
-		pixels, _, err := decodeImage(ctx, f, n, nil)
+	// A verified video hash identifies the same bytes inspected at publication.
+	if !localfiles.IsMP4(result.Path) {
+		config, format, err := inspectImage(ctx, f, n)
 		if err != nil {
 			return Result{}, err
 		}
-		result.Width, result.Height = pixels.Bounds().Dx(), pixels.Bounds().Dy()
+		if filepath.Ext(result.Path) != imageExtension(format) {
+			return Result{}, fmt.Errorf("cached image format changed")
+		}
+		if config.Width != result.Width || config.Height != result.Height {
+			pixels, _, err := decodeImage(ctx, f, n, nil)
+			if err != nil {
+				return Result{}, err
+			}
+			result.Width, result.Height = pixels.Bounds().Dx(), pixels.Bounds().Dy()
+		}
 	}
 	result.Path = filepath.Clean(result.Path)
 	entries, err := c.entries()
@@ -190,7 +192,7 @@ func imageExtension(format string) string {
 }
 
 func isCacheExtension(ext string) bool {
-	return ext == ".jpg" || ext == ".png" || ext == ".webp"
+	return ext == ".jpg" || ext == ".png" || ext == ".webp" || ext == ".mp4"
 }
 
 func inspectImage(ctx context.Context, f io.ReadSeeker, size int64) (image.Config, string, error) {
@@ -283,6 +285,17 @@ func New(options Options) (*Cache, error) {
 // the displayed image and any pending desktop application. Originals are never
 // modified. The returned filename is independent of provider and input identity.
 func (c *Cache) Materialize(ctx context.Context, content source.Content, protected ...string) (Result, error) {
+	return c.materialize(ctx, content, false, protected)
+}
+
+func (c *Cache) MaterializeLocalVideo(ctx context.Context, content source.Content, protected ...string) (Result, error) {
+	if content.Kind != "local" || !localfiles.IsMP4(content.Path) {
+		return Result{}, fmt.Errorf("video must be a local MP4")
+	}
+	return c.materialize(ctx, content, true, protected)
+}
+
+func (c *Cache) materialize(ctx context.Context, content source.Content, video bool, protected []string) (Result, error) {
 	c.writeMu.Lock()
 	defer c.writeMu.Unlock()
 	if c.release == nil {
@@ -317,14 +330,12 @@ func (c *Cache) Materialize(ctx context.Context, content source.Content, protect
 	if n > limit {
 		return Result{}, &Error{Stage: "decode", Code: "invalid_content", Err: fmt.Errorf("selected image exceeds the %d-byte limit", limit)}
 	}
-	pixels, format, err := decodeImage(ctx, f, n, nil)
+	bounds, ext, poster, err := inspectStagedContent(ctx, f, n, video)
 	if err != nil {
 		return Result{}, &Error{Stage: "decode", Code: "invalid_content", Err: err}
 	}
 	digest := hex.EncodeToString(hash.Sum(nil))
-	ext := imageExtension(format)
-	bounds := pixels.Bounds()
-	result := Result{Path: filepath.Join(c.options.Dir, digest+ext), Hash: digest, Width: bounds.Dx(), Height: bounds.Dy(), Bytes: n}
+	result := Result{Path: filepath.Join(c.options.Dir, digest+ext), Hash: digest, Width: bounds.X, Height: bounds.Y, Bytes: n}
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if err := ctx.Err(); err != nil {
@@ -343,6 +354,7 @@ func (c *Cache) Materialize(ctx context.Context, content source.Content, protect
 			if err := os.Chtimes(result.Path, now, now); err != nil {
 				return Result{}, err
 			}
+			c.rememberPoster(result, poster)
 			return result, nil
 		}
 	}
@@ -374,7 +386,15 @@ func (c *Cache) Materialize(ctx context.Context, content source.Content, protect
 	if err := dir.Sync(); err != nil {
 		return Result{}, err
 	}
+	c.rememberPoster(result, poster)
 	return result, nil
+}
+
+func (c *Cache) rememberPoster(result Result, poster Preview) {
+	key := previewKey{known: result, edge: MaxPreviewDimension}
+	if len(poster.Data) > 0 && c.previews.find(key) < 0 {
+		c.previews.remember(key, poster)
+	}
 }
 
 type contextReader struct {

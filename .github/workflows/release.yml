@@ -81,7 +81,7 @@ jobs:
               pacman-key --init
               pacman-key --populate archlinux
               pacman -Syu --needed --noconfirm git go nodejs corepack desktop-file-utils \
-                gtk3 webkit2gtk-4.1 socat xdg-utils
+                ffmpeg gtk3 webkit2gtk-4.1 socat xdg-utils
               uid=$(stat -c %u /source)
               gid=$(stat -c %g /source)
               getent group "$gid" >/dev/null || groupadd --gid "$gid" builder

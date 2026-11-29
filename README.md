@@ -30,11 +30,16 @@ Online discovery is opt-in and limited to family-friendly results.
 
 | Source | What you can add |
 | --- | --- |
-| [Local folders](docs/providers/local.md) | Your JPEG, PNG, and static WebP files |
+| [Local folders](docs/providers/local.md) | Your JPEG, PNG, and static WebP files, plus silent H.264 MP4s on Omarchy |
 | [Wallhaven](docs/providers/wallhaven.md) | Saved searches with keywords, tags, categories, and colors |
 | [Alpha Coders](docs/providers/alpha-coders.md) | Saved searches with tag autocomplete, a result check with thumbnails, and your personal API key |
 | [Omarchy theme](docs/providers/omarchy.md) | The active theme’s still backgrounds on Omarchy |
 | [Provider plugins](docs/providers/README.md#custom-provider-programs) | Additional collections from trusted installed providers |
+
+On Omarchy, put silent H.264 MP4s in any Local Folder source to mix video
+wallpapers with stills. Omarchy loops the selected video on your desktop.
+Cover Flow and History show a still frame, and **Next** and **Previous**
+work for both. [Local video support](docs/providers/local.md)
 
 By default, **Balance sources** gives each eligible provider an equal chance,
 so a large folder collection doesn’t crowd out Wallhaven. Choose **Shuffle

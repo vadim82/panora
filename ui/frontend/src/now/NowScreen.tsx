@@ -571,6 +571,11 @@ export function NowScreen() {
                 )}
               </div>
             )}
+            {src && accepted?.path?.toLowerCase().endsWith('.mp4') && (
+              <span className="video-indicator" role="img" aria-label="Video wallpaper">
+                ▶
+              </span>
+            )}
             <ActionMenu className="preview-actions" id="image-actions" label="Image actions">
               {saveWallpaper.actions}
               {metadata?.attribution?.page_url && (

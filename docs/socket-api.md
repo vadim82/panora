@@ -406,8 +406,9 @@ bytes are still cached. Preview leaves recency and eligibility unchanged.
 
 Each preview request checks regular-file identity, recorded size, and SHA-256
 against the retained file (up to 128 MiB and 64 million pixels). On a cache
-miss it decodes the verified JPEG, PNG, or static WebP bytes and encodes the
-thumbnail under the playback cache lock. Requests for the same validated
+miss it decodes verified still bytes or extracts the first frame of a validated
+local MP4 under the playback cache lock. Video previews set `animated: true`
+and use the same PNG payload. Requests for the same validated
 image and preview size reuse the encoded PNG without decoding the full-size
 image again. The service retains up to 64 thumbnails and 16 MiB of thumbnail
 data in memory, discarding the least recently used thumbnails as needed.

@@ -1,7 +1,13 @@
 # Local files
 
-The bundled `panora provider local` finds regular JPEG, PNG, and static WebP files. The service
-starts it for background discovery and selected-image resolution.
+The bundled `panora provider local` finds regular JPEG, PNG, static WebP, and MP4 files. The service
+starts it for background discovery and selected-file resolution.
+
+On Omarchy, local MP4s with a single H.264 video track and no audio can join the
+same rotation. Panora uses `ffprobe` to check the selected file and `ffmpeg`
+to decode its first frame. It applies the folder's resolution and aspect-ratio
+rules to the video. Omarchy loops the video using native placement. Cover Flow
+and History show a still frame. The Arch package installs both FFmpeg tools.
 
 ## Settings
 

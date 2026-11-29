@@ -38,6 +38,34 @@ async function ready() {
   await waitFor(() => expect(screen.getByRole('button', { name: 'Next wallpaper' })).toBeEnabled());
 }
 describe('Now', () => {
+  it('shows still posters and identifies the current and upcoming video wallpapers', async () => {
+    const mock = installBridge();
+    mock.Status.mockResolvedValue({
+      ...snapshot,
+      status: {
+        ...snapshot.status,
+        current: { ...snapshot.status!.current!, path: '/cache/current.mp4' },
+        prepared_next_image_id: 2,
+        prepared_next_config_revision: configuration.revision,
+      },
+    });
+    mock.Preview.mockImplementation(async (imageID) => ({
+      preview: {
+        image_id: imageID,
+        available: true,
+        animated: true,
+        mime_type: 'image/png',
+        data: 'AAAA',
+      },
+    }));
+    const view = mount();
+    expect(await screen.findByRole('img', { name: 'Video wallpaper' })).toBeVisible();
+    const next = await screen.findByRole('button', { name: 'Next wallpaper (video)' });
+    expect(next.querySelector('img')).toHaveAttribute('src', 'data:image/png;base64,AAAA');
+    expect(view.container.querySelector('video')).toBeNull();
+    expect(mock.Action).not.toHaveBeenCalled();
+  });
+
   it('shows the affected provider, reason and retry time without blocking playback', async () => {
     const mock = installBridge();
     const next = new Date(2026, 10, 28, 19).toISOString();

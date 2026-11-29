@@ -184,6 +184,22 @@
   filter: brightness(0.84) saturate(0.85);
 }
 
+.wallpaper-strip .video-indicator {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: rgb(0 0 0 / 76%);
+  color: white;
+  font-size: 12px;
+  pointer-events: none;
+}
+
 .wallpaper-neighbor:is(:hover:not(:disabled), :focus-visible) .neighbor-card img {
   filter: brightness(1);
 }

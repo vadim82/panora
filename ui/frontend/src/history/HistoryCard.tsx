@@ -134,6 +134,7 @@ export function HistoryCard({
         </h2>
         <p>
           {entry.dimensions ? `${entry.dimensions.width} × ${entry.dimensions.height} · ` : ''}
+          {entry.original_path?.toLowerCase().endsWith('.mp4') && 'Video · '}
           {source} · {date(entry.accepted_at)}
         </p>
         {currentLabel && <p className="history-current">{currentLabel}</p>}

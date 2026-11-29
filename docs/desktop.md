@@ -1,6 +1,6 @@
 # Desktop integration
 
-Panora submits a static image to the selected desktop adapter. The service
+Panora submits a validated wallpaper to the selected desktop adapter. The service
 records accepted requests. Use an actual display observation when checking how
 an image appeared. Stopping playback or the service leaves the last wallpaper
 in place. Changes made externally or through `debug set` do not enter Panora
@@ -14,6 +14,9 @@ setter and leaves the selected theme palette intact. Centered Fit supports
 one unrotated monitor at a time, with black padding and optional enlargement.
 Native crop uses the shell's global placement. See [Fit](fit.md) for geometry
 and cache behavior.
+
+Silent local MP4s use Omarchy's native video placement and loop policy. The
+still-image Fit and upscale settings do not apply to videos.
 
 With the **Omarchy theme** source included, each native theme activation starts
 a new rotation interval after the shell reports that its opening intro and

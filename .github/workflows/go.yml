@@ -90,6 +90,13 @@ jobs:
           go mod verify
           go -C ui mod tidy -diff
           go -C ui mod verify
+      - name: Install Linux test and native client dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y ffmpeg libgtk-3-dev libwebkit2gtk-4.1-dev
+          command -v ffmpeg
+          command -v ffprobe
       - name: Test Go modules
         run: |
           go test ./...
@@ -102,11 +109,6 @@ jobs:
         run: |
           go build ./...
           go -C ui build ./...
-      - name: Install native Linux build dependencies
-        if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install --no-install-recommends -y libgtk-3-dev libwebkit2gtk-4.1-dev
       - name: Check native Linux client
         if: runner.os == 'Linux'
         run: |
