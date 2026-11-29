@@ -19,9 +19,17 @@ import (
 const maxConfigBytes = 1 << 20
 
 type DesktopConfig struct {
-	Backend string `toml:"backend"`
-	Fit     string `toml:"fit"`
-	Upscale bool   `toml:"upscale"`
+	Backend              string `toml:"backend"`
+	Fit                  string `toml:"fit"`
+	Upscale              bool   `toml:"upscale"`
+	CoveragePausePercent *int   `toml:"coverage_pause_percent,omitempty"`
+}
+
+func (c DesktopConfig) coveragePausePercent() int {
+	if c.CoveragePausePercent == nil {
+		return 85
+	}
+	return *c.CoveragePausePercent
 }
 
 func (c DesktopConfig) Options() desktop.DisplayOptions {
@@ -230,6 +238,9 @@ func ParseConfig(data []byte) (Config, *RatioRule, error) {
 	}
 	if err := config.Desktop.Options().Validate(); err != nil {
 		return config, nil, fmt.Errorf("desktop: %w", err)
+	}
+	if threshold := config.Desktop.coveragePausePercent(); threshold < 0 || threshold > 100 {
+		return config, nil, fmt.Errorf("desktop.coverage_pause_percent must be from 0 to 100")
 	}
 	if config.Cache.MaxImages < 1 || config.Cache.MaxBytes < 1 {
 		return config, nil, fmt.Errorf("cache.max_images and cache.max_bytes must be positive")

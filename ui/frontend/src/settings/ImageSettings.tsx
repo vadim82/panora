@@ -38,6 +38,7 @@ const preferenceLabels: Record<keyof Preferences, string> = {
   rotation_mode: 'Rotation mode',
   cache_max_images: 'Cached image limit',
   cache_max_bytes: 'Cache byte budget',
+  coverage_pause_percent: 'Video pause threshold',
 };
 interface Draft {
   min_width: string;
@@ -48,6 +49,7 @@ interface Draft {
   backend: string;
   fit: string;
   upscale: boolean;
+  coverage_pause_percent: string;
 }
 interface Editor {
   baseline: Configuration;
@@ -75,6 +77,7 @@ function saved(config: Configuration): Draft {
     backend: config.saved.backend,
     fit: config.saved.fit,
     upscale: config.saved.upscale,
+    coverage_pause_percent: String(config.saved.coverage_pause_percent ?? 85),
   };
 }
 function changed(editor: Editor): (keyof Draft)[] {
@@ -420,6 +423,7 @@ export function ImageSettings() {
     backend: 'auto',
     fit: 'contain',
     upscale: false,
+    coverage_pause_percent: '85',
   };
   const keys = editor ? changed(editor) : [],
     filtersEnabled = editor?.filtersEnabled ?? true,
@@ -488,7 +492,12 @@ export function ImageSettings() {
       origin = document.activeElement;
     const edit: PreferenceEdit = { revision: editor.baseline.revision };
     for (const key of keys) {
-      if (key === 'min_width' || key === 'min_height' || key === 'ratio_tolerance_pixels')
+      if (
+        key === 'min_width' ||
+        key === 'min_height' ||
+        key === 'ratio_tolerance_pixels' ||
+        key === 'coverage_pause_percent'
+      )
         edit[key] = Number(draft[key]);
       else if (key !== 'ratio_presets') Object.assign(edit, { [key]: draft[key] });
     }
@@ -504,7 +513,11 @@ export function ImageSettings() {
     if (result.configuration) {
       image.adopt(result.configuration, false);
       image.clearPreview();
-      image.setNotice('Changes saved. They apply with the next wallpaper.');
+      image.setNotice(
+        keys.includes('coverage_pause_percent')
+          ? 'Changes saved.'
+          : 'Changes saved. They apply with the next wallpaper.',
+      );
       await client.refresh();
       await image.readCapabilities();
       restoreFormFocus('fit', client, page, origin);
@@ -926,6 +939,28 @@ export function ImageSettings() {
                   ))}
                 </Select>
               </Field>
+              {current?.saved.coverage_pause_percent !== undefined &&
+                (draft.backend === 'omarchy' ||
+                  (draft.backend === 'auto' && capabilities?.backend === 'omarchy')) && (
+                  <Field htmlFor="coverage-pause-percent">
+                    Pause video at screen coverage (%)
+                    <NumberInput
+                      id="coverage-pause-percent"
+                      aria-describedby="coverage-pause-help"
+                      min={0}
+                      max={100}
+                      step={1}
+                      required
+                      value={draft.coverage_pause_percent}
+                      onChange={(event) =>
+                        image.update('coverage_pause_percent', event.target.value)
+                      }
+                    />
+                    <span id="coverage-pause-help" className="subtext">
+                      Enter 0 to turn this off. Video resumes as windows uncover the desktop.
+                    </span>
+                  </Field>
+                )}
             </div>
             <p id="desktop-readiness" className="subtext">
               {capabilities

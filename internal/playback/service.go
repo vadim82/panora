@@ -153,7 +153,7 @@ func newService(ctx context.Context, options ServiceOptions, resolve Resolver, c
 	if state.Pending != nil {
 		s.lastError = &Error{Code: "apply_uncertain", Message: "an interrupted application may have reached the desktop; inspect it and use next or previous before resuming"}
 	}
-	s.effectiveSettings = EffectiveSettings{Backend: options.Backend, Fit: request.Options.Fit, Upscale: request.Options.Upscale, Interval: options.Interval.String(), CacheMaxImages: config.Cache.MaxImages, CacheMaxBytes: config.Cache.MaxBytes}
+	s.effectiveSettings = EffectiveSettings{Backend: options.Backend, Fit: request.Options.Fit, Upscale: request.Options.Upscale, Interval: options.Interval.String(), CacheMaxImages: config.Cache.MaxImages, CacheMaxBytes: config.Cache.MaxBytes, CoveragePausePercent: config.Desktop.coveragePausePercent()}
 	s.applyCachePreferences(config, UpdateConfigurationRequest{CacheMaxImages: &config.Cache.MaxImages, CacheMaxBytes: &config.Cache.MaxBytes})
 	s.resetDeadline()
 	s.publishStatus()

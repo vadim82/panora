@@ -5,6 +5,11 @@ import "time"
 // Called by the configuration writer after publication, while actionMu is held.
 // Only explicit interval edits replace a temporary startup interval override.
 func (s *Service) applyRuntimePreferences(config Config, request UpdateConfigurationRequest) {
+	if request.CoveragePausePercent != nil {
+		s.statusMu.Lock()
+		s.effectiveSettings.CoveragePausePercent = config.Desktop.coveragePausePercent()
+		s.statusMu.Unlock()
+	}
 	if request.Interval != nil {
 		interval, _ := time.ParseDuration(config.Playback.Interval) // Already validated.
 		if interval != s.interval {

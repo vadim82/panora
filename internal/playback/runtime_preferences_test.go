@@ -8,6 +8,23 @@ import (
 	"testing"
 )
 
+func TestCoveragePausePreferenceIsAppliedAndValidated(t *testing.T) {
+	service, _, _ := configurationFixture(t, localTOML(t.TempDir()))
+	before := settings(t, service)
+	if before.Saved.CoveragePausePercent != 85 || before.Effective.CoveragePausePercent != 85 {
+		t.Fatalf("default threshold: %+v", before.Effective)
+	}
+	saved, err := service.UpdateConfiguration(t.Context(), UpdateConfigurationRequest{Revision: before.Revision, CoveragePausePercent: configValue(0)})
+	if err != nil || saved.Saved.CoveragePausePercent != 0 || saved.Effective.CoveragePausePercent != 0 {
+		t.Fatalf("disable threshold: %+v %v", saved.Effective, err)
+	}
+	_, err = service.UpdateConfiguration(t.Context(), UpdateConfigurationRequest{Revision: saved.Revision, CoveragePausePercent: configValue(101)})
+	requireConfigError(t, err, "invalid_settings")
+	if actual := settings(t, service); actual.Revision != saved.Revision || actual.Effective.CoveragePausePercent != 0 {
+		t.Fatal("invalid threshold partially applied")
+	}
+}
+
 func TestMixedRuntimePreferencesKeepProtectedPreviewAndRejectInvalidSave(t *testing.T) {
 	root := t.TempDir()
 	original := filepath.Join(root, "image.png")

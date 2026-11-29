@@ -16,7 +16,8 @@ import (
 )
 
 type Hooks struct {
-	WatchDesktop func(context.Context, func(), func()) error
+	CoveragePause bool
+	WatchDesktop  func(context.Context, func(), func()) error
 	// Ready runs once the listener and HTTP handler can accept requests.
 	Ready func(context.Context) error
 	// RunCompanion runs with the ready service and is joined during shutdown.
@@ -84,6 +85,8 @@ func Run(ctx context.Context, options playback.ServiceOptions, resolve playback.
 		defer close(desktopDone)
 		if hooks.WatchDesktop != nil {
 			runDesktopEvents(serviceCtx, hooks.WatchDesktop, service.RefreshDesktop, service.SetDesktopWarning, errOut)
+		} else if hooks.CoveragePause {
+			service.RunCoveragePause(serviceCtx)
 		}
 	}()
 	companionDone := make(chan struct{})

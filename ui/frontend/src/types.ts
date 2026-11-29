@@ -102,6 +102,7 @@ export interface Snapshot {
 }
 export type RotationMode = 'balance_sources' | 'shuffle_all_images';
 export interface Preferences {
+  coverage_pause_percent?: number;
   backend: string;
   fit: string;
   upscale: boolean;

@@ -22,13 +22,14 @@ import (
 const MaxConfigurationMessageBytes = 18*maxConfigBytes + 65536
 
 type EffectiveSettings struct {
-	Backend        string `json:"backend"`
-	Fit            string `json:"fit"`
-	Upscale        bool   `json:"upscale"`
-	Interval       string `json:"interval"`
-	RotationMode   string `json:"rotation_mode"`
-	CacheMaxImages int    `json:"cache_max_images"`
-	CacheMaxBytes  int64  `json:"cache_max_bytes"`
+	CoveragePausePercent int    `json:"coverage_pause_percent"`
+	Backend              string `json:"backend"`
+	Fit                  string `json:"fit"`
+	Upscale              bool   `json:"upscale"`
+	Interval             string `json:"interval"`
+	RotationMode         string `json:"rotation_mode"`
+	CacheMaxImages       int    `json:"cache_max_images"`
+	CacheMaxBytes        int64  `json:"cache_max_bytes"`
 }
 
 type ConfiguredFolder struct {
@@ -394,7 +395,7 @@ func invalidSavedConfiguration() *Error {
 }
 
 func savedSettings(config Config) EffectiveSettings {
-	return EffectiveSettings{Backend: config.Desktop.Backend, Fit: config.Desktop.Fit, Upscale: config.Desktop.Upscale, Interval: config.Playback.Interval, RotationMode: config.Playback.RotationMode, CacheMaxImages: config.Cache.MaxImages, CacheMaxBytes: config.Cache.MaxBytes}
+	return EffectiveSettings{Backend: config.Desktop.Backend, Fit: config.Desktop.Fit, Upscale: config.Desktop.Upscale, Interval: config.Playback.Interval, RotationMode: config.Playback.RotationMode, CacheMaxImages: config.Cache.MaxImages, CacheMaxBytes: config.Cache.MaxBytes, CoveragePausePercent: config.Desktop.coveragePausePercent()}
 }
 
 func restartRequired(saved, effective EffectiveSettings) []string {
@@ -407,6 +408,9 @@ func restartRequired(saved, effective EffectiveSettings) []string {
 	}
 	if saved.Upscale != effective.Upscale {
 		fields = append(fields, "upscale")
+	}
+	if saved.CoveragePausePercent != effective.CoveragePausePercent {
+		fields = append(fields, "coverage_pause_percent")
 	}
 	savedInterval, _ := time.ParseDuration(saved.Interval)
 	effectiveInterval, _ := time.ParseDuration(effective.Interval)
