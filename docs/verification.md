@@ -151,6 +151,14 @@ the fix, View on website invoked the origin bridge and Picture settings opened
 the settings page at normal and narrow widths. The current-image menu exposes
 only actions for the displayed image.
 
+### Wallhaven draft preview
+
+The browser fixture checks a 5120 × 1440 draft at 960 and 480 pixels wide.
+The sample grid, empty page and rate-limit message were reviewed with keyboard
+activation. The editor tests cover stale responses, missing display geometry
+and the explicit save. The provider test checks SFW filtering and one-page
+sampling without original downloads.
+
 ### Navigation during a configuration read
 
 Controlled bridge responses hold `Status` and `Configuration` independently. Next and Previous

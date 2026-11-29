@@ -1,12 +1,8 @@
 # Provider protocol
 
-Provider programs accept [JSON-RPC 2.0](https://www.jsonrpc.org/specification)
-requests on stdin and return responses on stdout. Panora's method and metadata
-schema is **protocol 2**. This reference defines that contract;
-[Providers](README.md) explains how it connects to playback.
-
-The service's CLI/UI control API keeps its separate HTTP routes over a private
-Unix socket. Providers do not run HTTP servers.
+Provider programs use [JSON-RPC 2.0](https://www.jsonrpc.org/specification)
+over stdin and stdout. This reference defines Panora’s protocol 2.
+[How providers connect to playback](README.md)
 
 ## Wire framing and limits
 

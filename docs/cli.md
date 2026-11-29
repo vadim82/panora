@@ -1,9 +1,8 @@
 # Command-line reference
 
-[Install the Arch package](arch.md) for `/usr/bin/panora`, or
-[set up the tools](../CONTRIBUTING.md#local-development), build with
-`go build -o bin/panora ./cmd/panora`, and put the binary on PATH. From the repository root,
-`go run ./cmd/panora` can be used instead. Run `panora COMMAND --help` for flags.
+Install the [Arch package](arch.md) for `/usr/bin/panora`, or run
+`go run ./cmd/panora` from a configured [development checkout](../CONTRIBUTING.md#local-development).
+Use `panora COMMAND --help` for flags.
 
 ## Commands
 

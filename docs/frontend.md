@@ -1,8 +1,7 @@
 # Native frontend development
 
-The Wails client lives in [`ui/`](../ui/README.md). React and TypeScript render
-the window from embedded assets. The Go service owns playback and saved
-settings. See [executable names](../ui/README.md#executable-names).
+The [Wails client](../ui/README.md) embeds the React frontend. The Go service
+owns playback and saved settings.
 
 ## Tools and commands
 
@@ -63,6 +62,7 @@ banner identifies simulated data. Select a state with the `fixture` query:
 | `populated` | Wallpapers, sources, History and settings |
 | `first-run` | Local folder first, with optional Wallhaven enrollment in Sources |
 | `empty` | Configured sources with no accepted wallpaper or history |
+| `wallhaven-preview` | Wallhaven samples on a 5120 × 1440 display. Use search terms `empty` or `error` for those states. |
 | `source-error` | A source failure and automatic retry details |
 | `sources` | Several included/turned-off folders/searches, long paths and an unavailable input |
 | `disconnected` | Retained last-known state and disabled stale actions |

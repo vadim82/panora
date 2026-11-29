@@ -41,3 +41,18 @@ func (c *Client) SuggestProviderInput(query control.ProviderSuggestRequest) Prov
 	}
 	return ProviderSuggestions{Values: result.Values}
 }
+
+type WallhavenCheckResponse struct {
+	control.WallhavenCheck
+	Error string `json:"error,omitempty"`
+}
+
+func (c *Client) CheckWallhaven(req playback.WallhavenCheckRequest) WallhavenCheckResponse {
+	ctx, cancel := context.WithTimeout(c.ctx, 13*time.Second)
+	defer cancel()
+	result, err := control.CheckWallhaven(ctx, c.socket, req)
+	if err != nil {
+		return WallhavenCheckResponse{Error: err.Error()}
+	}
+	return WallhavenCheckResponse{WallhavenCheck: result}
+}

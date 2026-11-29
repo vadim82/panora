@@ -102,17 +102,16 @@ then displays its first wallpaper and starts rotation when that folder is
 ready. Cancel in the picker to leave setup as it was. If the check takes longer,
 the folder stays saved and **Start wallpapers** lets you continue later.
 
-To use online images, open the Wallhaven search editor in **Sources**. Read the
-network disclosure and use **Enable Wallhaven and add source** to opt in to
-safe-for-work discovery. Opening or canceling the editor has no effect on
-saved searches or enabled sources.
+To preview a Wallhaven search, open its editor in **Sources** and choose
+**Check results**. Panora sends the draft to Wallhaven and shows a few
+safe-for-work thumbnails from the first page with provider-reported dimensions.
+Use **Add search to rotation** to save and enable the search. The check leaves
+settings, the catalog and playback alone.
 
-Search by name, path, query or type. Use **In rotation**, **Off** or **Needs
-attention** to filter the list. Each row shows whether the source uses shared
-or source-specific image rules. Click a source row to open its editor underneath.
-Opening another editor or closing the row prompts you before discarding unsaved
-edits. Searching and filtering keep the open editor available. **Save** and
-**Cancel** return focus to the row when it is visible.
+Search by name, path, query or type. Filter by **In rotation**, **Off** or
+**Needs attention**. Open a row to edit its source. Panora asks before
+discarding unsaved edits and keeps the editor open while you filter.
+**Save** and **Cancel** return focus to the source row when visible.
 
 Use a row’s **⋮** menu to include a source in rotation, take it out of rotation
 or remove it. The menu works with the editor open or closed. An **Out of
@@ -137,12 +136,10 @@ into the draft. You can select up to six colors and remove each one before
 saving. Wallhaven matches any selected color using its closest supported
 swatches.
 
-Open **Image rules** to see the effective shared rules from Settings or
-choose **Set for this source**. Under **Resolutions**, require one minimum
-size or choose several exact sizes. **My screen** copies the pixel dimensions
-of one detected display. Under **Aspect ratios**, select preset or custom
-ratios, or use **Same shape as my screen** with the pixel tolerance from
-Settings. **Similar to my screen** retains the legacy 5% rule.
+Under **Image rules**, use **Match my screen** to set the detected display’s
+pixel dimensions as the minimum and use its aspect ratio. You can also
+inherit shared rules, choose a minimum or exact sizes, and select aspect
+ratios manually. **Similar to my screen** uses a 5% tolerance.
 
 Open the **Omarchy theme** row to see the active theme, its palette, and the
 total and eligible still counts. Use **View all** to browse the larger

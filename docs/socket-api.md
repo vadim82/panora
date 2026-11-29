@@ -465,7 +465,8 @@ count. The route reads discovery-prepared thumbnails and rules.
 | `POST /v1/configuration/searches` | Add a search with `revision` and optional supported settings |
 | `PATCH /v1/configuration/searches` | Edit with `revision`, `id` and at least one supported setting |
 | `DELETE /v1/configuration/searches` | Remove with a `revision`/`id` object; preserve history and provenance |
-| `GET /v1/wallhaven/candidates?id=…&revision=…` | Count discovered and currently eligible candidates for a saved and enabled search |
+| `GET /v1/wallhaven/candidates?id=…&revision=…` | Count discovered and eligible candidates for an enabled search |
+| `POST /v1/wallhaven/check` | Sample thumbnails from the first SFW search page for a draft |
 
 Each edit returns the updated configuration, including `searches` summaries.
 Names are separate from generated stable IDs. Summaries include the display `name`, saved `custom_name`, query, tags, effective `tag_match`, colors,
@@ -503,6 +504,12 @@ dimensions. The URL includes the upstream filters and opens Wallhaven's
 results page. An unresolved ratio returns a null
 `eligible` field. This read leaves discovery, playback, and the cache alone.
 Originals still undergo full validation at selection time.
+
+`POST /v1/wallhaven/check` takes `revision`, Wallhaven `settings`, and optional
+`image_rules`. Omit rules to inherit the shared settings. It returns `version`
+and up to three `samples` with reported dimensions and bounded thumbnail data.
+An empty thumbnail means the image could not be loaded. The check fetches no
+originals and leaves settings, the catalog and playback alone.
 
 ### Exclusion routes
 

@@ -11,14 +11,6 @@ type AlphaTag struct {
 	Total int    `json:"wallpaper_count,omitempty"`
 }
 
-type AlphaSample struct {
-	Title     string `json:"title"`
-	Width     int    `json:"width"`
-	Height    int    `json:"height"`
-	Thumbnail string `json:"thumbnail"`
-	Page      string `json:"page,omitempty"`
-}
-
 type AlphaScope struct {
 	Name  string `json:"name"`
 	Pages int    `json:"pages"`
@@ -28,9 +20,9 @@ type AlphaScope struct {
 }
 
 type AlphaCheck struct {
-	Count   int           `json:"count"`
-	Scopes  []AlphaScope  `json:"scopes"`
-	Samples []AlphaSample `json:"samples"`
+	Count   int            `json:"count"`
+	Scopes  []AlphaScope   `json:"scopes"`
+	Samples []SearchSample `json:"samples"`
 }
 
 type AlphaEditor interface {

@@ -169,7 +169,7 @@ describe('source-first onboarding', () => {
     await user.click(screen.getByRole('button', { name: 'Set up Wallhaven in Sources' }));
     const query = await screen.findByRole('textbox', { name: 'Search terms (optional)' });
     await user.type(query, 'forest');
-    await user.click(screen.getByRole('button', { name: 'Enable Wallhaven and add source' }));
+    await user.click(screen.getByRole('button', { name: 'Add search to rotation' }));
     await waitFor(() => expect(flow.api.AddSearch).toHaveBeenCalledTimes(1));
     await waitFor(() =>
       expect(screen.getByRole('button', { name: 'Start wallpapers' })).toBeEnabled(),
@@ -369,7 +369,7 @@ describe('source-first onboarding', () => {
       await screen.findByRole('textbox', { name: 'Search terms (optional)' }),
       'mountains',
     );
-    await user.click(screen.getByRole('button', { name: 'Enable Wallhaven and add source' }));
+    await user.click(screen.getByRole('button', { name: 'Add search to rotation' }));
     await waitFor(() =>
       expect(screen.getByRole('button', { name: 'Start wallpapers' })).toBeEnabled(),
     );
@@ -424,7 +424,7 @@ describe('source-first onboarding', () => {
       await screen.findByRole('textbox', { name: 'Search terms (optional)' }),
       'forest',
     );
-    await user.click(screen.getByRole('button', { name: 'Enable Wallhaven and add source' }));
+    await user.click(screen.getByRole('button', { name: 'Add search to rotation' }));
     await waitFor(() =>
       expect(screen.getByRole('button', { name: 'Start wallpapers' })).toBeEnabled(),
     );
@@ -463,7 +463,7 @@ describe('source-first onboarding', () => {
         await screen.findByRole('textbox', { name: 'Search terms (optional)' }),
         'forest',
       );
-      await user.click(screen.getByRole('button', { name: 'Enable Wallhaven and add source' }));
+      await user.click(screen.getByRole('button', { name: 'Add search to rotation' }));
       await waitFor(() =>
         expect(screen.getByRole('button', { name: 'Start wallpapers' })).toBeEnabled(),
       );
@@ -540,7 +540,7 @@ describe('source-first onboarding', () => {
       await screen.findByRole('textbox', { name: 'Search terms (optional)' }),
       'forest',
     );
-    await user.click(screen.getByRole('button', { name: 'Enable Wallhaven and add source' }));
+    await user.click(screen.getByRole('button', { name: 'Add search to rotation' }));
     await waitFor(() =>
       expect(screen.getByRole('button', { name: 'Start wallpapers' })).toBeEnabled(),
     );

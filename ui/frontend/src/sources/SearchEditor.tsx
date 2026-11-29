@@ -1,13 +1,15 @@
 import { Button, Field, FormActions, Notice, TextInput } from '../components/ui';
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
-import { usePanora } from '../client';
+import { bridge, usePanora } from '../client';
 import type { ConfiguredSearch, SearchEdit, ImageRules } from '../types';
 import type { EditorCallbacks } from './editorCallbacks';
 import { useSourceDraft } from './useSourceDraft';
 import { useSourceEditorFocus } from './useSourceEditorFocus';
-import { sourceRuleDraft, sourceRuleError, sourceRulePatch } from './SourceRules';
+import { sourceRuleDraft, sourceRuleError, sourceRulePatch, sourceRules } from './SourceRules';
 import type { SearchDraftStatus } from './WallhavenCatalog';
+import { SearchThumbnail } from './SearchThumbnail';
+import { useDraftCheck } from './useDraftCheck';
 import { SearchFilters } from './SearchFilters';
 import { ProviderField, ProviderFields } from './ProviderFields';
 import { manifestDefaults } from './providerManifest';
@@ -111,6 +113,27 @@ export function SearchEditor({
     !Number.isInteger(pages) || pages < 1 || pages > 100
       ? 'Use a whole number from 1 to 100 pages per refresh.'
       : undefined;
+  const settings = {
+    query: draft.query,
+    categories: draft.categories,
+    tags: draft.tags ? draft.tags.split('\n') : [],
+    tag_match: draft.tag_match,
+    colors: draft.colors ? draft.colors.split(',') : [],
+    sorting: draft.sorting,
+    order: draft.order,
+    max_pages: pages,
+    top_range: draft.top_range,
+  };
+  const query = {
+    revision,
+    settings,
+    ...(draft.rule_mode === 'custom' && { image_rules: sourceRules(draft) }),
+  };
+  const check = useDraftCheck(JSON.stringify(query), async () => {
+    const result = await bridge('CheckWallhaven', [query]);
+    if (result.error) throw new Error(result.error);
+    return result.samples || [];
+  });
   const changed = (Object.keys(draft) as (keyof Draft)[]).some(
     (key) => draft[key] !== baseline[key],
   );
@@ -141,18 +164,11 @@ export function SearchEditor({
     }
     const edit: SearchEdit = { revision, ...(existing ? { id } : {}) };
     if (!existing || draft.name !== baseline.name) edit.name = draft.name;
-    if (!existing || draft.query !== baseline.query) edit.query = draft.query;
     if (!existing || draft.enabled !== baseline.enabled) edit.enabled = draft.enabled;
-    if (!existing || draft.categories !== baseline.categories) edit.categories = draft.categories;
-    if (!existing || draft.tags !== baseline.tags)
-      edit.tags = draft.tags ? draft.tags.split('\n') : [];
-    if (!existing || draft.tag_match !== baseline.tag_match) edit.tag_match = draft.tag_match;
-    if (!existing || draft.colors !== baseline.colors)
-      edit.colors = draft.colors ? draft.colors.split(',') : [];
-    if (!existing || draft.sorting !== baseline.sorting) edit.sorting = draft.sorting;
-    if (!existing || draft.order !== baseline.order) edit.order = draft.order;
-    if (!existing || draft.max_pages !== baseline.max_pages) edit.max_pages = pages;
-    if (!existing || draft.top_range !== baseline.top_range) edit.top_range = draft.top_range;
+    for (const field of searchCriteria) {
+      if (!existing || draft[field] !== baseline[field])
+        Object.assign(edit, { [field]: settings[field] });
+    }
     Object.assign(edit, sourceRulePatch(draft, baseline, Boolean(existing)));
     if (lock.current) return;
     lock.current = true;
@@ -260,6 +276,43 @@ export function SearchEditor({
             rulesOpen={rulesOpen}
             onRulesOpen={setRulesOpen}
           />
+          <div className="search-check-results">
+            <p className="subtext">
+              Check results sends this draft to Wallhaven for a sample of safe-for-work results.
+            </p>
+            <Button
+              variant="secondary"
+              aria-busy={check.pending}
+              aria-disabled={check.pending}
+              disabled={!canSave || Boolean(pagesError || sourceRuleError(draft, config.rules))}
+              onClick={() => {
+                if (!check.pending) void check.inspect();
+              }}
+            >
+              Check results
+            </Button>
+            {check.error && <Notice tone="error">{check.error}</Notice>}
+            {check.changed && <p className="subtext">Search changed. Check results again.</p>}
+            {check.result && (
+              <>
+                <p role="status">
+                  {check.result.length
+                    ? 'Sample from the first page · Wallhaven-reported dimensions'
+                    : 'No matching wallpapers on the first page.'}
+                </p>
+                <div className="search-sample-list">
+                  {check.result.map((sample) => (
+                    <div key={sample.title}>
+                      <SearchThumbnail url={sample.thumbnail} alt={sample.title} />
+                      <p className="subtext">
+                        {sample.width} × {sample.height}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              </>
+            )}
+          </div>
           {!existing && (
             <label className="search-check">
               <input
@@ -319,13 +372,15 @@ export function SearchEditor({
             >
               {firstSearch
                 ? draft.enabled
-                  ? 'Enable Wallhaven and add source'
+                  ? 'Add search to rotation'
                   : 'Add disabled source'
                 : missing
                   ? 'Save as new search'
                   : id
                     ? 'Save'
-                    : 'Add source'}
+                    : draft.enabled
+                      ? 'Add search to rotation'
+                      : 'Add disabled source'}
             </Button>
           </FormActions>
         </footer>

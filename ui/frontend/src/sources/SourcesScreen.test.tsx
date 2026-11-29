@@ -1,6 +1,6 @@
 import { OnboardingProvider } from '../onboarding/Onboarding';
 import { useEffect } from 'react';
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { ClientProvider, usePanora } from '../client';
@@ -57,6 +57,82 @@ async function edit(user: ReturnType<typeof userEvent.setup>, name: RegExp) {
 }
 
 describe('source editors', () => {
+  it('checks a 5120 × 1440 draft, drops stale results and saves only on request', async () => {
+    const api = installBridge();
+    const user = userEvent.setup();
+    api.Capabilities.mockResolvedValue({
+      capabilities: {
+        ...capabilities,
+        geometry: {
+          state: 'known',
+          displays: [{ name: 'Ultrawide', width: 5120, height: 1440, scale: 1 }],
+        },
+      },
+    });
+    const sample = {
+      title: 'Mountain view',
+      thumbnail: 'data:image/jpeg;base64,AA==',
+      width: 5120,
+      height: 1440,
+    };
+    let finishOld: (value: { samples: [typeof sample] }) => void = () => {};
+    api.CheckWallhaven.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finishOld = resolve;
+        }),
+    )
+      .mockResolvedValueOnce({ samples: [sample] })
+      .mockResolvedValueOnce({ error: 'Wallhaven is rate-limited.' });
+    await ready();
+    await add(user, 'Wallhaven search');
+    const query = screen.getByRole('textbox', { name: /Search terms/ });
+    await user.type(query, 'ocean');
+    await user.click(screen.getByRole('button', { name: 'Image rules' }));
+    await user.click(screen.getByRole('button', { name: 'Match my screen' }));
+    expect(screen.getByText('Minimum set to 5120 × 1440 with your screen shape.')).toBeVisible();
+    const check = screen.getByRole('button', { name: 'Check results' });
+    await user.click(check);
+    await user.clear(query);
+    await user.type(query, 'mountains');
+    await user.click(check);
+    expect(await screen.findByRole('img', { name: 'Mountain view' })).toBeVisible();
+    expect(api.CheckWallhaven).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        settings: expect.objectContaining({ query: 'mountains' }),
+        image_rules: expect.objectContaining({
+          min_width: 5120,
+          min_height: 1440,
+          ratio: 'monitor',
+        }),
+      }),
+    );
+    await act(async () => finishOld({ samples: [{ ...sample, title: 'Old ocean results' }] }));
+    expect(screen.queryByRole('img', { name: 'Old ocean results' })).not.toBeInTheDocument();
+    fireEvent.error(screen.getByRole('img', { name: 'Mountain view' }));
+    expect(screen.getByText('Preview unavailable')).toBeVisible();
+    await user.click(check);
+    expect(await screen.findByText('Wallhaven is rate-limited.')).toBeVisible();
+    expect(api.AddSearch).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('button', { name: 'Add search to rotation' }));
+    expect(api.AddSearch).toHaveBeenCalledTimes(1);
+  });
+
+  it('offers manual Wallhaven rules when more than one display is active', async () => {
+    const api = installBridge();
+    api.Capabilities.mockResolvedValue({
+      capabilities: { ...capabilities, geometry: { state: 'ambiguous', displays: [] } },
+    });
+    const user = userEvent.setup();
+    await ready();
+    await add(user, 'Wallhaven search');
+    await user.click(screen.getByRole('button', { name: 'Image rules' }));
+    await user.click(screen.getByRole('button', { name: 'Match my screen' }));
+    expect(await screen.findByText('Multiple displays make screen shape ambiguous.')).toBeVisible();
+    expect(screen.getByLabelText('Rules')).toHaveValue('custom');
+    expect(api.CheckWallhaven).not.toHaveBeenCalled();
+  });
+
   it('shows saved counts and debounced draft matches together in Source status', async () => {
     const api = installBridge();
     const user = userEvent.setup();
@@ -295,7 +371,7 @@ describe('source editors', () => {
     );
     await user.click(screen.getByRole('button', { name: 'Remove color #a1a1a1' }));
     expect(screen.getByText('5 of 6 selected')).toBeVisible();
-    await user.click(screen.getByRole('button', { name: 'Enable Wallhaven and add source' }));
+    await user.click(screen.getByRole('button', { name: 'Add search to rotation' }));
     expect(api.AddSearch).toHaveBeenCalledWith(
       expect.objectContaining({
         colors: ['#424153', '#eeeeee', '#ff9900', '#ffffff', '#000000'],
@@ -526,7 +602,7 @@ describe('source editors', () => {
     await user.selectOptions(screen.getByRole('combobox', { name: 'Resolution match' }), 'exact');
     await user.click(await screen.findByRole('button', { name: 'My screen · 3024 × 1964' }));
     await user.click(screen.getByRole('button', { name: '5120 × 1440' }));
-    await user.click(screen.getByRole('button', { name: 'Enable Wallhaven and add source' }));
+    await user.click(screen.getByRole('button', { name: 'Add search to rotation' }));
     await waitFor(() => expect(client.AddSearch).toHaveBeenCalledTimes(1));
     expect(client.AddSearch.mock.calls[0][0]).toMatchObject({
       query: 'quiet mountains',
@@ -658,7 +734,7 @@ describe('source editors', () => {
     await user.click(preset);
     expect(preset).toHaveAttribute('aria-pressed', 'true');
     expect(client.AddSearch).not.toHaveBeenCalled();
-    await user.click(screen.getByRole('button', { name: 'Enable Wallhaven and add source' }));
+    await user.click(screen.getByRole('button', { name: 'Add search to rotation' }));
     expect(client.AddSearch).toHaveBeenCalledWith(
       expect.objectContaining({
         image_rules: expect.objectContaining({ min_width: 1920, min_height: 1080 }),
@@ -1070,7 +1146,7 @@ describe('source editors', () => {
     await user.keyboard('{Escape}');
     expect(filters).toHaveFocus();
     expect(filters).toHaveAttribute('aria-expanded', 'false');
-    await user.click(screen.getByRole('button', { name: 'Enable Wallhaven and add source' }));
+    await user.click(screen.getByRole('button', { name: 'Add search to rotation' }));
     expect(client.AddSearch).toHaveBeenCalledWith(
       expect.objectContaining({ tags: ['WOMEN'], tag_match: 'any' }),
     );
@@ -1186,7 +1262,7 @@ describe('source editors', () => {
     const pages = screen.getByLabelText('Pages per refresh');
     await user.clear(pages);
     await user.type(pages, '2');
-    await user.click(screen.getByRole('button', { name: 'Enable Wallhaven and add source' }));
+    await user.click(screen.getByRole('button', { name: 'Add search to rotation' }));
     await waitFor(() => expect(client.AddSearch).toHaveBeenCalledTimes(1));
     expect(client.AddSearch.mock.calls[0][0]).toMatchObject({
       query: '<script> mountains',

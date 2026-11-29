@@ -484,6 +484,34 @@ export function SearchFilters({
             <option value="custom">Set for this source</option>
           </Select>
         </label>
+        <Button
+          variant="secondary"
+          onClick={() => {
+            const reason = screenShapeWarning(capabilities);
+            if (!screenResolution || reason) {
+              setGeometryNotice(
+                reason || 'Screen shape is unavailable. Enter the size and shape manually.',
+              );
+              onChange({ rule_mode: 'custom' });
+              return;
+            }
+            const [min_width, min_height] = screenResolution.split('x');
+            setSizeMode('minimum');
+            setGeometryNotice(
+              `Minimum set to ${labelSize(screenResolution)} with your screen shape.`,
+            );
+            onChange({
+              rule_mode: 'custom',
+              min_width,
+              min_height,
+              ratio: 'monitor',
+              ratio_presets: '',
+              exact_resolutions: '',
+            });
+          }}
+        >
+          Match my screen
+        </Button>
         {shared && <p className="subtext">From Settings · {ruleSummary}</p>}
         <div hidden={shared} className="search-geometry">
           <section aria-labelledby="search-resolutions-title">

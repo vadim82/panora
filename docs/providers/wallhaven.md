@@ -1,10 +1,14 @@
 # Wallhaven
 
-The bundled Wallhaven provider searches the public API for safe-for-work
-JPEG and PNG originals. The running service calls it directly for metadata
-and image locations. Use `panora provider wallhaven` for standalone protocol
-diagnostics. Playback validates and retains selected images in the
-[shared cache](../architecture.md#shared-playback-cache).
+Panora uses Wallhaven’s public API for safe-for-work JPEGs and PNGs.
+Playback validates selected originals before storing them in the
+[shared cache](../architecture.md#shared-playback-cache). Run
+`panora provider wallhaven` for standalone protocol diagnostics.
+
+In the editor, **Check results** samples up to three matching thumbnails
+from the first search page. Their dimensions come from Wallhaven. Checking
+uses the current draft and leaves saved searches, the catalog, and playback
+alone. [Source editor](../ui.md#sources-manager)
 
 ## Saved searches
 

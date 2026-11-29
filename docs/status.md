@@ -1,9 +1,7 @@
 # Platform status
 
-Panora rotates JPEG, PNG and static WebP images from local folders, saved SFW
-Wallhaven and Alpha Coders searches, and the active Omarchy theme. Local folders
-on Omarchy can also rotate silent H.264 MP4s. The CLI and native client share
-one service for settings, playback history, exclusions and on-demand discovery.
+See [supported sources](../README.md#mix-your-collection-with-new-wallpapers)
+for formats and providers. The CLI and desktop app share the same service.
 
 ## Platform coverage
 

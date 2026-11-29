@@ -1,10 +1,8 @@
 # Omarchy installed release checks
 
-Build the [Arch package](arch.md#build-from-a-recorded-revision) and run
-[the contribution checks](../CONTRIBUTING.md#run-checks) from a clean checkout.
-Record the source revision and package checksum for each trial. Reuse a
-controlled profile within each installed sequence and keep guest and physical
-profiles separate.
+From a clean checkout, build the [Arch package](arch.md#build-from-a-recorded-revision)
+and run the [contribution checks](../CONTRIBUTING.md#run-checks). Record the
+revision and checksum. Keep guest and physical profiles separate.
 
 ## Choose an isolated test environment
 

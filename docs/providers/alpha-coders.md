@@ -27,11 +27,8 @@ per minute and 500 per day. [Alpha Coders API documentation](https://api.alphaco
   reveals more thumbnails from the pages already checked. Counts reflect
   metadata and can differ from the images ready to play.
 
-Discovery reads up to three pages per tag or search when the input needs
-results. It uses the same playback-driven discovery as other providers and
-honors rate limits.
-Panora resolves and downloads originals as needed for playback, using its
-bounded local playback cache.
+Discovery reads up to three pages per tag or search and honors rate limits.
+Playback downloads originals as needed and keeps them in the shared cache.
 
 ## Credentials and attribution
 

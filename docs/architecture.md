@@ -1,13 +1,11 @@
 # Architecture
 
-One foreground service discovers images, chooses wallpapers, records history and
-runs the rotation timer. Providers find candidates; desktop adapters apply files
-validated by playback. CLI/UI clients control this service through HTTP/JSON over
-a private Unix socket.
+The foreground service owns discovery, selection, history and the rotation
+timer. Providers find candidates. Desktop adapters apply files validated by
+playback. The CLI and window use HTTP/JSON over a private Unix socket.
 
-With no enabled input, the service reports `setup_required`. Discovery wakes
-the same scheduler when a source is enabled. See the
-[configuration reference](configuration.md#first-run-defaults) for defaults.
+The service reports `setup_required` until an input is enabled.
+[First-run defaults](configuration.md#first-run-defaults)
 
 ## Ownership
 

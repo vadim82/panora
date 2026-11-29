@@ -22,6 +22,10 @@ type searchCandidatesService interface {
 }
 
 func handleSearchConfiguration(ctx context.Context, w http.ResponseWriter, r *http.Request, service Service) bool {
+	if r.URL.Path == wallhavenCheckRoute {
+		handleWallhavenCheck(ctx, w, r, service)
+		return true
+	}
 	if r.URL.Path == searchCandidatesEndpoint {
 		handleSearchCandidates(ctx, w, r, service)
 		return true

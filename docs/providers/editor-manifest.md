@@ -1,10 +1,8 @@
 # Provider editor manifest
 
-The optional `editor` member of an installed provider's `plugin.json` is an
-independently versioned JSON declaration. Protocol 2 providers can omit it and
-continue to supply candidates to existing sources. Panora continues to own
-image rules, source names, rotation participation, validation of image bytes,
-and revision-checked writes. Providers own validation of their own settings.
+The optional `editor` object in `plugin.json` describes the provider’s
+settings controls. Providers validate those settings. Panora owns source
+names, image rules, rotation participation and saved configuration.
 
 ## Version 1
 
