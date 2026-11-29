@@ -56,16 +56,16 @@ func TestSearchManagementThroughPrivateSocket(t *testing.T) {
 		time.Sleep(time.Millisecond)
 	}
 	saved, err := control.AddSearch(t.Context(), socket, playback.AddSearchRequest{Revision: before.Revision, Query: "nature"})
-	if err != nil || len(saved.Searches) != 1 || saved.Searches[0].Name != "nature" || saved.Searches[0].Purity != "sfw" {
+	if err != nil || len(saved.Searches) != 1 || saved.Searches[0].Name != "nature" || saved.Searches[0].Purity != "111" {
 		t.Fatalf("add=%+v %v", saved, err)
 	}
-	query := "stars"
-	saved, err = control.UpdateSearch(t.Context(), socket, playback.UpdateSearchRequest{Revision: saved.Revision, ID: saved.Searches[0].ID, Query: &query})
-	if err != nil || saved.Searches[0].Query != query {
+	query, rating := "stars", "100"
+	saved, err = control.UpdateSearch(t.Context(), socket, playback.UpdateSearchRequest{Revision: saved.Revision, ID: saved.Searches[0].ID, Query: &query, Purity: &rating})
+	if err != nil || saved.Searches[0].Query != query || saved.Searches[0].Purity != rating {
 		t.Fatalf("edit=%+v %v", saved, err)
 	}
 	reread, err := control.ReadConfiguration(t.Context(), socket)
-	if err != nil || reread.Revision != saved.Revision || reread.Searches[0].ID != saved.Searches[0].ID {
+	if err != nil || reread.Revision != saved.Revision || reread.Searches[0].ID != saved.Searches[0].ID || reread.Searches[0].Purity != rating {
 		t.Fatalf("read=%+v %v", reread, err)
 	}
 	if backend.calls.Load() != 0 {

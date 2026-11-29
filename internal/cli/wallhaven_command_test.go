@@ -22,7 +22,10 @@ func TestBundledWallhavenJSONRPCHandshake(t *testing.T) {
 	if err := provider.Validate(context.Background(), json.RawMessage(`{"query":"nature"}`)); err != nil {
 		t.Fatal(err)
 	}
-	if err := provider.Validate(context.Background(), json.RawMessage(`{"query":"nature","purity":"111"}`)); err == nil {
-		t.Fatal("unsupported SFW override accepted")
+	if err := provider.Validate(context.Background(), json.RawMessage(`{"query":"nature","purity":"110"}`)); err != nil {
+		t.Fatal(err)
+	}
+	if err := provider.Validate(context.Background(), json.RawMessage(`{"query":"nature","purity":"000"}`)); err == nil {
+		t.Fatal("empty rating selection accepted")
 	}
 }
