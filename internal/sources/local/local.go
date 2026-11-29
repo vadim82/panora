@@ -80,7 +80,7 @@ func (Provider) Discover(ctx context.Context, params source.DiscoverParams) (sou
 	index, more := 0, false
 	matched := position.Offset == 0
 	var lastPath string
-	err = localfiles.Walk(ctx, config.Root, config.MaxDepth, func(path string) error {
+	err = localfiles.WalkWallpapers(ctx, config.Root, config.MaxDepth, func(path string) error {
 		index++
 		if index < position.Offset {
 			return nil

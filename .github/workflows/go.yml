@@ -90,6 +90,11 @@ jobs:
           go mod verify
           go -C ui mod tidy -diff
           go -C ui mod verify
+      - name: Check FFmpeg for the MP4 poster test
+        if: runner.os == 'Linux'
+        run: |
+          command -v ffmpeg
+          command -v ffprobe
       - name: Test Go modules
         run: |
           go test ./...

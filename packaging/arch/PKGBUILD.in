@@ -7,7 +7,7 @@ url='https://github.com/vadim82/panora'
 license=('MIT')
 install=panora.install
 depends=(
-  'at-spi2-core' 'ca-certificates' 'cairo' 'gdk-pixbuf2' 'glib2' 'glibc'
+  'at-spi2-core' 'ca-certificates' 'cairo' 'ffmpeg' 'gdk-pixbuf2' 'glib2' 'glibc'
   'gtk3' 'harfbuzz' 'libsoup3' 'pango' 'socat' 'systemd' 'util-linux' 'webkit2gtk-4.1' 'xdg-utils' 'zlib'
 )
 makedepends=('corepack' 'desktop-file-utils' 'go>=1.27.3' 'nodejs')

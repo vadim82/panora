@@ -5,11 +5,13 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 
 	"github.com/vadim82/panora/internal/cache"
 	"github.com/vadim82/panora/internal/catalog"
+	"github.com/vadim82/panora/internal/desktop"
 	"github.com/vadim82/panora/internal/localfiles"
 	"github.com/vadim82/panora/internal/source"
 )
@@ -120,6 +122,10 @@ func (s *Service) materializeImage(ctx context.Context, choice playbackChoice, c
 	if err != nil {
 		return choice, fmt.Errorf("lookup original: %w", err)
 	}
+	video := choice.identity.ProviderID == "local" && candidate.Content != nil && localfiles.IsMP4(candidate.Content.Path)
+	if video && !s.supportsLocalVideo(ctx, selection.backend) {
+		return choice, fmt.Errorf("local video wallpaper requires the Omarchy backend")
+	}
 	if err := enabledHistoryOrigin(choice.identity, candidate, config); err != nil {
 		return choice, err
 	}
@@ -182,7 +188,11 @@ func (s *Service) materializeImage(ctx context.Context, choice playbackChoice, c
 		if err := s.checkRetry(key, "provider_download"); err != nil {
 			return choice, err
 		}
-		result, err = s.cache.Materialize(ctx, content, protected...)
+		if video {
+			result, err = s.cache.MaterializeLocalVideo(ctx, content, protected...)
+		} else {
+			result, err = s.cache.Materialize(ctx, content, protected...)
+		}
 		if err != nil {
 			return choice, err
 		}
@@ -212,6 +222,20 @@ func (s *Service) materializeImage(ctx context.Context, choice playbackChoice, c
 	metadata.Dimensions = &source.Dimensions{Width: result.Width, Height: result.Height}
 	choice.image = &metadata
 	return choice, nil
+}
+
+func (s *Service) supportsLocalVideo(ctx context.Context, backend string) bool {
+	for _, name := range []string{"owe", "ffmpeg", "ffprobe"} {
+		if _, err := exec.LookPath(name); err != nil {
+			return false
+		}
+	}
+	if backend != "auto" || s.request.ResolveBackend == nil {
+		return backend == "omarchy"
+	}
+	selected, err := s.request.ResolveBackend(ctx, backend)
+	_, omarchy := selected.(desktop.OmarchyBackend)
+	return err == nil && omarchy
 }
 
 func (s *Service) resolveOriginal(ctx context.Context, id catalog.Identity, candidate source.Candidate, config Config) (source.Content, error) {

@@ -11,6 +11,7 @@ import (
 
 	"github.com/vadim82/panora/internal/cache"
 	"github.com/vadim82/panora/internal/catalog"
+	"github.com/vadim82/panora/internal/localfiles"
 	"github.com/vadim82/panora/internal/source"
 )
 
@@ -26,6 +27,7 @@ type ImagePreview struct {
 	Version         int    `json:"version"`
 	ImageID         int64  `json:"image_id"`
 	Available       bool   `json:"available"`
+	Animated        bool   `json:"animated,omitempty"`
 	Reason          string `json:"reason,omitempty"`
 	Width           int    `json:"width,omitempty"`
 	Height          int    `json:"height,omitempty"`
@@ -78,6 +80,7 @@ func (s *Service) Preview(ctx context.Context, imageID int64) (ImagePreview, err
 	if !present {
 		return result, nil
 	}
+	result.Animated = localfiles.IsMP4(known.Path)
 	thumbnail, err := s.cache.Preview(ctx, cache.Result{Path: known.Path, Hash: known.Hash, Width: known.Width, Height: known.Height, Bytes: known.Bytes})
 	if errors.Is(err, cache.ErrPreviewUnavailable) {
 		result.Reason = "content_unavailable"

@@ -113,6 +113,14 @@ func (c *Cache) preview(ctx context.Context, known Result, edge int) (Preview, e
 		c.previews.entries[len(c.previews.entries)-1] = entry
 		return clonePreview(entry.preview), nil
 	}
+	if localfiles.IsMP4(known.Path) {
+		poster, err := videoPreview(ctx, file, known, digest, edge)
+		if err != nil {
+			return Preview{}, previewReadError(ctx, err)
+		}
+		c.previews.remember(key, poster)
+		return clonePreview(poster), nil
+	}
 
 	// Decode the exact bytes that passed the hash check. An external write
 	// between verification and decoding must not seed the cache for this hash.
@@ -162,6 +170,9 @@ func (c *Cache) Validate(ctx context.Context, known Result) error {
 	defer file.Close()
 	if err := verifyKnownImage(ctx, file, known.Bytes, digest); err != nil {
 		return err
+	}
+	if localfiles.IsMP4(known.Path) {
+		return nil
 	}
 	if _, _, err := decodeImage(ctx, file, known.Bytes, &known); err != nil {
 		return previewReadError(ctx, err)

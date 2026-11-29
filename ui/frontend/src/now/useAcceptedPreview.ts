@@ -82,7 +82,12 @@ export function useAcceptedPreview(active: boolean, thumbnails?: ThumbnailCache)
     src: cachedSrc || (imageID && preview?.key === previewKey ? preview.src : null),
     cacheDecoded(image: HTMLImageElement) {
       if (imageID && currentRevision && (cachedSrc || preview?.revision === currentRevision))
-        thumbnails?.remember(imageID, currentRevision, image);
+        thumbnails?.remember(
+          imageID,
+          currentRevision,
+          image,
+          accepted?.path?.toLowerCase().endsWith('.mp4') === true,
+        );
     },
     retry() {
       thumbnails?.forget(imageID, currentRevision);

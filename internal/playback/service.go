@@ -11,6 +11,7 @@ import (
 	"github.com/vadim82/panora/internal/cache"
 	"github.com/vadim82/panora/internal/catalog"
 	"github.com/vadim82/panora/internal/desktop"
+	"github.com/vadim82/panora/internal/localfiles"
 )
 
 // actionMu gives the scheduler and clients one owner for mutations. Status has
@@ -647,6 +648,9 @@ func (s *Service) applyWithPreparation(ctx, preparation context.Context, backend
 	defer func() { s.pendingImageID = 0 }()
 	options := s.request.Options
 	native, isOmarchy := backend.(desktop.OmarchyBackend)
+	if localfiles.IsMP4(choice.path) && !isOmarchy {
+		return &Error{Code: "apply_failed", Message: "local video wallpaper requires the Omarchy backend"}
+	}
 	if isOmarchy && choice.identity.ProviderID == omarchyProvider &&
 		(options.Fit == "" || options.Fit == "auto") && !options.Upscale {
 		// Match the fill Omarchy uses when it opens a native theme wallpaper.

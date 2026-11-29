@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/vadim82/panora/internal/filelock"
+	"github.com/vadim82/panora/internal/localfiles"
 )
 
 type OmarchyBackend struct{}
@@ -67,7 +68,7 @@ func (OmarchyBackend) SetWallpaperWithPreparation(ctx, preparation context.Conte
 	if err != nil {
 		return fmt.Errorf("find Omarchy executable: %w", err)
 	}
-	if options.Fit != "crop" {
+	if options.Fit != "crop" && !localfiles.IsMP4(path) {
 		dir, err := fitCacheDirectory()
 		if err != nil {
 			return err

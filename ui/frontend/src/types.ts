@@ -376,6 +376,7 @@ export interface PreviewResult {
   preview?: {
     image_id: number;
     available: boolean;
+    animated?: boolean;
     mime_type?: string;
     content_revision?: string;
     data?: string;

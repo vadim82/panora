@@ -18,9 +18,26 @@ func IsImage(path string) bool {
 	return false
 }
 
+func IsMP4(path string) bool {
+	return strings.EqualFold(filepath.Ext(path), ".mp4")
+}
+
 // Walk visits JPEG/PNG/WebP paths in directory traversal order. Root files are depth
 // zero. A configured root may be a symlink, but links beneath it are skipped.
 func Walk(ctx context.Context, root string, maxDepth int, visit func(string) error) error {
+	return walk(ctx, root, maxDepth, IsImage, visit)
+}
+
+// WalkWallpapers includes local MP4 files alongside still images.
+func WalkWallpapers(ctx context.Context, root string, maxDepth int, visit func(string) error) error {
+	return walk(ctx, root, maxDepth, isWallpaper, visit)
+}
+
+func isWallpaper(path string) bool {
+	return IsImage(path) || IsMP4(path)
+}
+
+func walk(ctx context.Context, root string, maxDepth int, supported func(string) bool, visit func(string) error) error {
 	if maxDepth < 0 {
 		return fmt.Errorf("max depth must be non-negative")
 	}
@@ -48,7 +65,7 @@ func Walk(ctx context.Context, root string, maxDepth int, visit func(string) err
 			}
 			return nil
 		}
-		if !entry.Type().IsRegular() || !IsImage(path) {
+		if !entry.Type().IsRegular() || !supported(path) {
 			return nil
 		}
 		relative, err := filepath.Rel(walkRoot, path)
@@ -85,8 +102,8 @@ func ContainedPath(root, path string, maxDepth int) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if !info.Mode().IsRegular() || !IsImage(path) {
-		return "", fmt.Errorf("local content must be a regular JPEG, PNG, or static WebP file")
+	if !info.Mode().IsRegular() || !isWallpaper(path) {
+		return "", fmt.Errorf("local content must be a regular JPEG, PNG, static WebP, or MP4 file")
 	}
 	return filepath.Clean(path), nil
 }
