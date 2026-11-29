@@ -1,11 +1,11 @@
 # Wallhaven
 
-Panora uses Wallhaven’s public API for safe-for-work JPEGs and PNGs.
+Panora uses Wallhaven’s public API for JPEGs and PNGs.
 Playback validates selected originals before storing them in the
 [shared cache](../architecture.md#shared-playback-cache). Run
 `panora provider wallhaven` for standalone protocol diagnostics.
 
-In the editor, **Check results** samples up to three matching thumbnails
+In the editor, **Check results** shows the matching thumbnails
 from the first search page. Their dimensions come from Wallhaven. Checking
 uses the current draft and leaves saved searches, the catalog, and playback
 alone. [Source editor](../ui.md#sources-manager)
@@ -71,8 +71,9 @@ send `+mountains +"night sky" city -cars`. With **Any**, Panora sends
 The standalone Wallhaven `id:123` syntax cannot be combined with tags.
 See [tag entry and suggestion availability](wallhaven-tags.md).
 
-Safe-for-work selection is fixed to `purity=100`, and results are checked again
-before returning them. API keys and other credentials are not supported.
+**Content rating** defaults to **Any rating**. Choose a rating filter to
+limit previews and rotation. The public Wallhaven API controls which ratings
+it returns without an account. Panora does not send Wallhaven credentials.
 
 The optional `params.filter` hints send a minimum size as `atleast=WxH` or
 exact sizes as `resolutions=WxH,WxH`. A single shape or a list maps to `ratios`.
@@ -155,7 +156,7 @@ rejected. A completed scan does not imply deletion.
 | Invalid cursor | `invalid_cursor` |
 
 Malformed, oversized or incompatible metadata fails without exposing response
-bodies. Unsupported formats and non-SFW results are skipped. Retry hints are
+bodies. Panora skips results that fail format or filter checks. Retry hints are
 bounded to one day; calls do not sleep or retry internally.
 
 [Offline fixtures](../../internal/sources/wallhaven/) cover paging, filters and

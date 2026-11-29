@@ -99,7 +99,7 @@ describe('source editors', () => {
     expect(await screen.findByRole('img', { name: 'Mountain view' })).toBeVisible();
     expect(api.CheckWallhaven).toHaveBeenLastCalledWith(
       expect.objectContaining({
-        settings: expect.objectContaining({ query: 'mountains' }),
+        settings: expect.objectContaining({ query: 'mountains', purity: '111' }),
         image_rules: expect.objectContaining({
           min_width: 5120,
           min_height: 1440,
@@ -1218,7 +1218,7 @@ describe('source editors', () => {
     expect(screen.getByRole('button', { name: 'Remove tag night sky' })).toBeVisible();
   });
 
-  it('keeps SFW search options and an explicitly removed search draft until Save as new', async () => {
+  it('keeps Wallhaven search options and an explicitly removed search draft until Save as new', async () => {
     const client = installBridge(),
       user = userEvent.setup();
     let config = { ...structuredClone(configuration), searches: [] as ConfiguredSearch[] };
@@ -1259,6 +1259,7 @@ describe('source editors', () => {
     );
     await user.selectOptions(screen.getByLabelText('Sort'), 'toplist');
     await user.selectOptions(screen.getByLabelText('Top-list period'), '1w');
+    await user.selectOptions(screen.getByLabelText('Content rating'), '100');
     const pages = screen.getByLabelText('Pages per refresh');
     await user.clear(pages);
     await user.type(pages, '2');
@@ -1271,7 +1272,7 @@ describe('source editors', () => {
       top_range: '1w',
       max_pages: 2,
     });
-    expect(client.AddSearch.mock.calls[0][0]).not.toHaveProperty('purity');
+    expect(client.AddSearch.mock.calls[0][0]).toHaveProperty('purity', '100');
     await screen.findByText(/Wallhaven provider is disabled; this search/);
     expect(document.querySelector('script')).toBeNull();
     await edit(user, /^Edit Wallhaven search Quiet places/);

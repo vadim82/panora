@@ -32,7 +32,7 @@ func TestSearchSettingsCompatibilityValidationAndRevision(t *testing.T) {
 	if err := json.Unmarshal(raw.config, &wire); err != nil || wire.Categories != "100" || wire.Sorting != "relevance" || wire.MaxPages != 20 || wire.Revision != raw.revision || raw.scope != "" {
 		t.Fatalf("provider defaults=%+v input=%+v %v", wire, raw, err)
 	}
-	for _, bad := range []string{"categories='xxx'", "sorting='bad'", "order='bad'", "max_pages=0", "max_pages=101", "top_range='bad'", "query='second'", "purity='111'", "apikey='secret'"} {
+	for _, bad := range []string{"categories='xxx'", "sorting='bad'", "order='bad'", "max_pages=0", "max_pages=101", "top_range='bad'", "query='second'", "purity='222'", "apikey='secret'"} {
 		if _, _, err := ParseConfig([]byte(base + bad)); err == nil {
 			t.Fatalf("accepted %s", bad)
 		}
@@ -64,7 +64,7 @@ func TestSearchEditsPreserveStableIdentityAndRestart(t *testing.T) {
 		t.Fatal(err)
 	}
 	first := added.Searches[0]
-	if first.ID == first.Name || first.Name != "Landscapes" || !first.Enabled || first.Categories != "110" || first.Sorting != "toplist" || first.Order != "asc" || first.MaxPages != 3 || first.TopRange != "1w" || first.Purity != "sfw" || first.RefreshInterval != "10s" {
+	if first.ID == first.Name || first.Name != "Landscapes" || !first.Enabled || first.Categories != "110" || first.Sorting != "toplist" || first.Order != "asc" || first.MaxPages != 3 || first.TopRange != "1w" || first.Purity != "111" || first.RefreshInterval != "10s" {
 		t.Fatalf("saved=%+v", first)
 	}
 	// Equal queries/names remain separate inputs, with shared image identity later.
@@ -72,8 +72,8 @@ func TestSearchEditsPreserveStableIdentityAndRestart(t *testing.T) {
 	if err != nil || len(added.Searches) != 2 || added.Searches[0].ID == added.Searches[1].ID {
 		t.Fatalf("multiple=%+v %v", added, err)
 	}
-	edited, err := service.UpdateSearch(t.Context(), UpdateSearchRequest{Revision: added.Revision, ID: first.ID, Name: configValue("Night skies"), Query: configValue("stars"), Enabled: configValue(false), Categories: configValue("100"), Sorting: configValue("date_added"), Order: configValue("desc"), MaxPages: configValue(1), TopRange: configValue("1M"), RefreshInterval: configValue("")})
-	if err != nil || edited.Searches[0].ID != first.ID || edited.Searches[0].Name != "Night skies" || edited.Searches[0].Query != "stars" || edited.Searches[0].Enabled || edited.Searches[0].InputEnabled || edited.Searches[0].RefreshInterval != "5m0s" || edited.Searches[1].ID != added.Searches[1].ID {
+	edited, err := service.UpdateSearch(t.Context(), UpdateSearchRequest{Revision: added.Revision, ID: first.ID, Name: configValue("Night skies"), Query: configValue("stars"), Enabled: configValue(false), Categories: configValue("100"), Purity: configValue("110"), Sorting: configValue("date_added"), Order: configValue("desc"), MaxPages: configValue(1), TopRange: configValue("1M"), RefreshInterval: configValue("")})
+	if err != nil || edited.Searches[0].ID != first.ID || edited.Searches[0].Name != "Night skies" || edited.Searches[0].Query != "stars" || edited.Searches[0].Purity != "110" || edited.Searches[0].Enabled || edited.Searches[0].InputEnabled || edited.Searches[0].RefreshInterval != "5m0s" || edited.Searches[1].ID != added.Searches[1].ID {
 		t.Fatalf("edit=%+v %v", edited, err)
 	}
 	unchanged, err := service.UpdateSearch(t.Context(), UpdateSearchRequest{Revision: edited.Revision, ID: first.ID, Enabled: configValue(false), Query: configValue("stars")})

@@ -53,6 +53,7 @@ type SearchConfig struct {
 	Name            string            `toml:"name,omitempty" json:"-"`
 	Enabled         *bool             `toml:"enabled,omitempty"`
 	Categories      string            `toml:"categories,omitempty"`
+	Purity          string            `toml:"purity,omitempty"`
 	Tags            []string          `toml:"tags,omitempty" json:"tags,omitempty"`
 	TagMatch        string            `toml:"tag_match,omitempty" json:"tag_match,omitempty"`
 	Colors          []string          `toml:"colors,omitempty" json:"colors,omitempty"`

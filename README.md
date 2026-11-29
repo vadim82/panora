@@ -20,7 +20,7 @@ active Omarchy theme. Set resolution and aspect-ratio rules for each source.
 ### Mix your collection with new wallpapers
 
 Add as many sources as you need and turn each one on or off independently.
-Online discovery is opt-in and limited to family-friendly results.
+Online discovery is opt-in.
 
 | Source | What you can add |
 | --- | --- |

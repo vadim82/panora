@@ -24,6 +24,7 @@ var standaloneTagQuery = regexp.MustCompile(`(?i)(^|[[:space:]])id:[0-9]+([[:spa
 type WallhavenConfig struct {
 	Query      string   `json:"query"`
 	Categories string   `json:"categories,omitempty"`
+	Purity     string   `json:"purity,omitempty"`
 	Tags       []string `json:"tags,omitempty"`
 	TagMatch   string   `json:"tag_match,omitempty"`
 	Colors     []string `json:"colors,omitempty"`
@@ -45,7 +46,34 @@ func (c WallhavenConfig) EffectiveTagMatch() string {
 	return c.TagMatch
 }
 
+func (c WallhavenConfig) EffectivePurity() string {
+	if c.Purity == "" {
+		return "111"
+	}
+	return c.Purity
+}
+
+func (c WallhavenConfig) AllowsPurity(value string) bool {
+	mask := c.EffectivePurity()
+	if len(mask) != 3 {
+		return false
+	}
+	switch value {
+	case "sfw":
+		return mask[0] == '1'
+	case "sketchy":
+		return mask[1] == '1'
+	case "nsfw":
+		return mask[2] == '1'
+	default:
+		return false
+	}
+}
+
 func (c WallhavenConfig) Validate() error {
+	if mask := c.EffectivePurity(); len(mask) != 3 || mask == "000" || strings.Trim(mask, "01") != "" {
+		return Failure("invalid_config", "choose at least one Wallhaven content rating")
+	}
 	if mode := c.EffectiveTagMatch(); mode != WallhavenTagMatchAny && mode != WallhavenTagMatchAll {
 		return Failure("invalid_config", "tag_match must be any or all")
 	}

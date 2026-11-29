@@ -202,6 +202,7 @@ export interface WallhavenCheckRequest {
     ConfiguredSearch,
     | 'query'
     | 'categories'
+    | 'purity'
     | 'tags'
     | 'tag_match'
     | 'colors'
@@ -463,6 +464,7 @@ export interface SearchEdit {
   query?: string;
   enabled?: boolean;
   categories?: string;
+  purity?: string;
   sorting?: string;
   order?: string;
   max_pages?: number;

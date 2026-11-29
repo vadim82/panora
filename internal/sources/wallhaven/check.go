@@ -8,7 +8,7 @@ import (
 	"github.com/vadim82/panora/internal/source"
 )
 
-// Check samples the first SFW search page without resolving originals.
+// Check samples the first search page without resolving originals.
 func (p *Provider) Check(ctx context.Context, settings Config, filter *source.FilterHints, matches func(source.Dimensions) bool) ([]source.SearchSample, error) {
 	if err := settings.Validate(); err != nil {
 		return nil, err
@@ -22,24 +22,28 @@ func (p *Provider) Check(ctx context.Context, settings Config, filter *source.Fi
 	if err != nil {
 		return nil, err
 	}
-	var ids [3]string
-	samples := make([]source.SearchSample, 0, len(ids))
+	ids := make([]string, 0, len(page.Candidates))
+	samples := make([]source.SearchSample, 0, len(page.Candidates))
 	for _, item := range page.Candidates {
 		if item.Dimensions == nil || !matches(*item.Dimensions) {
 			continue
 		}
-		ids[len(samples)] = item.ID
+		ids = append(ids, item.ID)
 		samples = append(samples, source.SearchSample{Title: "Wallhaven " + item.ID, Width: item.Dimensions.Width, Height: item.Dimensions.Height})
-		if len(samples) == cap(samples) {
-			break
-		}
 	}
 	var pending sync.WaitGroup
+	slots := make(chan struct{}, 4)
 	for i := range samples {
 		// Discover validated each ID before it was used in the sample.
 		id := ids[i]
 		location := "https://th.wallhaven.cc/small/" + id[:2] + "/" + id + ".jpg"
 		pending.Go(func() {
+			select {
+			case <-ctx.Done():
+				return
+			case slots <- struct{}{}:
+				defer func() { <-slots }()
+			}
 			samples[i].Thumbnail, _ = source.FetchPreviewThumbnail(ctx, p.client, location)
 		})
 	}

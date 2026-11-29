@@ -51,7 +51,7 @@ func TestSettingsAndDescription(t *testing.T) {
 	if err != nil || c.Categories != "100" || c.Sorting != "relevance" || c.MaxPages != 20 {
 		t.Fatalf("defaults: %+v %v", c, err)
 	}
-	for _, raw := range []string{`null`, `{"query":"nature","apikey":"secret"}`, `{"query":"nature","categories":"12"}`, `{"query":"nature","sorting":"other"}`, `{"query":"nature","order":"other"}`, `{"query":"nature","max_pages":101}`, `{"query":"nature","max_pages":0}`, `{"query":"nature","top_range":"other"}`, `{"query":"nature","purity":"111"}`} {
+	for _, raw := range []string{`null`, `{"query":"nature","apikey":"secret"}`, `{"query":"nature","categories":"12"}`, `{"query":"nature","sorting":"other"}`, `{"query":"nature","order":"other"}`, `{"query":"nature","max_pages":101}`, `{"query":"nature","max_pages":0}`, `{"query":"nature","top_range":"other"}`, `{"query":"nature","purity":"222"}`} {
 		requireKind(t, p.Validate(context.Background(), json.RawMessage(raw)), "invalid_config")
 	}
 }
@@ -71,7 +71,7 @@ func TestPagingFilterMappingsAndResolve(t *testing.T) {
 			return
 		}
 		q := r.URL.Query()
-		for key, want := range map[string]string{"q": "nature", "categories": "100", "purity": "100", "sorting": "relevance", "order": "desc", "atleast": "5120x1440", "ratios": "32x9"} {
+		for key, want := range map[string]string{"q": "nature", "categories": "100", "purity": "111", "sorting": "relevance", "order": "desc", "atleast": "5120x1440", "ratios": "32x9"} {
 			if q.Get(key) != want {
 				t.Errorf("%s=%s want %s", key, q.Get(key), want)
 			}
@@ -190,7 +190,7 @@ func TestEmptyUnsupportedAndPageCap(t *testing.T) {
 				}
 				listingReply(w, 1, 3, "", items)
 			})
-			page, err := p.Discover(context.Background(), source.DiscoverParams{Config: json.RawMessage(`{"query":"nature","max_pages":1}`), Limit: 24})
+			page, err := p.Discover(context.Background(), source.DiscoverParams{Config: json.RawMessage(`{"query":"nature","max_pages":1,"purity":"100"}`), Limit: 24})
 			if err != nil || !source.IsNull(page.NextCursor) {
 				t.Fatalf("page cap/empty: %+v %v", page, err)
 			}
@@ -303,7 +303,7 @@ func TestMetadataValidationAndUnknownDimensions(t *testing.T) {
 func TestFilterOnlyAndGeometryMappings(t *testing.T) {
 	p := fixtureProvider(t, func(w http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query()
-		want := map[string]string{"categories": "111", "purity": "100"}
+		want := map[string]string{"categories": "111", "purity": "111"}
 		if q.Get("resolutions") != "" {
 			want["q"] = `+mountains +"night sky" city -cars`
 			want["resolutions"] = "1920x1080,3440x1440"
@@ -343,7 +343,7 @@ func TestWallhavenCombinedQueryPaginationAndRetry(t *testing.T) {
 		q := r.URL.Query()
 		for key, want := range map[string]string{
 			"q": `(+mountains | +"night sky") (city | ocean)`, "colors": "0066cc,66cccc",
-			"categories": "111", "purity": "100", "atleast": "1920x1080",
+			"categories": "111", "purity": "111", "atleast": "1920x1080",
 			"ratios": "16x9", "sorting": "random", "order": "desc",
 		} {
 			if got := q.Get(key); got != want {
@@ -432,17 +432,17 @@ func (f transportFunc) RoundTrip(req *http.Request) (*http.Response, error) {
 	return f(req)
 }
 
-func TestDraftCheckSamplesOneSFWPage(t *testing.T) {
+func TestDraftCheckSamplesAllMatchingResultsFromOnePage(t *testing.T) {
 	requests, thumbnails := 0, atomic.Int32{}
 	p := fixtureProvider(t, func(w http.ResponseWriter, r *http.Request) {
 		requests++
 		if r.URL.Path != "/search" || r.URL.Query().Get("page") != "1" ||
-			r.URL.Query().Get("purity") != "100" || r.URL.Query().Get("atleast") != "5120x1440" {
+			r.URL.Query().Get("purity") != "111" || r.URL.Query().Get("atleast") != "5120x1440" {
 			t.Errorf("unexpected search: %s", r.URL)
 		}
 		adult, small := item("aa0001"), item("aa0002")
 		adult["purity"], small["dimension_x"] = "nsfw", 1920
-		listingReply(w, 1, 4, "", []map[string]any{adult, small, item("aa0003"), item("aa0004")})
+		listingReply(w, 1, 4, "", []map[string]any{adult, small, item("aa0003"), item("aa0004"), item("aa0005"), item("aa0006")})
 	})
 	p.client.Transport = transportFunc(func(r *http.Request) (*http.Response, error) {
 		if r.URL.Host != "th.wallhaven.cc" {
@@ -452,7 +452,7 @@ func TestDraftCheckSamplesOneSFWPage(t *testing.T) {
 		if r.URL.Path == "/small/aa/aa0004.jpg" {
 			return nil, errors.New("fixture thumbnail failed")
 		}
-		if r.URL.Path != "/small/aa/aa0003.jpg" {
+		if !strings.HasPrefix(r.URL.Path, "/small/aa/aa000") || r.URL.Path == "/small/aa/aa0002.jpg" {
 			t.Errorf("unexpected thumbnail: %s", r.URL)
 		}
 		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader("\xff\xd8\xff"))}, nil
@@ -460,9 +460,9 @@ func TestDraftCheckSamplesOneSFWPage(t *testing.T) {
 	result, err := p.Check(t.Context(), source.DefaultWallhavenConfig(),
 		&source.FilterHints{MinWidth: 5120, MinHeight: 1440},
 		func(d source.Dimensions) bool { return d.Width == 5120 && d.Height == 1440 })
-	if err != nil || len(result) != 2 || result[0].Width != 5120 ||
-		!strings.HasPrefix(result[0].Thumbnail, "data:image/jpeg;") || result[1].Thumbnail != "" ||
-		requests != 1 || thumbnails.Load() != 2 {
+	if err != nil || len(result) != 5 || result[0].Width != 5120 ||
+		!strings.HasPrefix(result[0].Thumbnail, "data:image/jpeg;") || result[2].Thumbnail != "" ||
+		requests != 1 || thumbnails.Load() != 5 {
 		t.Fatalf("check = %+v, %v; requests %d/%d", result, err, requests, thumbnails.Load())
 	}
 }

@@ -195,7 +195,7 @@ mise exec -- go -C ui build -tags 'wails,production,webkit2_41' -o ../build/pano
 The harness starts paused with a fresh private profile and a one-pixel minimum.
 Omit `--images` for first-run enrollment. Use `--display WIDTHxHEIGHT` to
 simulate display geometry for framing and Match monitor. An enrolled
-Wallhaven search uses the public SFW API. Close and reopen the window to
+Wallhaven search uses the public API. Close and reopen the window to
 check service continuity. Ctrl-C removes the private profile and lets you
 check disconnection from the review client.
 

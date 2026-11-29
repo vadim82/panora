@@ -45,7 +45,7 @@ and unnotarized. Gatekeeper may block the downloaded app. The
 ## Set up wallpapers
 
 Follow the [native interface guide](ui.md#sources-manager) to start rotation from
-a folder or a saved SFW Wallhaven search. When you visit another ordinary Desktop
+a folder or a saved Wallhaven search. When you visit another ordinary Desktop
 in Spaces, Panora reapplies its current wallpaper there. See
 [desktop integration](desktop.md#macos) for the verified Spaces scope.
 

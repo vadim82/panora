@@ -63,7 +63,7 @@ the displayed and pending renders under byte and file-count pressure.
 
 ### Wallhaven monitor ratio comparison
 
-An installed test using synthetic SFW responses on the 5120 × 1440 virtual
+An installed test using synthetic responses on the 5120 × 1440 virtual
 display reduced discovery from three metadata pages to one with a ratio
 filter. Warm replay made zero detail or original requests in each compared
 trial. The guest test measured Fit preparation separately. Its timings do
@@ -156,7 +156,7 @@ only actions for the displayed image.
 The browser fixture checks a 5120 × 1440 draft at 960 and 480 pixels wide.
 The sample grid, empty page and rate-limit message were reviewed with keyboard
 activation. The editor tests cover stale responses, missing display geometry
-and the explicit save. The provider test checks SFW filtering and one-page
+and the explicit save. The provider test checks provider filtering and one-page
 sampling without original downloads.
 
 ### Navigation during a configuration read
