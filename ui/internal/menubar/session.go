@@ -122,15 +122,22 @@ func (s *Session) Run(ctx context.Context, actions <-chan Action, images <-chan 
 	var imageResult <-chan string
 	var imageRequest ImageRequest
 	var imageFeedback string
-	var feedback string
+	var feedback, feedbackEntry string
 	var preview previewRequest
 	var neighbors neighborRequest
 	current := s.initial
 	var view uint64
+	reportFailure := func(message string, status control.Status) {
+		key, _ := currentPreview(status)
+		feedback, feedbackEntry = message, key.history
+	}
 	publish := func(status control.Status) {
 		current = status
 		view = visibility.current()
 		key, statePreview := currentPreview(status)
+		if feedback != "" && key.history != feedbackEntry {
+			feedback = ""
+		}
 		if view%2 == 0 {
 			key = previewKey{}
 			statePreview = Preview{}
@@ -165,8 +172,7 @@ func (s *Session) Run(ctx context.Context, actions <-chan Action, images <-chan 
 		if playback != nil || imageResult != nil {
 			state.Previous, state.Next, state.Pause = false, false, false
 			state.Message = "Panora — operation in progress"
-		}
-		if feedback != "" {
+		} else if feedback != "" {
 			state.Message = feedback
 		}
 		update(state)
@@ -221,7 +227,6 @@ func (s *Session) Run(ctx context.Context, actions <-chan Action, images <-chan 
 			}
 			publish(status)
 		case <-ticker.C:
-			feedback = ""
 			if !refresh() && imageResult == nil {
 				return
 			}
@@ -242,7 +247,7 @@ func (s *Session) Run(ctx context.Context, actions <-chan Action, images <-chan 
 			if err == nil && result.Stopping && result.InstanceID == s.instance {
 				return
 			}
-			feedback = "Panora — action could not be confirmed"
+			reportFailure("Panora — action could not be confirmed", current)
 			if !refresh() {
 				return
 			}
@@ -257,11 +262,10 @@ func (s *Session) Run(ctx context.Context, actions <-chan Action, images <-chan 
 			if err != nil {
 				return
 			}
-			feedback = ""
 			imageFeedback = ""
 			if !menuState(status).allows(action) {
 				if action == Previous || action == Next {
-					feedback = "Panora — wallpaper navigation unavailable"
+					reportFailure("Panora — wallpaper navigation unavailable", status)
 				}
 				publish(status)
 				continue
@@ -323,10 +327,11 @@ func (s *Session) Run(ctx context.Context, actions <-chan Action, images <-chan 
 		case result := <-playback:
 			playback = nil
 			if result.InstanceID == s.instance {
+				feedback = ""
 				publish(result)
 				continue
 			}
-			feedback = "Panora — action could not be confirmed"
+			reportFailure("Panora — action could not be confirmed", current)
 			if !refresh() {
 				return
 			}

@@ -128,3 +128,56 @@ func TestNeighborsDiscardInFlightPreparedSelection(t *testing.T) {
 		t.Fatalf("published stale Next thumbnail %q", got.NextThumbnail)
 	}
 }
+
+func TestNeighborsStayClearedAfterFailedNavigation(t *testing.T) {
+	var moved atomic.Bool
+	var reads, actionsSeen atomic.Int32
+	path, _ := testSocket(t, func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/v1/status":
+			status := previewStatus("first", "center")
+			if moved.Load() {
+				status = previewStatus("second", "accepted-elsewhere")
+			}
+			status.PreparedNextImageID, status.PreparedNextPreviewContent = 8, "prepared"
+			_ = json.NewEncoder(w).Encode(status)
+		case "/v1/images/7/preview":
+			if moved.Load() {
+				emitThumbnail(w, 7, "accepted-elsewhere")
+			} else {
+				emitThumbnail(w, 7, "center")
+			}
+		case "/v1/images/8/preview":
+			reads.Add(1)
+			emitThumbnail(w, 8, "prepared")
+		case "/v1/actions/next/for-instance":
+			actionsSeen.Add(1)
+			w.WriteHeader(http.StatusConflict)
+			_ = json.NewEncoder(w).Encode(struct {
+				Version int            `json:"version"`
+				Error   playback.Error `json:"error"`
+			}{control.APIVersion, playback.Error{Code: "busy", Message: "try again"}})
+		default:
+			t.Errorf("unexpected request %s", r.URL)
+		}
+	})
+	actions := make(chan Action, 1)
+	visibility, states := startPreviewSession(t, path, actions)
+	view := visibility.Set(true)
+	waitState(t, states, func(s State) bool { return s.View == view && len(s.NextThumbnail) != 0 })
+	actions <- Next
+	const failure = "Panora — action could not be confirmed"
+	waitState(t, states, func(s State) bool { return s.View == view && s.Message == failure })
+	// The next status poll still reports the original accepted wallpaper.
+	afterPoll := waitState(t, states, func(s State) bool { return s.View == view })
+	if afterPoll.Message != failure || len(afterPoll.NextThumbnail) != 0 || reads.Load() != 1 || actionsSeen.Load() != 1 {
+		t.Fatalf("failure was lost after polling: %+v; %d preview reads, %d actions", afterPoll, reads.Load(), actionsSeen.Load())
+	}
+	moved.Store(true)
+	recovered := waitState(t, states, func(s State) bool {
+		return s.View == view && len(s.NextThumbnail) != 0 && string(s.Preview.Data) == "accepted-elsewhere"
+	})
+	if recovered.Message == failure || reads.Load() != 2 {
+		t.Fatalf("external acceptance failed to recover preview: %+v; %d preview reads", recovered, reads.Load())
+	}
+}
