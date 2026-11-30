@@ -72,7 +72,11 @@ func inspectVideo(_ path: String, edge: Int) async throws {
         fail("video must contain one H.264 track without audio")
     }
     let size = CMVideoFormatDescriptionGetDimensions(first)
-    guard size.width > 0, size.height > 0, Int64(size.width) * Int64(size.height) <= 64_000_000 else {
+    guard formats.allSatisfy({ format in
+        let dimensions = CMVideoFormatDescriptionGetDimensions(format)
+        return dimensions.width > 0 && dimensions.height > 0 &&
+            Int64(dimensions.width) * Int64(dimensions.height) <= 64_000_000
+    }) else {
         fail("invalid MP4 dimensions")
     }
     let duration = try await asset.load(.duration).seconds
@@ -105,10 +109,12 @@ final class VideoWallpaperSurface {
     let player = AVQueuePlayer()
     let layer: AVPlayerLayer
     let looper: AVPlayerLooper
+    let readinessDeadline = ProcessInfo.processInfo.systemUptime + 4
     var shown = false
 
     init(screen: NSScreen, asset: AVURLAsset, level: NSWindow.Level) {
-        window = VideoWallpaperWindow(contentRect: screen.frame, styleMask: .borderless,
+        let content = CGRect(origin: .zero, size: screen.frame.size)
+        window = VideoWallpaperWindow(contentRect: content, styleMask: .borderless,
                                       backing: .buffered, defer: false, screen: screen)
         window.level = level
         window.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenNone]
@@ -122,7 +128,7 @@ final class VideoWallpaperSurface {
         player.preventsDisplaySleepDuringVideoPlayback = false
         layer = AVPlayerLayer(player: player)
         layer.videoGravity = .resizeAspectFill
-        let view = NSView(frame: CGRect(origin: .zero, size: screen.frame.size))
+        let view = NSView(frame: content)
         view.wantsLayer = true
         layer.frame = view.bounds
         layer.autoresizingMask = [.layerWidthSizable, .layerHeightSizable]
@@ -250,12 +256,22 @@ final class VideoWallpaper: NSObject, NSApplicationDelegate {
     }
 
     private func sample() {
-        if surfaces.values.contains(where: { $0.looper.status == .failed || $0.player.status == .failed }) {
-            NSApp.terminate(nil)
-            return
+        let now = ProcessInfo.processInfo.systemUptime
+        let failed = surfaces.filter { _, surface in
+            surface.looper.status == .failed || surface.player.status == .failed ||
+                (!surface.shown && now >= surface.readinessDeadline)
+        }
+        if !failed.isEmpty {
+            if !acknowledged || failed.count == surfaces.count {
+                NSApp.terminate(nil)
+                return
+            }
+            for id in failed.keys { surfaces.removeValue(forKey: id)?.close() }
+            scheduleSample()
         }
         let pending = surfaces.values.filter { !$0.shown }
-        if !pending.isEmpty && pending.allSatisfy({ $0.layer.isReadyForDisplay }) {
+        if !pending.isEmpty {
+            guard pending.allSatisfy({ $0.layer.isReadyForDisplay }) else { return }
             for surface in pending {
                 surface.window.orderFrontRegardless()
                 surface.shown = true
