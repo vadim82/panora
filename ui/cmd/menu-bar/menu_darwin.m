@@ -276,7 +276,6 @@ static void installMenu(void) {
     popover.behavior = NSPopoverBehaviorTransient;
     popover.delegate = target;
     NSSize contentSize = NSMakeSize(420, 360);
-    popover.contentSize = contentSize;
     NSViewController *controller = [[NSViewController alloc] init];
     NSView *content = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, contentSize.width, contentSize.height)];
     controller.view = content;
@@ -296,6 +295,7 @@ static void installMenu(void) {
     header.alignment = NSLayoutAttributeCenterY;
 
     coverFlow = [[PanoraCoverFlow alloc] initWithTarget:target action:@selector(activate:)];
+    [coverFlow.widthAnchor constraintEqualToConstant:contentSize.width - 24].active = YES;
     [coverFlow.heightAnchor constraintEqualToConstant:164].active = YES;
 
     NSFont *caption = [NSFont systemFontOfSize:12];
@@ -342,6 +342,7 @@ static void installMenu(void) {
         [notice.widthAnchor constraintEqualToAnchor:layout.widthAnchor],
         [notice.heightAnchor constraintEqualToConstant:30],
     ]];
+    popover.contentSize = contentSize;
 }
 
 void panoraUpdateMenu(char *text, int previous, int pause, int paused, int next, int stop,
