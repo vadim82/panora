@@ -258,6 +258,8 @@ static void installMenu(void) {
     stage.fillColor = [NSColor controlBackgroundColor];
     previewImage = [[NSImageView alloc] init];
     previewImage.imageScaling = NSImageScaleProportionallyUpOrDown;
+    [previewImage setContentCompressionResistancePriority:NSLayoutPriorityDefaultLow
+                                           forOrientation:NSLayoutConstraintOrientationHorizontal];
     previewImage.accessibilityLabel = @"Current wallpaper preview";
     placeholder = [NSTextField labelWithString:@"Loading preview…"];
     placeholder.textColor = [NSColor secondaryLabelColor];
@@ -291,6 +293,7 @@ static void installMenu(void) {
     imageFeedback.textColor = NSColor.secondaryLabelColor;
     imageFeedback.maximumNumberOfLines = 2;
     for (NSButton *neighbor in @[previousButton, nextButton]) {
+        neighbor.bezelStyle = NSBezelStyleFlexiblePush;
         neighbor.imagePosition = NSImageAbove;
         neighbor.imageScaling = NSImageScaleProportionallyDown;
         [NSLayoutConstraint activateConstraints:@[
@@ -302,6 +305,9 @@ static void installMenu(void) {
     previews.orientation = NSUserInterfaceLayoutOrientationHorizontal;
     previews.alignment = NSLayoutAttributeCenterY;
     previews.spacing = 8;
+    // A decoded image has an intrinsic width; keep the center sized to
+    // the viewport instead of letting its image resize the popover.
+    [stage.widthAnchor constraintEqualToConstant:224].active = YES;
     NSStackView *playback = buttonRow(@[rotationButton]);
     openButton = actionButton(@"Open Panora", PanoraOpen);
     NSStackView *appActions = buttonRow(@[openButton, actionButton(@"About Panora", PanoraAbout), stopButton]);
