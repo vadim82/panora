@@ -84,7 +84,16 @@ func Run(ctx context.Context, options playback.ServiceOptions, resolve playback.
 	go func() {
 		defer close(desktopDone)
 		if hooks.WatchDesktop != nil {
-			runDesktopEvents(serviceCtx, hooks.WatchDesktop, service.RefreshDesktop, service.SetDesktopWarning, errOut)
+			watch := hooks.WatchDesktop
+			if options.Request.MacOSVideo != nil && service.HasAcceptedLocalVideo() {
+				watch = func(ctx context.Context, ready, changed func()) error {
+					return hooks.WatchDesktop(ctx, func() {
+						ready()
+						changed()
+					}, changed)
+				}
+			}
+			runDesktopEvents(serviceCtx, watch, service.RefreshDesktop, service.SetDesktopWarning, errOut)
 		} else if hooks.CoveragePause {
 			service.RunCoveragePause(serviceCtx)
 		}

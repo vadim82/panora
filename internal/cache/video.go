@@ -13,8 +13,12 @@ import (
 	"time"
 )
 
-func inspectStagedContent(ctx context.Context, f *os.File, size int64, video bool) (image.Point, string, Preview, error) {
+func (c *Cache) inspectStagedContent(ctx context.Context, f *os.File, size int64, video bool) (image.Point, string, Preview, error) {
 	if video {
+		if c.options.InspectVideo != nil {
+			dimensions, poster, err := c.inspectNativeVideo(ctx, f.Name(), MaxPreviewDimension)
+			return dimensions, ".mp4", poster, err
+		}
 		dimensions, err := probeMP4(ctx, f)
 		if err != nil {
 			return image.Point{}, "", Preview{}, err
@@ -29,21 +33,50 @@ func inspectStagedContent(ctx context.Context, f *os.File, size int64, video boo
 	return pixels.Bounds().Size(), imageExtension(format), Preview{}, nil
 }
 
-// videoPreview snapshots the exact hashed bytes to an unlinked temporary
-// file. FFmpeg needs seekable input for MP4s whose metadata follows the video.
-func videoPreview(ctx context.Context, file *os.File, known Result, digest []byte, edge int) (Preview, error) {
+// videoPreview gives the decoder a private, seekable copy of the exact hashed bytes.
+// AVFoundation opens its copy by path; FFmpeg can read the unlinked descriptor.
+func (c *Cache) videoPreview(ctx context.Context, file *os.File, known Result, digest []byte, edge int) (Preview, error) {
 	snapshot, err := os.CreateTemp("", "panora-video-preview-")
 	if err != nil {
 		return Preview{}, err
 	}
 	defer snapshot.Close()
-	if err := os.Remove(snapshot.Name()); err != nil {
-		return Preview{}, err
+	if c.options.InspectVideo != nil {
+		defer os.Remove(snapshot.Name())
+	} else {
+		if err := os.Remove(snapshot.Name()); err != nil {
+			return Preview{}, err
+		}
 	}
 	if err := verifyKnownImage(ctx, io.TeeReader(file, snapshot), known.Bytes, digest); err != nil {
 		return Preview{}, err
 	}
+	if c.options.InspectVideo != nil {
+		dimensions, poster, err := c.inspectNativeVideo(ctx, snapshot.Name(), edge)
+		if err == nil && dimensions != image.Pt(known.Width, known.Height) {
+			return Preview{}, fmt.Errorf("MP4 dimensions differ from the cache record")
+		}
+		return poster, err
+	}
 	return mp4Poster(ctx, snapshot, known.Width, known.Height, edge)
+}
+
+func (c *Cache) inspectNativeVideo(ctx context.Context, path string, edge int) (image.Point, Preview, error) {
+	dimensions, data, err := c.options.InspectVideo(ctx, path, edge)
+	if err != nil {
+		return image.Point{}, Preview{}, err
+	}
+	if dimensions.X < 1 || dimensions.Y < 1 || dimensions.X > MaxPixels/dimensions.Y {
+		return image.Point{}, Preview{}, fmt.Errorf("invalid MP4 dimensions")
+	}
+	if len(data) > MaxPreviewBytes {
+		return image.Point{}, Preview{}, fmt.Errorf("MP4 poster exceeded the preview limit")
+	}
+	poster, err := png.DecodeConfig(bytes.NewReader(data))
+	if err != nil || poster.Width < 1 || poster.Height < 1 || poster.Width > edge || poster.Height > edge {
+		return image.Point{}, Preview{}, fmt.Errorf("MP4 did not produce a valid poster frame")
+	}
+	return dimensions, Preview{Width: poster.Width, Height: poster.Height, Data: data}, nil
 }
 
 func mp4Poster(ctx context.Context, file *os.File, width, height, edge int) (Preview, error) {

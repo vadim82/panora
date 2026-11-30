@@ -2,7 +2,7 @@
 
 Panora sends validated wallpapers to the desktop adapter and records accepted
 requests in History. Check the display to verify placement. The current
-wallpaper stays visible when playback or the service stops. External changes
+still wallpaper stays visible when playback or the service stops. External changes
 and `debug set` bypass History. An uncertain apply pauses rotation until you
 recover it.
 
@@ -59,6 +59,20 @@ with Noctalia. An initial trial confirmed one wallpaper change. Broader
 rotation, lifecycle and restoration still need an installed trial.
 
 ## macOS
+
+Panora's video helper plays silent local MP4s in click-through windows below
+the desktop icons. Videos use centered crop-to-fill. Cover Flow and History
+show still frames. The previous system wallpaper is visible when Panora
+stops or the video helper exits. When the service starts with a video accepted
+in History, it restores that clip after the desktop session reports ready.
+
+Panora freezes the video at its current frame when ordinary app windows cover
+at least 85% of each powered display. Overlapping windows count once, and
+animation resumes below the threshold with a margin of three percentage points
+(at least 1%). Set the percentage or turn coverage pausing off with 0 under
+**Settings → Desktop integration**. This pause does not change the rotation
+interval. Videos also pause while the display sleeps. Playback occurs in the
+user's desktop session.
 
 The Swift companion submits the image to AppKit for each connected screen in
 its current Space. On a Space switch, the service reapplies the latest accepted

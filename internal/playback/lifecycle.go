@@ -63,6 +63,9 @@ func OpenService(ctx context.Context, options ServiceOptions, resolve Resolver) 
 		return nil, err
 	}
 	service.release = func() { releaseState(); releaseScheduler() }
+	if options.Request.MacOSVideo != nil {
+		options.Request.MacOSVideo.SetCoverage(config.Desktop.coveragePausePercent())
+	}
 	return service, nil
 }
 
@@ -84,6 +87,9 @@ func (s *Service) Stop() {
 		<-lookaheadDone
 	}
 	s.actionMu.Lock()
+	if s.request.MacOSVideo != nil {
+		s.request.MacOSVideo.Close()
+	}
 	s.publishStatus()
 	s.actionMu.Unlock()
 }

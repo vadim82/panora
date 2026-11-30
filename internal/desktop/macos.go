@@ -9,6 +9,8 @@ import (
 	"runtime"
 	"strings"
 	"time"
+
+	"github.com/vadim82/panora/internal/localfiles"
 )
 
 const macOSHelperName = "panora-macos-wallpaper"
@@ -23,19 +25,27 @@ func macOSGeometry(ctx context.Context) (Geometry, error) {
 	return parseHyprlandGeometry([]byte(data))
 }
 
-type MacOSBackend struct{}
+type MacOSBackend struct{ video *MacOSVideo }
+
+func (b MacOSBackend) SupportsLocalVideo() bool { return b.video != nil && b.video.Available() }
 
 // ReapplyOnSpaceChange opts into showing the same accepted image on a new Space.
 func (MacOSBackend) ReapplyOnSpaceChange() bool { return true }
 
 // SetWallpaper delegates static presentation to AppKit on each connected screen.
 // The helper runs on its main thread; no all-Spaces guarantee is implied.
-func (MacOSBackend) SetWallpaper(ctx context.Context, path string, options DisplayOptions) error {
+func (b MacOSBackend) SetWallpaper(ctx context.Context, path string, options DisplayOptions) error {
 	if err := options.Validate(); err != nil {
 		return err
 	}
 	if runtime.GOOS != "darwin" {
 		return fmt.Errorf("macOS backend requires macOS")
+	}
+	if localfiles.IsMP4(path) {
+		if b.video == nil {
+			return fmt.Errorf("macOS video wallpaper requires the running Panora service")
+		}
+		return b.video.set(ctx, path)
 	}
 	fit := options.Fit
 	if fit == "" || fit == "auto" {
@@ -51,6 +61,9 @@ func (MacOSBackend) SetWallpaper(ctx context.Context, path string, options Displ
 	}
 	if strings.TrimSpace(output) != "ok" {
 		return fmt.Errorf("macOS helper did not acknowledge the wallpaper request")
+	}
+	if b.video != nil {
+		b.video.Close()
 	}
 	return nil
 }

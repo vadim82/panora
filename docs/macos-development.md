@@ -31,6 +31,9 @@ The Space observer runs from
 real desktop-switch notifications without registering another Panora client.
 The packager signs the helper executable and nested bundle before the outer app;
 keep this helper with the complete app when installing or upgrading.
+The same helper binary also runs a separate video renderer for the active clip.
+Its standard-input pipe carries coverage updates and closes when the service
+exits. The rendering process ends when that pipe closes.
 
 The menu agent runs from `Contents/Helpers/Panora Menu.app` under the
 `org.panora.menu` accessory identity. The installed service starts and joins

@@ -1,10 +1,10 @@
 # Local files
 
-Local folders support JPEG, PNG and static WebP. On Omarchy, they also support
-MP4s with one H.264 video track and no audio. Panora checks the video against
-the folder’s resolution and aspect-ratio rules. Omarchy loops it on the desktop.
-Cover Flow and History show its first frame. The Arch package includes FFmpeg
-for video inspection and frame extraction.
+Local folders support JPEG, PNG and static WebP. On macOS and Omarchy, they also
+support MP4s with one H.264 video track and no audio. Panora checks the video
+against the folder’s resolution and aspect-ratio rules. Videos loop on the
+desktop and show a still frame in Cover Flow and History. macOS uses
+AVFoundation for inspection and frame extraction. The Arch package uses FFmpeg.
 
 ## Settings
 

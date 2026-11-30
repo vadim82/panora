@@ -9,6 +9,9 @@ func (s *Service) applyRuntimePreferences(config Config, request UpdateConfigura
 		s.statusMu.Lock()
 		s.effectiveSettings.CoveragePausePercent = config.Desktop.coveragePausePercent()
 		s.statusMu.Unlock()
+		if s.request.MacOSVideo != nil {
+			s.request.MacOSVideo.SetCoverage(config.Desktop.coveragePausePercent())
+		}
 	}
 	if request.Interval != nil {
 		interval, _ := time.ParseDuration(config.Playback.Interval) // Already validated.

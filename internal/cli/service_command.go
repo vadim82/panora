@@ -90,10 +90,16 @@ func newServeCommand(resolve func(context.Context) (desktop.WallpaperBackend, er
 				hooks.CoveragePause = runtime.GOOS == "linux"
 				if runtime.GOOS == "darwin" {
 					hooks.WatchDesktop = desktop.WatchMacOSSpaces
+					video := desktop.NewMacOSVideo()
+					request.MacOSVideo = video
+					request.InspectLocalVideo = desktop.InspectMacOSVideo
 				}
 				request.InspectCapabilities = desktop.InspectCapabilities
 				request.ResolveBackend = func(ctx context.Context, name string) (desktop.WallpaperBackend, error) {
 					selected, err := desktop.Select(ctx, name)
+					if err == nil && selected.Name == "macos" && request.MacOSVideo != nil {
+						return request.MacOSVideo.Backend(), nil
+					}
 					return selected.Backend, err
 				}
 				resolver = func(ctx context.Context) (desktop.WallpaperBackend, error) {
