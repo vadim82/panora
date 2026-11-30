@@ -118,11 +118,7 @@ func (p *previewRequest) start(ctx context.Context, s *Session, visibility *Visi
 			case <-timer.C:
 			}
 		}
-		if err != nil || response.Version != control.APIVersion || !response.Available || response.ImageID != key.image ||
-			response.ContentRevision != key.revision || response.MIMEType != "image/png" ||
-			len(response.Data) == 0 || len(response.Data) > playback.MaxPreviewBytes ||
-			response.Width < 1 || response.Height < 1 ||
-			response.Width > playback.MaxPreviewDimension || response.Height > playback.MaxPreviewDimension {
+		if err != nil || !validThumbnail(response, key.image, key.revision) {
 			result <- previewResult{}
 			return
 		}
@@ -137,4 +133,12 @@ func (p *previewRequest) start(ctx context.Context, s *Session, visibility *Visi
 		}
 		result <- checked
 	})
+}
+
+func validThumbnail(preview playback.ImagePreview, image int64, revision string) bool {
+	return preview.Version == control.APIVersion && preview.Available && preview.ImageID == image &&
+		(revision == "" || preview.ContentRevision == revision) &&
+		preview.MIMEType == "image/png" && len(preview.Data) > 0 && len(preview.Data) <= playback.MaxPreviewBytes &&
+		preview.Width > 0 && preview.Height > 0 &&
+		preview.Width <= playback.MaxPreviewDimension && preview.Height <= playback.MaxPreviewDimension
 }

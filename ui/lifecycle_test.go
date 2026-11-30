@@ -71,7 +71,7 @@ func TestClientEnrollmentPreviewCloseReopenAndServiceReconnect(t *testing.T) {
 		}
 		defer menu.Close()
 		menuReady <- instance
-		menu.Run(ctx, nil, menuStops, menubar.NewVisibility(), func(menubar.State) {})
+		menu.Run(ctx, nil, nil, menuStops, menubar.NewVisibility(), func(menubar.State) {})
 	}}
 	start := func() func() {
 		ctx, cancel := context.WithCancel(t.Context())

@@ -3,14 +3,18 @@
 
 extern void panoraMenuAction(int action);
 extern uint64_t panoraMenuVisibility(int open);
+extern void panoraMenuImageAction(int action, uint64_t view, const char *instance, const char *history, int64_t imageID);
 static NSStatusItem *statusItem;
 static NSPopover *popover;
-static NSTextField *statusLabel, *metadata, *placeholder;
+static NSTextField *statusLabel, *metadata, *placeholder, *imageFeedback;
 static NSImageView *previewImage;
 static NSButton *previousButton, *rotationButton, *nextButton, *openButton, *stopButton;
-static NSData *shownThumbnail;
+static NSButton *saveButton, *excludeButton;
+static NSString *shownInstance, *shownHistory;
+static int64_t shownImage;
+static NSData *shownThumbnail, *shownPrevious, *shownNext;
 static uint64_t viewGeneration;
-static id escapeMonitor;
+static id keyMonitor;
 
 int panoraIsMenuBundle(void) {
     return [[NSBundle mainBundle].bundleIdentifier isEqualToString:@"org.panora.menu"];
@@ -55,8 +59,56 @@ static void showPreview(NSString *source, NSString *resolution, NSString *hint, 
     placeholder.stringValue = hint.length ? hint : @"Preview unavailable";
 }
 
+static void showImageActions(BOOL save, BOOL exclude, NSString *instance, NSString *history, int64_t imageID, NSString *feedback) {
+    [shownInstance release];
+    [shownHistory release];
+    shownInstance = [instance retain];
+    shownHistory = [history retain];
+    shownImage = imageID;
+    saveButton.enabled = save;
+    excludeButton.enabled = exclude;
+    NSString *message = feedback ?: @"";
+    if (![imageFeedback.stringValue isEqualToString:message]) {
+        imageFeedback.stringValue = message;
+        if (message.length) {
+            NSAccessibilityPostNotificationWithUserInfo(NSApp, NSAccessibilityAnnouncementRequestedNotification,
+                @{NSAccessibilityAnnouncementKey: message, NSAccessibilityPriorityKey: @(NSAccessibilityPriorityMedium)});
+        }
+    }
+}
+
+static void showNeighbor(NSButton *button, NSData **shown, NSData *thumbnail, NSString *symbol, NSString *direction) {
+    if (*shown && [*shown isEqualToData:thumbnail]) return;
+    [*shown release];
+    *shown = [thumbnail retain];
+    NSImage *image = thumbnail ? [[NSImage alloc] initWithData:thumbnail] : nil;
+    if (image.size.width > 0 && image.size.height > 0) {
+        CGFloat scale = MIN(60 / image.size.width, 55 / image.size.height);
+        image.size = NSMakeSize(image.size.width * scale, image.size.height * scale);
+        button.image = image;
+        button.toolTip = [NSString stringWithFormat:@"%@ wallpaper", direction];
+    } else {
+        button.image = [NSImage imageWithSystemSymbolName:symbol accessibilityDescription:nil];
+        button.toolTip = [NSString stringWithFormat:@"%@ wallpaper preview unavailable", direction];
+    }
+    button.accessibilityHelp = button.toolTip;
+    [image release];
+}
+
+static void showNeighbors(NSData *previous, NSData *next) {
+    showNeighbor(previousButton, &shownPrevious, previous, @"chevron.left", @"Previous");
+    showNeighbor(nextButton, &shownNext, next, @"chevron.right", @"Next");
+}
+
 @implementation PanoraMenuTarget
 - (void)activate:(NSButton *)sender {
+    if (sender.tag == PanoraSave || sender.tag == PanoraExclude) {
+        if (!sender.enabled || shownImage <= 0) return;
+        panoraMenuImageAction((int)sender.tag, viewGeneration, shownInstance.UTF8String, shownHistory.UTF8String, shownImage);
+        saveButton.enabled = NO;
+        excludeButton.enabled = NO;
+        return;
+    }
     if (sender.tag == PanoraOpen || sender.tag == PanoraAbout) {
         [popover performClose:nil];
         openPanora(sender.tag == PanoraAbout);
@@ -88,10 +140,24 @@ static void showPreview(NSString *source, NSString *resolution, NSString *hint, 
 - (void)popoverWillShow:(NSNotification *)notification {
     viewGeneration = panoraMenuVisibility(1);
     showPreview(nil, nil, @"Loading preview…", nil);
-    escapeMonitor = [NSEvent addLocalMonitorForEventsMatchingMask:NSEventMaskKeyDown handler:^NSEvent *(NSEvent *event) {
-        if ([event.charactersIgnoringModifiers isEqualToString:@"\033"]) {
+    showImageActions(NO, NO, nil, nil, 0, nil);
+    showNeighbors(nil, nil);
+    keyMonitor = [NSEvent addLocalMonitorForEventsMatchingMask:NSEventMaskKeyDown handler:^NSEvent *(NSEvent *event) {
+        if (event.window != openButton.window) return event;
+        NSString *key = event.charactersIgnoringModifiers;
+        if ([key isEqualToString:@"\033"]) {
             [popover performClose:nil];
             return nil;
+        }
+        NSEventModifierFlags modifiers = NSEventModifierFlagCommand | NSEventModifierFlagControl |
+            NSEventModifierFlagOption | NSEventModifierFlagShift;
+        if (key.length == 1 && !(event.modifierFlags & modifiers)) {
+            unichar arrow = [key characterAtIndex:0];
+            if (arrow == NSLeftArrowFunctionKey || arrow == NSRightArrowFunctionKey) {
+                NSButton *button = arrow == NSLeftArrowFunctionKey ? previousButton : nextButton;
+                if (button.enabled && !event.isARepeat) [self activate:button];
+                return nil;
+            }
         }
         return event;
     }];
@@ -103,9 +169,11 @@ static void showPreview(NSString *source, NSString *resolution, NSString *hint, 
 
 - (void)popoverWillClose:(NSNotification *)notification {
     viewGeneration = panoraMenuVisibility(0);
-    [NSEvent removeMonitor:escapeMonitor];
-    escapeMonitor = nil;
+    [NSEvent removeMonitor:keyMonitor];
+    keyMonitor = nil;
+    showNeighbors(nil, nil);
     showPreview(nil, nil, nil, nil);
+    showImageActions(NO, NO, nil, nil, 0, nil);
 }
 @end
 
@@ -167,9 +235,10 @@ static void installMenu(void) {
     popover = [[NSPopover alloc] init];
     popover.behavior = NSPopoverBehaviorTransient;
     popover.delegate = target;
-    popover.contentSize = NSMakeSize(420, 295);
+    NSSize contentSize = NSMakeSize(420, 386);
+    popover.contentSize = contentSize;
     NSViewController *controller = [[NSViewController alloc] init];
-    NSView *content = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, 420, 295)];
+    NSView *content = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, contentSize.width, contentSize.height)];
     controller.view = content;
     popover.contentViewController = controller;
     [controller release];
@@ -189,6 +258,8 @@ static void installMenu(void) {
     stage.fillColor = [NSColor controlBackgroundColor];
     previewImage = [[NSImageView alloc] init];
     previewImage.imageScaling = NSImageScaleProportionallyUpOrDown;
+    [previewImage setContentCompressionResistancePriority:NSLayoutPriorityDefaultLow
+                                           forOrientation:NSLayoutConstraintOrientationHorizontal];
     previewImage.accessibilityLabel = @"Current wallpaper preview";
     placeholder = [NSTextField labelWithString:@"Loading preview…"];
     placeholder.textColor = [NSColor secondaryLabelColor];
@@ -213,10 +284,34 @@ static void installMenu(void) {
     rotationButton = actionButton(@"Pause rotation", PanoraPause);
     nextButton = actionButton(@"Next", PanoraNext);
     stopButton = actionButton(@"Stop Service & Quit…", PanoraStop);
-    NSStackView *playback = buttonRow(@[previousButton, rotationButton, nextButton]);
+    saveButton = actionButton(@"Save", PanoraSave);
+    excludeButton = actionButton(@"Exclude", PanoraExclude);
+    saveButton.toolTip = @"Save a full-resolution copy of the current wallpaper";
+    excludeButton.toolTip = @"Exclude the current wallpaper from future rotation";
+    NSStackView *imageActions = buttonRow(@[saveButton, excludeButton]);
+    imageFeedback = [NSTextField wrappingLabelWithString:@""];
+    imageFeedback.textColor = NSColor.secondaryLabelColor;
+    imageFeedback.maximumNumberOfLines = 2;
+    for (NSButton *neighbor in @[previousButton, nextButton]) {
+        neighbor.bezelStyle = NSBezelStyleFlexiblePush;
+        neighbor.imagePosition = NSImageAbove;
+        neighbor.imageScaling = NSImageScaleProportionallyDown;
+        [NSLayoutConstraint activateConstraints:@[
+            [neighbor.widthAnchor constraintEqualToConstant:78],
+            [neighbor.heightAnchor constraintEqualToConstant:96],
+        ]];
+    }
+    NSStackView *previews = [NSStackView stackViewWithViews:@[previousButton, stage, nextButton]];
+    previews.orientation = NSUserInterfaceLayoutOrientationHorizontal;
+    previews.alignment = NSLayoutAttributeCenterY;
+    previews.spacing = 8;
+    // A decoded image has an intrinsic width; keep the center sized to
+    // the viewport instead of letting its image resize the popover.
+    [stage.widthAnchor constraintEqualToConstant:224].active = YES;
+    NSStackView *playback = buttonRow(@[rotationButton]);
     openButton = actionButton(@"Open Panora", PanoraOpen);
     NSStackView *appActions = buttonRow(@[openButton, actionButton(@"About Panora", PanoraAbout), stopButton]);
-    NSStackView *layout = [NSStackView stackViewWithViews:@[statusLabel, stage, metadata, playback, appActions]];
+    NSStackView *layout = [NSStackView stackViewWithViews:@[statusLabel, previews, metadata, imageActions, imageFeedback, playback, appActions]];
     [stage release];
     layout.translatesAutoresizingMaskIntoConstraints = NO;
     layout.orientation = NSUserInterfaceLayoutOrientationVertical;
@@ -225,23 +320,34 @@ static void installMenu(void) {
     [content addSubview:layout];
     [NSLayoutConstraint activateConstraints:@[
         [layout.topAnchor constraintEqualToAnchor:content.topAnchor constant:12],
+        [layout.bottomAnchor constraintLessThanOrEqualToAnchor:content.bottomAnchor constant:-12],
         [layout.leadingAnchor constraintEqualToAnchor:content.leadingAnchor constant:12],
         [layout.trailingAnchor constraintEqualToAnchor:content.trailingAnchor constant:-12],
         [statusLabel.widthAnchor constraintEqualToAnchor:layout.widthAnchor],
-        [stage.widthAnchor constraintEqualToAnchor:layout.widthAnchor],
+        [previews.widthAnchor constraintEqualToAnchor:layout.widthAnchor],
         [metadata.widthAnchor constraintEqualToAnchor:layout.widthAnchor],
+        [imageActions.widthAnchor constraintEqualToAnchor:layout.widthAnchor],
+        [imageFeedback.widthAnchor constraintEqualToAnchor:layout.widthAnchor],
+        [imageFeedback.heightAnchor constraintEqualToConstant:33],
         [playback.widthAnchor constraintEqualToAnchor:layout.widthAnchor],
         [appActions.widthAnchor constraintEqualToAnchor:layout.widthAnchor],
     ]];
 }
 
 void panoraUpdateMenu(char *text, int previous, int pause, int paused, int next, int stop,
-                      uint64_t view, char *source, char *resolution, char *hint, void *data, size_t length) {
+                      uint64_t view, char *source, char *resolution, char *hint, void *data, size_t length,
+                      void *previousData, size_t previousLength, void *nextData, size_t nextLength,
+                      int save, int exclude, char *instance, char *history, int64_t imageID, char *feedback) {
     NSString *message = [[NSString alloc] initWithUTF8String:text];
     NSString *sourceLabel = [[NSString alloc] initWithUTF8String:source];
     NSString *resolutionLabel = [[NSString alloc] initWithUTF8String:resolution];
     NSString *previewHint = [[NSString alloc] initWithUTF8String:hint];
+    NSString *instanceID = [[NSString alloc] initWithUTF8String:instance];
+    NSString *historyID = [[NSString alloc] initWithUTF8String:history];
+    NSString *feedbackLabel = [[NSString alloc] initWithUTF8String:feedback];
     NSData *thumbnail = length ? [[NSData alloc] initWithBytes:data length:length] : nil;
+    NSData *previousThumbnail = previousLength ? [[NSData alloc] initWithBytes:previousData length:previousLength] : nil;
+    NSData *nextThumbnail = nextLength ? [[NSData alloc] initWithBytes:nextData length:nextLength] : nil;
     dispatch_async(dispatch_get_main_queue(), ^{
         if (!statusItem) installMenu();
         statusLabel.stringValue = message;
@@ -254,12 +360,19 @@ void panoraUpdateMenu(char *text, int previous, int pause, int paused, int next,
         stopButton.enabled = stop;
         if (popover.shown && view == viewGeneration) {
             showPreview(sourceLabel, resolutionLabel, previewHint, thumbnail);
+            showNeighbors(previousThumbnail, nextThumbnail);
+            showImageActions(save, exclude, instanceID, historyID, imageID, feedbackLabel);
         }
         [message release];
         [sourceLabel release];
         [resolutionLabel release];
         [previewHint release];
         [thumbnail release];
+        [previousThumbnail release];
+        [nextThumbnail release];
+        [feedbackLabel release];
+        [historyID release];
+        [instanceID release];
     });
 }
 

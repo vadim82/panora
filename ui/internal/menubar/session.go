@@ -20,11 +20,17 @@ const (
 	Next     Action = "next"
 )
 
+func (a Action) navigates() bool { return a == Previous || a == Next }
+
 type State struct {
 	Message                             string
 	View                                uint64
 	Preview                             Preview
+	PreviousThumbnail, NextThumbnail    []byte
 	Previous, Next, Pause, Paused, Stop bool
+	Save, Exclude                       bool
+	ImageTarget                         ImageTarget
+	ImageFeedback                       string
 }
 
 func menuState(status control.Status) State {
@@ -39,6 +45,8 @@ func menuState(status control.Status) State {
 		state.Message = "Panora — add a wallpaper source"
 	case status.Uncertain:
 		state.Message = "Panora — inspect uncertain wallpaper request"
+	case status.LastError != nil:
+		state.Message = "Panora — wallpaper change failed"
 	case status.Paused:
 		state.Message = "Panora — rotation paused"
 	default:
@@ -104,7 +112,7 @@ func (s *Session) status(ctx context.Context) (control.Status, error) {
 
 // Run observes a single service. Stop uses a separate channel so an explicit
 // shutdown can interrupt a slow playback action. Mutations are never replayed.
-func (s *Session) Run(ctx context.Context, actions <-chan Action, stops <-chan struct{}, visibility *Visibility, update func(State)) {
+func (s *Session) Run(ctx context.Context, actions <-chan Action, images <-chan ImageRequest, stops <-chan struct{}, visibility *Visibility, update func(State)) {
 	ctx, cancel := context.WithCancel(ctx)
 	var worker sync.WaitGroup
 	defer func() {
@@ -113,19 +121,35 @@ func (s *Session) Run(ctx context.Context, actions <-chan Action, stops <-chan s
 	}()
 
 	var playback <-chan control.Status
-	var confirmFailed bool
+	var imageResult <-chan string
+	var imageRequest ImageRequest
+	var imageFeedback string
+	var playbackAction, feedbackAction Action
+	var feedback, feedbackEntry string
 	var preview previewRequest
+	var neighbors neighborRequest
 	current := s.initial
 	var view uint64
+	reportFailure := func(action Action, message string, status control.Status) {
+		if feedbackAction.navigates() && !action.navigates() {
+			return
+		}
+		key, _ := currentPreview(status)
+		feedbackAction, feedback, feedbackEntry = action, message, key.history
+	}
 	publish := func(status control.Status) {
 		current = status
 		view = visibility.current()
 		key, statePreview := currentPreview(status)
+		if feedback != "" && key.history != feedbackEntry {
+			feedbackAction, feedback = "", ""
+		}
 		if view%2 == 0 {
 			key = previewKey{}
 			statePreview = Preview{}
 		}
 		if preview.view != view || preview.key != key {
+			neighbors.reset(ctx, s, visibility, &worker, view, neighborKey{})
 			preview.stop()
 			preview = previewRequest{view: view, key: key}
 			if key.valid() {
@@ -138,12 +162,24 @@ func (s *Session) Run(ctx context.Context, actions <-chan Action, stops <-chan s
 		statePreview.Data = preview.data
 		state := menuState(status)
 		state.View, state.Preview = view, statePreview
-		if playback != nil {
+		var neighborScope neighborKey
+		if view%2 != 0 && preview.result == nil && playback == nil && imageResult == nil && feedback == "" {
+			neighborScope = neighboringPreviews(status)
+		}
+		neighbors.reset(ctx, s, visibility, &worker, view, neighborScope)
+		state.PreviousThumbnail, state.NextThumbnail = neighbors.previous, neighbors.next
+		if view%2 == 1 && imageActionsAvailable(status) {
+			state.ImageTarget = imageTarget(status)
+			state.Save, state.Exclude = playback == nil && imageResult == nil, playback == nil && imageResult == nil && !status.CurrentExcluded
+		}
+		if imageRequest.View == view {
+			state.ImageFeedback = imageFeedback
+		}
+		if playback != nil || imageResult != nil {
 			state.Previous, state.Next, state.Pause = false, false, false
 			state.Message = "Panora — operation in progress"
-		}
-		if confirmFailed {
-			state.Message = "Panora — action could not be confirmed"
+		} else if feedback != "" {
+			state.Message = feedback
 		}
 		update(state)
 	}
@@ -168,7 +204,7 @@ func (s *Session) Run(ctx context.Context, actions <-chan Action, stops <-chan s
 			// A dismissal cancels its thumbnail request without a socket call.
 			if visibility.current()%2 == 0 {
 				publish(current)
-			} else if !refresh() {
+			} else if !refresh() && imageResult == nil {
 				return
 			}
 		case result := <-preview.result:
@@ -176,14 +212,28 @@ func (s *Session) Run(ctx context.Context, actions <-chan Action, stops <-chan s
 			if view != visibility.current() {
 				continue
 			}
-			if result.detached {
+			if result.detached && imageResult == nil {
 				return
 			}
 			preview.data = result.data
 			publish(current)
+		case thumbnails := <-neighbors.result:
+			neighbors.result = nil
+			if view != visibility.current() {
+				continue
+			}
+			// Status may have changed while a preview was in flight, even
+			// before the next poll. Only publish a matching open generation.
+			status, err := s.status(ctx)
+			if err != nil {
+				return
+			}
+			if view == visibility.current() && neighboringPreviews(status) == neighbors.key {
+				neighbors.previous, neighbors.next = thumbnails.previous, thumbnails.next
+			}
+			publish(status)
 		case <-ticker.C:
-			confirmFailed = false
-			if !refresh() {
+			if !refresh() && imageResult == nil {
 				return
 			}
 		case _, open := <-stops:
@@ -203,7 +253,7 @@ func (s *Session) Run(ctx context.Context, actions <-chan Action, stops <-chan s
 			if err == nil && result.Stopping && result.InstanceID == s.instance {
 				return
 			}
-			confirmFailed = true
+			reportFailure("", "Panora — action could not be confirmed", current)
 			if !refresh() {
 				return
 			}
@@ -211,32 +261,87 @@ func (s *Session) Run(ctx context.Context, actions <-chan Action, stops <-chan s
 			if !open {
 				return
 			}
-			if playback != nil {
+			if playback != nil || imageResult != nil {
 				continue
 			}
 			status, err := s.status(ctx)
 			if err != nil {
 				return
 			}
-			confirmFailed = false
+			imageFeedback = ""
 			if !menuState(status).allows(action) {
+				if action.navigates() {
+					reportFailure(action, "Panora — wallpaper navigation unavailable", status)
+				}
 				publish(status)
 				continue
 			}
 			result := make(chan control.Status, 1)
-			playback = result
+			playback, playbackAction = result, action
 			worker.Go(func() {
 				response, _ := control.RequestInstance(ctx, s.socket, string(action), s.instance)
 				result <- response
 			})
 			publish(status)
+		case request, open := <-images:
+			if !open {
+				images = nil
+				continue
+			}
+			if request.View%2 == 0 || request.View != visibility.current() ||
+				!request.Target.valid() || request.Target.Instance != s.instance ||
+				(request.Action != Save && request.Action != Exclude) {
+				continue
+			}
+			if imageResult != nil {
+				continue
+			}
+			imageRequest = request
+			switch {
+			case playback != nil || current.Busy:
+				imageFeedback = imageActionFeedback(request.Action, "busy")
+			case request.Target != imageTarget(current) || !imageActionsAvailable(current):
+				imageFeedback = imageActionFeedback(request.Action, "current_changed")
+			case request.Action == Exclude && current.CurrentExcluded:
+				imageFeedback = imageActionFeedback(request.Action, "excluded")
+			default:
+				result := make(chan string, 1)
+				imageResult = result
+				if request.Action == Save {
+					imageFeedback = "Saving wallpaper…"
+				} else {
+					imageFeedback = "Excluding wallpaper…"
+				}
+				worker.Go(func() { result <- s.applyImageAction(ctx, request) })
+			}
+			if !feedbackAction.navigates() {
+				feedbackAction, feedback = "", ""
+			}
+			publish(current)
+		case outcome := <-imageResult:
+			imageResult = nil
+			imageFeedback = imageActionFeedback(imageRequest.Action, outcome)
+			if !refresh() {
+				// Keep the result visible until the next poll retires this
+				// helper. Disable actions against the unreachable instance.
+				view = visibility.current()
+				if view == imageRequest.View {
+					_, statePreview := currentPreview(current)
+					statePreview.Data = preview.data
+					update(State{Message: "Panora — service unavailable", View: view,
+						Preview: statePreview, ImageFeedback: imageFeedback})
+				}
+			}
 		case result := <-playback:
 			playback = nil
 			if result.InstanceID == s.instance {
+				if playbackAction.navigates() || !feedbackAction.navigates() {
+					feedbackAction, feedback = "", ""
+				}
 				publish(result)
 				continue
 			}
-			confirmFailed = true
+			reportFailure(playbackAction, "Panora — action could not be confirmed", current)
 			if !refresh() {
 				return
 			}

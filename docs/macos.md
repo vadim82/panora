@@ -56,13 +56,24 @@ it starts at login. Closing the main window or pressing **⌘Q** quits the windo
 app and removes it from **⌘Tab**. The menu bar popover and rotation stay
 available. Click the Panora icon to see a preview of the last wallpaper
 accepted by the service, with its source and resolution when available.
-Panora reads the cached thumbnail only while the popover is open. If the
-thumbnail is unavailable, the popover still shows playback status and any
-available controls.
+The side cards show cached previews of Previous and Next when available.
+Previous comes from History. Next shows the prepared wallpaper or, when no
+choice is prepared, the next entry in History. Panora reads thumbnails only
+while the popover is open. A missing thumbnail leaves the corresponding button
+available whenever the service can navigate in that direction.
 
-Use **Previous**, **Pause rotation**/**Resume rotation**, and **Next** for
-playback. **Open Panora** reopens the main window, and **About Panora** shows
+Click **Previous** or **Next**, or press **Left Arrow** or **Right Arrow** while
+the popover has focus. The center preview and details follow the wallpaper the
+service accepts, including changes made from the app or CLI. Use **Pause
+rotation** or **Resume rotation** to control automatic playback. **Open Panora** reopens the main window, and **About Panora** shows
 its version. Press **Escape** or click outside the popover to dismiss it.
+
+Use **Save** to keep a full-resolution copy of the displayed wallpaper. The
+popover confirms the save or tells you when a copy already exists. Choose or
+change the destination in **Settings → Save folder**. **Exclude** keeps the
+wallpaper on the desktop and skips it in future rotation. To restore it, open
+**History → Excluded** in the main window. If the service cannot confirm an
+action, check the Save folder or **History → Excluded** before trying again.
 
 **Stop Service & Quit…** stops the service and removes its menu bar icon.
 Stopping the service from Settings or the CLI also removes the icon.
