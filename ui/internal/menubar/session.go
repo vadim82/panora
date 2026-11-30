@@ -28,13 +28,14 @@ type State struct {
 	Preview                             Preview
 	PreviousThumbnail, NextThumbnail    []byte
 	Previous, Next, Pause, Paused, Stop bool
+	Busy                                bool
 	Save, Exclude                       bool
 	ImageTarget                         ImageTarget
 	ImageFeedback                       string
 }
 
 func menuState(status control.Status) State {
-	state := State{Stop: true, Paused: status.Paused}
+	state := State{Stop: true, Paused: status.Paused, Busy: status.Busy}
 	navigate := !status.Busy && !status.SetupRequired
 	state.Previous, state.Next = navigate && status.HistoryCursor > 0, navigate
 	state.Pause = navigate && !status.Uncertain
@@ -158,6 +159,7 @@ func (s *Session) Run(ctx context.Context, actions <-chan Action, images <-chan 
 		}
 		if preview.result != nil {
 			statePreview.Placeholder = "Loading preview…"
+			statePreview.Loading = true
 		}
 		statePreview.Data = preview.data
 		state := menuState(status)
@@ -176,6 +178,7 @@ func (s *Session) Run(ctx context.Context, actions <-chan Action, images <-chan 
 			state.ImageFeedback = imageFeedback
 		}
 		if playback != nil || imageResult != nil {
+			state.Busy = true
 			state.Previous, state.Next, state.Pause = false, false, false
 			state.Message = "Panora — operation in progress"
 		} else if feedback != "" {
