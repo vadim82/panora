@@ -14,6 +14,12 @@
 @end
 
 @implementation PanoraCoverFlowButton
+- (BOOL)allowsVibrancy {
+    // These controls sit over the wallpaper itself. Keep their fill opaque
+    // so an arbitrary image cannot wash out the chevrons or menu glyph.
+    return NO;
+}
+
 - (BOOL)cardEmphasized {
     return self.enabled && (_hovered || self.window.firstResponder == self);
 }
