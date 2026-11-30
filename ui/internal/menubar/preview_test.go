@@ -149,6 +149,33 @@ func TestPreviewOnlyPublishesCurrentAcceptance(t *testing.T) {
 	})
 }
 
+func TestPreviewRetriesBusyCacheWhileOpen(t *testing.T) {
+	var previews atomic.Int32
+	path, _ := testSocket(t, func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/v1/status":
+			_ = json.NewEncoder(w).Encode(previewStatus("accepted", "revision"))
+		case "/v1/images/7/preview":
+			if previews.Add(1) == 1 {
+				w.WriteHeader(http.StatusConflict)
+				_, _ = w.Write([]byte(`{"version":1,"error":{"code":"busy","message":"cache is busy"}}`))
+				return
+			}
+			_ = json.NewEncoder(w).Encode(playback.ImagePreview{Version: control.APIVersion,
+				ImageID: 7, Available: true, ContentRevision: "revision", MIMEType: "image/png",
+				Width: 2, Height: 1, Data: []byte("cached thumbnail")})
+		default:
+			t.Errorf("unexpected request %s", r.URL)
+		}
+	})
+	visibility, states := startPreviewSession(t, path, nil)
+	opened := visibility.Set(true)
+	got := waitState(t, states, func(s State) bool { return s.View == opened && len(s.Preview.Data) != 0 })
+	if string(got.Preview.Data) != "cached thumbnail" || previews.Load() != 2 {
+		t.Fatalf("got %q after %d thumbnail reads", got.Preview.Data, previews.Load())
+	}
+}
+
 func TestPreviewRejectsReplacementServiceAfterRead(t *testing.T) {
 	var replaced atomic.Bool
 	path, _ := testSocket(t, func(w http.ResponseWriter, r *http.Request) {

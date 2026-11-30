@@ -2,6 +2,7 @@ package menubar
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"sync"
 	"sync/atomic"
@@ -96,12 +97,28 @@ func (p *previewRequest) start(ctx context.Context, s *Session, visibility *Visi
 	key, view := p.key, p.view
 	worker.Go(func() {
 		defer cancel()
-		if ctx.Err() != nil || visibility.current() != view {
-			result <- previewResult{}
-			return
+		var response playback.ImagePreview
+		var err error
+		for delay := 100 * time.Millisecond; ; delay *= 2 {
+			if ctx.Err() != nil || visibility.current() != view {
+				result <- previewResult{}
+				return
+			}
+			response, err = control.ReadPreview(ctx, s.socket, key.image)
+			var typed *control.Error
+			if delay > 800*time.Millisecond || !errors.As(err, &typed) || typed.Code != "busy" {
+				break
+			}
+			timer := time.NewTimer(delay)
+			select {
+			case <-ctx.Done():
+				timer.Stop()
+				result <- previewResult{}
+				return
+			case <-timer.C:
+			}
 		}
-		response, err := control.ReadPreview(ctx, s.socket, key.image)
-		if err != nil || !response.Available || response.ImageID != key.image ||
+		if err != nil || response.Version != control.APIVersion || !response.Available || response.ImageID != key.image ||
 			response.ContentRevision != key.revision || response.MIMEType != "image/png" ||
 			len(response.Data) == 0 || len(response.Data) > playback.MaxPreviewBytes ||
 			response.Width < 1 || response.Height < 1 ||
