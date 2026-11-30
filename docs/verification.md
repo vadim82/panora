@@ -138,13 +138,14 @@ A scratch AppKit helper ran in an isolated Apple silicon guest on macOS 27.2
 (26B123), with one 1280 × 800 point virtual display at 2× and one ordinary
 Desktop. It used `AVQueuePlayer`, `AVPlayerLooper`, and `AVPlayerLayer` in a
 borderless mouse-transparent window one level above the Core Graphics desktop
-window. The [scratch source](experiments/macos-video-helper.swift) is an
+window. The [scratch source](experiments/macos-video-helper.md) is an
 experiment, not a Panora backend. Build and generate its silent fixture in a
 private directory:
 
 ```sh
 ffmpeg -nostdin -v error -f lavfi -i testsrc2=size=640x360:rate=24 -t 2 -an -threads 1 -c:v libx264 loop.mp4
 ffprobe -v error -show_entries stream=codec_name,codec_type,width,height:format=duration -of json loop.mp4
+awk '/^```swift$/{copy=1; next} /^```$/{if (copy) exit} copy' /path/to/panora/docs/experiments/macos-video-helper.md > macos-video-helper.swift
 xcrun swiftc macos-video-helper.swift -o video-helper
 ./video-helper "$PWD/loop.mp4"
 ```

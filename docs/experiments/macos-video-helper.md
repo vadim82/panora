@@ -1,3 +1,8 @@
+# macOS video helper experiment
+
+This is the scratch helper used in the [video feasibility trial](../verification.md#local-video-feasibility-experiment). It is not a Panora backend. Extract and compile it using the commands in that trial record.
+
+```swift
 import AppKit
 import AVFoundation
 import QuartzCore
@@ -50,3 +55,4 @@ app.setActivationPolicy(.accessory)
 let delegate = Delegate()
 app.delegate = delegate
 app.run()
+```
