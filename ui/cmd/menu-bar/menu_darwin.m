@@ -7,6 +7,7 @@ extern uint64_t panoraMenuVisibility(int open);
 extern void panoraMenuImageAction(int action, uint64_t view, const char *instance, const char *history, int64_t imageID);
 static NSStatusItem *statusItem;
 static NSPopover *popover;
+static NSMenu *trackingMenu;
 static PanoraCoverFlow *coverFlow;
 static NSTextField *wallpaperTitle, *wallpaperResolution, *wallpaperSource, *shortcuts, *notice;
 static NSButton *rotationButton, *openButton;
@@ -87,7 +88,8 @@ static void showNotice(NSString *status, NSString *feedback) {
 }
 
 - (void)showActionsAtButton:(NSButton *)button wallpaper:(BOOL)wallpaper {
-    NSMenu *menu = [[[NSMenu alloc] initWithTitle:wallpaper ? @"Wallpaper actions" : @"Panora"] autorelease];
+    if (trackingMenu) return;
+    NSMenu *menu = [[NSMenu alloc] initWithTitle:wallpaper ? @"Wallpaper actions" : @"Panora"];
     menu.autoenablesItems = NO;
     if (wallpaper) {
         // Bind the menu to the image on screen when it opened. The service
@@ -104,7 +106,10 @@ static void showNotice(NSString *status, NSString *feedback) {
     }
     [self addItem:@"About Panora" tag:PanoraAbout enabled:YES represented:nil toMenu:menu];
     [self addItem:@"Stop Service & Quit…" tag:PanoraStop enabled:canStop represented:nil toMenu:menu];
+    trackingMenu = menu;
     [menu popUpMenuPositioningItem:nil atLocation:NSMakePoint(NSMinX(button.bounds), NSMinY(button.bounds)) inView:button];
+    trackingMenu = nil;
+    [menu release];
 }
 
 - (void)activate:(id)sender {
@@ -411,6 +416,7 @@ void panoraRunMenu(void) {
 
 void panoraQuitMenu(void) {
     dispatch_async(dispatch_get_main_queue(), ^{
+        [trackingMenu cancelTracking];
         [NSApp stop:nil];
         // Wake the AppKit event loop if it is waiting for an event.
         NSEvent *wake = [NSEvent otherEventWithType:NSEventTypeApplicationDefined

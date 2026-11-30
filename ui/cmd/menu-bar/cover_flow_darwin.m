@@ -151,6 +151,8 @@ static PanoraNeighborButton *neighborButton(id target, SEL action, NSInteger tag
         _art = [[[NSView alloc] initWithFrame:NSZeroRect] autorelease];
         _art.wantsLayer = YES;
         _art.layer.masksToBounds = YES;
+        _art.accessibilityRole = NSAccessibilityImageRole;
+        _art.accessibilityLabel = @"Current wallpaper preview";
         [self addSubview:_art];
 
         _left = makeCardLayer(_art.layer, kCAGravityResizeAspectFill);
@@ -303,6 +305,7 @@ static PanoraNeighborButton *neighborButton(id target, SEL action, NSInteger tag
     _right.hidden = !_hasNext;
     [CATransaction commit];
     _placeholder.hidden = _center.contents != nil;
+    _art.accessibilityElement = _placeholder.hidden;
     _placeholder.stringValue = hint.length ? hint : @"Preview unavailable";
     if (animate) {
         [self layoutSubtreeIfNeeded];
