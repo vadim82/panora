@@ -198,9 +198,10 @@ static void installMenu(void) {
     popover = [[NSPopover alloc] init];
     popover.behavior = NSPopoverBehaviorTransient;
     popover.delegate = target;
-    popover.contentSize = NSMakeSize(420, 359);
+    NSSize contentSize = NSMakeSize(420, 386);
+    popover.contentSize = contentSize;
     NSViewController *controller = [[NSViewController alloc] init];
-    NSView *content = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, 420, 359)];
+    NSView *content = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, contentSize.width, contentSize.height)];
     controller.view = content;
     popover.contentViewController = controller;
     [controller release];
@@ -264,6 +265,7 @@ static void installMenu(void) {
     [content addSubview:layout];
     [NSLayoutConstraint activateConstraints:@[
         [layout.topAnchor constraintEqualToAnchor:content.topAnchor constant:12],
+        [layout.bottomAnchor constraintLessThanOrEqualToAnchor:content.bottomAnchor constant:-12],
         [layout.leadingAnchor constraintEqualToAnchor:content.leadingAnchor constant:12],
         [layout.trailingAnchor constraintEqualToAnchor:content.trailingAnchor constant:-12],
         [statusLabel.widthAnchor constraintEqualToAnchor:layout.widthAnchor],
