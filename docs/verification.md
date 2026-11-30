@@ -152,17 +152,19 @@ xcrun swiftc macos-video-helper.swift -o video-helper
 The probe reported one H.264 video stream at 640 × 360, two seconds, and no
 audio stream. The visible synthetic test pattern played behind the Finder
 window and, after clicking the desktop, a Finder desktop icon. Clicking the
-icon selected it; clicking Finder in the Dock restored its window. Direct
-interaction with a control inside the window was not tested. A guest capture sampled over nine seconds spans multiple loops in both views. The
-helper reported 39 loops with no player error. After SIGTERM the helper exited,
-the original still was visible, and the test desktop file was removed.
+icon selected it; clicking Finder in the Dock restored its window. In a second
+guest run, clicking Documents in the Finder sidebar changed the active window
+from Utilities to Documents while the video remained visible behind it. A guest
+capture sampled over nine seconds spans multiple loops in both views. The helper
+reported 39 loops with no player error. After SIGTERM the helper exited,
+the original still was visible, and the test desktop file was removed. The
+retest helper also exited on SIGTERM and revealed the original still.
 
 **Decision: no go for a supported application route based on this experiment.**
 The candidate used the public `CGWindowLevelForKey` function, but Apple says
 it is [not recommended for applications](https://developer.apple.com/documentation/coregraphics/cgwindowlevelforkey%28_%3A%29).
-The observed stacking does not establish a supported wallpaper API. The
-required window-interaction observation remains incomplete, and no claim is
-made about other routes. Spaces, sleep and wake, energy use, additional
+The observed stacking does not establish a supported wallpaper API. No claim
+is made about other routes. Spaces, sleep and wake, energy use, additional
 displays, and window-coverage detection were not tested. This experiment does
 not change playback, History, or the independent rotation and manual pause
 ownership.
