@@ -89,6 +89,8 @@ func updateMenu(state menubar.State) {
 	defer C.free(unsafe.Pointer(feedback))
 	C.panoraUpdateMenu(message, flag(state.Previous), flag(state.Pause), flag(state.Paused), flag(state.Next), flag(state.Stop),
 		C.uint64_t(state.View), source, resolution, placeholder, unsafe.Pointer(unsafe.SliceData(state.Preview.Data)), C.size_t(len(state.Preview.Data)),
+		unsafe.Pointer(unsafe.SliceData(state.PreviousThumbnail)), C.size_t(len(state.PreviousThumbnail)),
+		unsafe.Pointer(unsafe.SliceData(state.NextThumbnail)), C.size_t(len(state.NextThumbnail)),
 		flag(state.Save), flag(state.Exclude), instance, history, C.int64_t(state.ImageTarget.ImageID), feedback)
 }
 
