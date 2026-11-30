@@ -91,6 +91,28 @@ Paused playback retained its image and cursor across wake. Cached local
 replay remained available during a Wallhaven outage, and discovery retried
 after connectivity returned. This physical check covered service recovery.
 
+An installed [v0.11.0 arm64 release](https://github.com/vadim82/panora/releases/tag/v0.11.0)
+passed a separate Wallhaven outage trial in an Apple silicon guest on macOS
+27.2 (26B123). The ZIP matched the published SHA-256
+`62f1cd9414a078da5285a1b6049f64f30f203963e62b155b883d0b4a64665297`
+for `f7c73092c2f012def6832f04134907e579479150`. The single General-only
+Wallhaven search first refreshed successfully online. After a guest-only
+network rule blocked Wallhaven, changing that search from `mountains` to
+`forest` started discovery for the new input revision. The attempt at
+16:53:44.215 UTC reported a timeout and a retry deadline of 16:53:52.219.
+During the outage, Next advanced local History from the red test image to
+the blue test image. Sampled virtual desktop pixels matched the corresponding
+synthetic files before and after Next.
+
+Access returned at 16:53:48 UTC. With rotation paused, the failed attempt
+remained the latest through 16:53:56, past its retry deadline. One explicit
+Next then applied the red local image, confirmed in History and on the
+virtual display. Status on the same service instance and input revision
+recorded a new Wallhaven attempt at 16:53:56.446 and successful discovery
+at 16:53:56.770 with 24 results inspected on one page. The network rule and
+test data were removed. This trial covered manual playback and demand-driven
+discovery in a guest. Physical sleep and wake remain a separate observation.
+
 Automated menu agent checks use private sockets and a fake wallpaper setter.
 They cover duplicate menu ownership, window close and reconnect, service
 replacement, Stop acknowledgement during a playback request, and agent exit
