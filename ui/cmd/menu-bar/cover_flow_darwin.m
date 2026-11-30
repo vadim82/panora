@@ -228,8 +228,7 @@ static PanoraCoverFlowButton *flowButton(id target, SEL action, NSInteger tag, N
         _center.backgroundColor = NSColor.controlBackgroundColor.CGColor;
         _center.borderColor = NSColor.separatorColor.CGColor;
         _center.borderWidth = 0.5;
-        _left.backgroundColor = NSColor.controlBackgroundColor.CGColor;
-        _right.backgroundColor = NSColor.controlBackgroundColor.CGColor;
+        _left.backgroundColor = _right.backgroundColor = [NSColor.labelColor colorWithAlphaComponent:0.09].CGColor;
         _left.borderColor = (_previousButton.cardEmphasized ? NSColor.controlAccentColor : NSColor.separatorColor).CGColor;
         _right.borderColor = (_nextButton.cardEmphasized ? NSColor.controlAccentColor : NSColor.separatorColor).CGColor;
         _left.borderWidth = _previousButton.cardEmphasized ? 2 : 1;
@@ -293,6 +292,19 @@ static PanoraCoverFlowButton *flowButton(id target, SEL action, NSInteger tag, N
     reveal.duration = turn.duration = slide.duration = 0.28;
     reveal.timingFunction = [CAMediaTimingFunction functionWithControlPoints:0.22 :0.61 :0.36 :1.0];
     [_center addAnimation:reveal forKey:@"acceptedWallpaper"];
+
+    // Keep the badge inside the incoming card without tilting the glyph.
+    CALayer *badge = _actionsButton.layer;
+    CGPoint button = badge.position;
+    CGFloat insetX = NSMidX(_actionsButton.frame) - _center.position.x;
+    CGFloat insetY = NSMidY(_actionsButton.frame) - _center.position.y;
+    CABasicAnimation *follow = [CABasicAnimation animationWithKeyPath:@"position"];
+    follow.fromValue = [NSValue valueWithPoint:NSMakePoint(button.x + direction * peek - 0.22 * insetX,
+                                                          button.y - 0.22 * insetY)];
+    follow.toValue = [NSValue valueWithPoint:button];
+    follow.duration = reveal.duration;
+    follow.timingFunction = reveal.timingFunction;
+    [badge addAnimation:follow forKey:@"acceptedWallpaper"];
 }
 
 - (void)showCurrent:(NSData *)current previous:(NSData *)previous next:(NSData *)next
@@ -325,6 +337,8 @@ static PanoraCoverFlowButton *flowButton(id target, SEL action, NSInteger tag, N
     changeImage(_right, &_nextData, next);
     _left.hidden = !_hasPrevious;
     _right.hidden = !_hasNext;
+    _leftTint.hidden = _left.contents == nil;
+    _rightTint.hidden = _right.contents == nil;
     [CATransaction commit];
     _placeholder.hidden = _center.contents != nil;
     _art.accessibilityElement = _placeholder.hidden;
@@ -337,6 +351,7 @@ static PanoraCoverFlowButton *flowButton(id target, SEL action, NSInteger tag, N
 
 - (void)reset {
     [_center removeAllAnimations];
+    [_actionsButton.layer removeAnimationForKey:@"acceptedWallpaper"];
     [self setPreviousAvailable:NO nextAvailable:NO];
     [self showCurrent:nil previous:nil next:nil history:nil cursor:0 loading:NO hint:@"Loading preview…"];
     [self refreshHighlights];
