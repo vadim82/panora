@@ -132,6 +132,44 @@ at 16:53:56.770 with 24 results inspected on one page. The network rule and
 test data were removed. This trial covered manual playback and demand-driven
 discovery in a guest. Physical sleep and wake remain a separate observation.
 
+### Local video feasibility experiment
+
+A scratch AppKit helper ran in an isolated Apple silicon guest on macOS 27.2
+(26B123), with one 1280 × 800 point virtual display at 2× and one ordinary
+Desktop. It used `AVQueuePlayer`, `AVPlayerLooper`, and `AVPlayerLayer` in a
+borderless mouse-transparent window one level above the Core Graphics desktop
+window. The [scratch source](experiments/macos-video-helper.md) is an
+experiment, not a Panora backend. Build and generate its silent fixture in a
+private directory:
+
+```sh
+ffmpeg -nostdin -v error -f lavfi -i testsrc2=size=640x360:rate=24 -t 2 -an -threads 1 -c:v libx264 loop.mp4
+ffprobe -v error -show_entries stream=codec_name,codec_type,width,height:format=duration -of json loop.mp4
+awk '/^```swift$/{copy=1; next} /^```$/{if (copy) exit} copy' /path/to/panora/docs/experiments/macos-video-helper.md > macos-video-helper.swift
+xcrun swiftc macos-video-helper.swift -o video-helper
+./video-helper "$PWD/loop.mp4"
+```
+
+The probe reported one H.264 video stream at 640 × 360, two seconds, and no
+audio stream. The visible synthetic test pattern played behind the Finder
+window and, after clicking the desktop, a Finder desktop icon. Clicking the
+icon selected it; clicking Finder in the Dock restored its window. In a second
+guest run, clicking Documents in the Finder sidebar changed the active window
+from Utilities to Documents while the video remained visible behind it. A guest
+capture sampled over nine seconds spans multiple loops in both views. The helper
+reported 39 loops with no player error. After SIGTERM the helper exited,
+the original still was visible, and the test desktop file was removed. The
+retest helper also exited on SIGTERM and revealed the original still.
+
+**Decision: no go for a supported application route based on this experiment.**
+The candidate used the public `CGWindowLevelForKey` function, but Apple says
+it is [not recommended for applications](https://developer.apple.com/documentation/coregraphics/cgwindowlevelforkey%28_%3A%29).
+The observed stacking does not establish a supported wallpaper API. No claim
+is made about other routes. Spaces, sleep and wake, energy use, additional
+displays, and window-coverage detection were not tested. This experiment does
+not change playback, History, or the independent rotation and manual pause
+ownership.
+
 Automated menu agent checks use private sockets and a fake wallpaper setter.
 They cover duplicate menu ownership, window close and reconnect, service
 replacement, Stop acknowledgement during a playback request, and agent exit
