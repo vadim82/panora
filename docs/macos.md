@@ -53,10 +53,16 @@ in Spaces, Panora reapplies its current wallpaper there. See
 
 The installed service shows one Panora icon in the menu bar, including when
 it starts at login. Closing the main window or pressing **⌘Q** quits the window
-app and removes it from **⌘Tab**. The menu and rotation keep running. Use the
-menu to open Panora, see its version under **About Panora**,
-or control playback with **Previous**, **Pause rotation**/**Resume rotation**,
-and **Next**.
+app and removes it from **⌘Tab**. The menu bar popover and rotation stay
+available. Click the Panora icon to see a preview of the last wallpaper
+accepted by the service, with its source and resolution when available.
+Panora reads the cached thumbnail only while the popover is open. If the
+thumbnail is unavailable, the popover still shows playback status and any
+available controls.
+
+Use **Previous**, **Pause rotation**/**Resume rotation**, and **Next** for
+playback. **Open Panora** reopens the main window, and **About Panora** shows
+its version. Press **Escape** or click outside the popover to dismiss it.
 
 **Stop Service & Quit…** stops the service and removes its menu bar icon.
 Stopping the service from Settings or the CLI also removes the icon.
