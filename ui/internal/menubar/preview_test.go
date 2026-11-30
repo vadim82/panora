@@ -216,6 +216,11 @@ func TestPreviewRejectsReplacementServiceAfterRead(t *testing.T) {
 
 func startPreviewSession(t *testing.T, path string, actions <-chan Action) (*Visibility, <-chan State) {
 	t.Helper()
+	return startMenuSession(t, path, actions, nil)
+}
+
+func startMenuSession(t *testing.T, path string, actions <-chan Action, images <-chan ImageRequest) (*Visibility, <-chan State) {
+	t.Helper()
 	session, err := Connect(t.Context(), path, "observed")
 	if err != nil {
 		t.Fatal(err)
@@ -225,7 +230,7 @@ func startPreviewSession(t *testing.T, path string, actions <-chan Action) (*Vis
 	go func() {
 		defer close(done)
 		defer close(states)
-		session.Run(t.Context(), actions, nil, visibility, func(state State) {
+		session.Run(t.Context(), actions, images, nil, visibility, func(state State) {
 			select {
 			case states <- state:
 			case <-t.Context().Done():

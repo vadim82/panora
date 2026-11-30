@@ -25,6 +25,7 @@ import (
 func init() { runtime.LockOSThread() }
 
 var actions = make(chan menubar.Action, 1)
+var imageActions = make(chan menubar.ImageRequest, 1)
 var stops = make(chan struct{}, 1)
 var visibility = menubar.NewVisibility()
 
@@ -56,7 +57,7 @@ func run(socket, instance string) error {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		session.Run(ctx, actions, stops, visibility, updateMenu)
+		session.Run(ctx, actions, imageActions, stops, visibility, updateMenu)
 		C.panoraQuitMenu()
 	}()
 	C.panoraRunMenu()
@@ -80,8 +81,15 @@ func updateMenu(state menubar.State) {
 	defer C.free(unsafe.Pointer(resolution))
 	placeholder := C.CString(state.Preview.Placeholder)
 	defer C.free(unsafe.Pointer(placeholder))
+	instance := C.CString(state.ImageTarget.Instance)
+	defer C.free(unsafe.Pointer(instance))
+	history := C.CString(state.ImageTarget.History)
+	defer C.free(unsafe.Pointer(history))
+	feedback := C.CString(state.ImageFeedback)
+	defer C.free(unsafe.Pointer(feedback))
 	C.panoraUpdateMenu(message, flag(state.Previous), flag(state.Pause), flag(state.Paused), flag(state.Next), flag(state.Stop),
-		C.uint64_t(state.View), source, resolution, placeholder, unsafe.Pointer(unsafe.SliceData(state.Preview.Data)), C.size_t(len(state.Preview.Data)))
+		C.uint64_t(state.View), source, resolution, placeholder, unsafe.Pointer(unsafe.SliceData(state.Preview.Data)), C.size_t(len(state.Preview.Data)),
+		flag(state.Save), flag(state.Exclude), instance, history, C.int64_t(state.ImageTarget.ImageID), feedback)
 }
 
 //export panoraMenuVisibility
@@ -109,5 +117,21 @@ func panoraMenuAction(value C.int) {
 		case actions <- action:
 		default:
 		}
+	}
+}
+
+//export panoraMenuImageAction
+func panoraMenuImageAction(tag C.int, view C.uint64_t, instance, history *C.char, imageID C.int64_t) {
+	action := menubar.Save
+	if tag == C.PanoraExclude {
+		action = menubar.Exclude
+	}
+	request := menubar.ImageRequest{
+		View: uint64(view), Action: action,
+		Target: menubar.ImageTarget{Instance: C.GoString(instance), History: C.GoString(history), ImageID: int64(imageID)},
+	}
+	select {
+	case imageActions <- request:
+	default:
 	}
 }

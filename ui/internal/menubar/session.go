@@ -25,6 +25,9 @@ type State struct {
 	View                                uint64
 	Preview                             Preview
 	Previous, Next, Pause, Paused, Stop bool
+	Save, Exclude                       bool
+	ImageTarget                         ImageTarget
+	ImageFeedback                       string
 }
 
 func menuState(status control.Status) State {
@@ -104,7 +107,7 @@ func (s *Session) status(ctx context.Context) (control.Status, error) {
 
 // Run observes a single service. Stop uses a separate channel so an explicit
 // shutdown can interrupt a slow playback action. Mutations are never replayed.
-func (s *Session) Run(ctx context.Context, actions <-chan Action, stops <-chan struct{}, visibility *Visibility, update func(State)) {
+func (s *Session) Run(ctx context.Context, actions <-chan Action, images <-chan ImageRequest, stops <-chan struct{}, visibility *Visibility, update func(State)) {
 	ctx, cancel := context.WithCancel(ctx)
 	var worker sync.WaitGroup
 	defer func() {
@@ -113,6 +116,9 @@ func (s *Session) Run(ctx context.Context, actions <-chan Action, stops <-chan s
 	}()
 
 	var playback <-chan control.Status
+	var imageResult <-chan string
+	var imageRequest ImageRequest
+	var imageFeedback string
 	var confirmFailed bool
 	var preview previewRequest
 	current := s.initial
@@ -138,7 +144,14 @@ func (s *Session) Run(ctx context.Context, actions <-chan Action, stops <-chan s
 		statePreview.Data = preview.data
 		state := menuState(status)
 		state.View, state.Preview = view, statePreview
-		if playback != nil {
+		if view%2 == 1 && imageActionsAvailable(status) {
+			state.ImageTarget = imageTarget(status)
+			state.Save, state.Exclude = playback == nil && imageResult == nil, playback == nil && imageResult == nil && !status.CurrentExcluded
+		}
+		if imageRequest.View == view {
+			state.ImageFeedback = imageFeedback
+		}
+		if playback != nil || imageResult != nil {
 			state.Previous, state.Next, state.Pause = false, false, false
 			state.Message = "Panora — operation in progress"
 		}
@@ -168,7 +181,7 @@ func (s *Session) Run(ctx context.Context, actions <-chan Action, stops <-chan s
 			// A dismissal cancels its thumbnail request without a socket call.
 			if visibility.current()%2 == 0 {
 				publish(current)
-			} else if !refresh() {
+			} else if !refresh() && imageResult == nil {
 				return
 			}
 		case result := <-preview.result:
@@ -176,14 +189,14 @@ func (s *Session) Run(ctx context.Context, actions <-chan Action, stops <-chan s
 			if view != visibility.current() {
 				continue
 			}
-			if result.detached {
+			if result.detached && imageResult == nil {
 				return
 			}
 			preview.data = result.data
 			publish(current)
 		case <-ticker.C:
 			confirmFailed = false
-			if !refresh() {
+			if !refresh() && imageResult == nil {
 				return
 			}
 		case _, open := <-stops:
@@ -211,7 +224,7 @@ func (s *Session) Run(ctx context.Context, actions <-chan Action, stops <-chan s
 			if !open {
 				return
 			}
-			if playback != nil {
+			if playback != nil || imageResult != nil {
 				continue
 			}
 			status, err := s.status(ctx)
@@ -219,6 +232,7 @@ func (s *Session) Run(ctx context.Context, actions <-chan Action, stops <-chan s
 				return
 			}
 			confirmFailed = false
+			imageFeedback = ""
 			if !menuState(status).allows(action) {
 				publish(status)
 				continue
@@ -230,6 +244,53 @@ func (s *Session) Run(ctx context.Context, actions <-chan Action, stops <-chan s
 				result <- response
 			})
 			publish(status)
+		case request, open := <-images:
+			if !open {
+				images = nil
+				continue
+			}
+			if request.View%2 == 0 || request.View != visibility.current() ||
+				!request.Target.valid() || request.Target.Instance != s.instance ||
+				(request.Action != Save && request.Action != Exclude) {
+				continue
+			}
+			if imageResult != nil {
+				continue
+			}
+			imageRequest = request
+			switch {
+			case playback != nil || current.Busy:
+				imageFeedback = imageActionFeedback(request.Action, "busy")
+			case request.Target != imageTarget(current) || !imageActionsAvailable(current):
+				imageFeedback = imageActionFeedback(request.Action, "current_changed")
+			case request.Action == Exclude && current.CurrentExcluded:
+				imageFeedback = imageActionFeedback(request.Action, "excluded")
+			default:
+				result := make(chan string, 1)
+				imageResult = result
+				if request.Action == Save {
+					imageFeedback = "Saving wallpaper…"
+				} else {
+					imageFeedback = "Excluding wallpaper…"
+				}
+				worker.Go(func() { result <- s.applyImageAction(ctx, request) })
+			}
+			confirmFailed = false
+			publish(current)
+		case outcome := <-imageResult:
+			imageResult = nil
+			imageFeedback = imageActionFeedback(imageRequest.Action, outcome)
+			if !refresh() {
+				// Keep the result visible until the next poll retires this
+				// helper. Disable actions against the unreachable instance.
+				view = visibility.current()
+				if view == imageRequest.View {
+					_, statePreview := currentPreview(current)
+					statePreview.Data = preview.data
+					update(State{Message: "Panora — service unavailable", View: view,
+						Preview: statePreview, ImageFeedback: imageFeedback})
+				}
+			}
 		case result := <-playback:
 			playback = nil
 			if result.InstanceID == s.instance {

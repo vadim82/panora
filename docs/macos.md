@@ -64,6 +64,13 @@ Use **Previous**, **Pause rotation**/**Resume rotation**, and **Next** for
 playback. **Open Panora** reopens the main window, and **About Panora** shows
 its version. Press **Escape** or click outside the popover to dismiss it.
 
+Use **Save** to keep a full-resolution copy of the displayed wallpaper. The
+popover confirms the save or tells you when a copy already exists. Choose or
+change the destination in **Settings → Save folder**. **Exclude** keeps the
+wallpaper on the desktop and skips it in future rotation. To restore it, open
+**History → Excluded** in the main window. If the service cannot confirm an
+action, check the Save folder or **History → Excluded** before trying again.
+
 **Stop Service & Quit…** stops the service and removes its menu bar icon.
 Stopping the service from Settings or the CLI also removes the icon.
 The last wallpaper and the login preference stay in place.
