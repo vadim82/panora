@@ -166,6 +166,13 @@ static PanoraCoverFlowButton *flowButton(id target, SEL action, NSInteger tag, N
     return _history.length && _center.contents != nil;
 }
 
+- (NSView *)hitTest:(NSPoint)point {
+    // AppKit uses the model frames for clicks while the badge moves with
+    // the presentation layer. Wait for both to agree before accepting a click.
+    if ([_actionsButton.layer animationForKey:@"acceptedWallpaper"]) return nil;
+    return [super hitTest:point];
+}
+
 - (instancetype)initWithTarget:(id)target action:(SEL)action {
     self = [super initWithFrame:NSZeroRect];
     if (self) {
