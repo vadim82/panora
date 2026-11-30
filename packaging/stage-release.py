@@ -7,6 +7,7 @@ from pathlib import Path
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 
 
@@ -46,7 +47,7 @@ def arch_assets(arch, revision, version, staged):
     (staged / "SHA256SUMS").write_text(package_line)
 
 
-def macos_assets(macos, revision, version, staged):
+def macos_assets(macos, revision, version, staged=None):
     receipts = list(macos.glob("RELEASE-RECEIPT.macos-*.json"))
     if len(receipts) != 1:
         raise RuntimeError("Select one verified macOS release output directory.")
@@ -66,13 +67,16 @@ def macos_assets(macos, revision, version, staged):
         raise RuntimeError("The macOS receipt does not identify the expected release archive.")
     checksum_name = f"SHA256SUMS.macos-{arch}"
     checksums = (macos / checksum_name).read_text().splitlines()
-    archive = staged / name
-    shutil.copyfile(macos / name, archive)
+    archive = macos / name
+    if staged is not None:
+        shutil.copyfile(archive, staged / name)
+        archive = staged / name
     checksum_line = verify_checksum(archive, checksums)
     if checksum_line.split()[0] != receipt["release"]["sha256"]:
         raise RuntimeError("The macOS archive checksum does not match the preflight receipt.")
-    (staged / checksum_name).write_text(checksum_line)
-    (staged / receipts[0].name).write_text(json.dumps(receipt, indent=2, sort_keys=True) + "\n")
+    if staged is not None:
+        (staged / checksum_name).write_text(checksum_line)
+        (staged / receipts[0].name).write_text(json.dumps(receipt, indent=2, sort_keys=True) + "\n")
 
 
 def stage_release(root, revision, version, arch, macos, destination):
@@ -96,7 +100,25 @@ def stage_release(root, revision, version, arch, macos, destination):
     return revision
 
 
+def verify_macos():
+    parser = argparse.ArgumentParser(prog="stage-release.py verify-macos")
+    parser.add_argument("revision")
+    parser.add_argument("version")
+    parser.add_argument("macos", type=Path)
+    options = parser.parse_args(sys.argv[2:])
+    if not re.fullmatch(r"[a-f0-9]{40}", options.revision) or not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", options.version):
+        parser.error("Provide the full source commit and release version.")
+    try:
+        macos_assets(options.macos, options.revision, options.version)
+    except (RuntimeError, OSError, KeyError, TypeError, ValueError) as error:
+        parser.exit(1, f"Panora macOS release verification failed: {error}\n")
+    print(f"Verified the macOS archive and receipt for Panora v{options.version} from {options.revision}.")
+
+
 def main():
+    if sys.argv[1:2] == ["verify-macos"]:
+        verify_macos()
+        return
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("revision")
     parser.add_argument("version")

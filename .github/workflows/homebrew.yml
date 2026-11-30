@@ -6,6 +6,7 @@ on:
       - "Formula/panora.rb"
       - ".github/workflows/homebrew.yml"
       - "tools/check_macos_bundle.py"
+      - "packaging/stage-release.py"
   workflow_dispatch:
 
 permissions:
@@ -22,10 +23,34 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
+          fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.14.8"
+      - name: Verify the published archive for the pinned formula
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [[ "$(uname -m)" == arm64 ]]
+          tag=$(sed -nE 's/^ *tag: +"(v[0-9.]+)",$/\1/p' Formula/panora.rb)
+          expected=$(sed -nE 's/^ *revision: +"([a-f0-9]+)"$/\1/p' Formula/panora.rb)
+          [[ "$tag" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
+          [[ "$expected" =~ ^[0-9a-f]{40}$ ]]
+          revision=$(git rev-parse --verify "refs/tags/$tag^{commit}")
+          [[ "$revision" == "$expected" ]]
+          [[ "$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json isDraft,isPrerelease --jq '.isDraft or .isPrerelease')" == false ]]
+
+          output=$(mktemp -d "$RUNNER_TEMP/panora-published.XXXXXXXX")
+          archive="panora-$tag-${revision:0:12}-macos-arm64-adhoc.zip"
+          receipt=RELEASE-RECEIPT.macos-arm64.json
+          gh release download "$tag" --repo "$GITHUB_REPOSITORY" --dir "$output" \
+            --pattern "$archive" --pattern SHA256SUMS.macos-arm64 --pattern "$receipt"
+          python3 packaging/stage-release.py verify-macos "$revision" "${tag#v}" "$output"
+          ditto -x -k "$output/$archive" "$output"
+          python3 tools/check_macos_bundle.py --inspect-only "$output/Panora.app" > "$output/inspected.json"
+          diff -u <(jq -S .artifact "$output/$receipt") <(jq -S .artifact "$output/inspected.json")
       - name: Install with Homebrew and exercise the installed app
         shell: bash
         run: |
@@ -105,56 +130,3 @@ jobs:
           [[ "$(launchctl list | awk '$3 == "org.panora.service" { print $1 }')" == "$pid" ]]
           ps -ww -p "$pid" -o comm= | grep -Fx "$(brew --cellar panora)/9999.0.0/libexec/Panora.app/Contents/MacOS/panora"
           cmp "$registration" "$RUNNER_TEMP/panora-upgrade-registration.plist"
-
-  archive:
-    runs-on: macos-latest
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - name: Resolve the formula's pinned release
-        id: source
-        shell: bash
-        run: |
-          [[ "$(uname -m)" == arm64 ]]
-          tag=$(sed -nE 's/^ *tag: +"(v[0-9.]+)",$/\1/p' Formula/panora.rb)
-          expected=$(sed -nE 's/^ *revision: +"([a-f0-9]+)"$/\1/p' Formula/panora.rb)
-          [[ "$tag" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
-          [[ "$expected" =~ ^[0-9a-f]{40}$ ]]
-          revision=$(git rev-parse --verify "refs/tags/$tag^{commit}")
-          [[ "$revision" == "$expected" ]]
-          go_version=$(git show "$revision:go.mod" | sed -nE 's/^go ([0-9]+\.[0-9]+\.[0-9]+)$/\1/p')
-          [[ "$go_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
-          echo "go-version=$go_version" >> "$GITHUB_OUTPUT"
-          echo "version=${tag#v}" >> "$GITHUB_OUTPUT"
-          echo "revision=$revision" >> "$GITHUB_OUTPUT"
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: "3.14.8"
-      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
-        with:
-          go-version: ${{ steps.source.outputs.go-version }}
-          cache: false
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
-        with:
-          node-version: "26.13.1"
-      - name: Install Corepack
-        run: npm install --global corepack@0.36.0
-      - name: Build and verify an ad-hoc signed archive
-        shell: bash
-        env:
-          VERSION: ${{ steps.source.outputs.version }}
-          REVISION: ${{ steps.source.outputs.revision }}
-        run: |
-          output="$RUNNER_TEMP/macos-release"
-          python3 packaging/macos/build-release.py "$REVISION" "$VERSION" "$output"
-          cd "$output"
-          shasum -a 256 -c SHA256SUMS.macos-arm64
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: panora-v${{ steps.source.outputs.version }}-macos-arm64-adhoc
-          path: ${{ runner.temp }}/macos-release
-          if-no-files-found: error
-          compression-level: 0

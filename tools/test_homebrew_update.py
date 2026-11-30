@@ -46,7 +46,7 @@ class HomebrewUpdateTests(unittest.TestCase):
         }
         self.go_jobs = [self.job(name, "skipped") for name in updater.GO_JOBS]
         self.go_jobs.append(self.job("Determine app check scope"))
-        self.brew_jobs = [self.job("install"), self.job("archive")]
+        self.brew_jobs = [self.job("install")]
         self.reviews = [[]]
         self.merge = None
         self.stable_tag = self.tag
@@ -141,8 +141,8 @@ class HomebrewUpdateTests(unittest.TestCase):
         self.assertIsNone(self.merge)
 
     def test_checks_for_another_head_block_merge(self):
-        self.brew_jobs[1]["head_sha"] = self.base
-        with self.assertRaisesRegex(ValueError, "The archive check is missing"):
+        self.brew_jobs[0]["head_sha"] = self.base
+        with self.assertRaisesRegex(ValueError, "The install check is missing"):
             self.run_update()
         self.assertIsNone(self.merge)
 
