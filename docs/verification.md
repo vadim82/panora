@@ -84,6 +84,25 @@ local and Wallhaven playback, window and menu bar controls, Fit, login and
 reboot, replacement and removal, and following and restoring two visited
 ordinary Desktops. Full-screen Spaces and external displays remain unverified.
 
+The [v0.11.0 arm64 release](https://github.com/vadim82/panora/releases/tag/v0.11.0)
+passed an installed Wallhaven editor trial in an Apple silicon guest on
+macOS 27.2 (26B123). The archive matched its published SHA-256
+`62f1cd9414a078da5285a1b6049f64f30f203963e62b155b883d0b4a64665297`
+and the receipt for `f7c73092c2f012def6832f04134907e579479150`.
+Displays showed the single Apple Virtual display's default 1280 × 800
+point mode. The bundled geometry helper reported 2560 × 1600 backing
+pixels at 2×. **Match my screen** used 2560 × 1600 as the minimum and set
+the rule to the screen shape.
+
+**Check results** on a General-only `nature` draft showed live first-page
+thumbnails with Wallhaven-reported dimensions of 2560 × 1600 and
+2880 × 1800 among the captured samples. The settings revision, empty source
+list, and empty History matched before the check, after the check, and
+after Cancel. Reopening the draft and choosing **Add search to rotation**
+created one enabled search with the selected rating and display rules.
+History remained empty while playback was paused. This trial covered one
+scaled display and one live search.
+
 An isolated foreground service built at `dcc76a7169298de86fc745daccd45f28b95f9b1e`
 was tested on physical macOS 27.2.1 with a built-in Retina display. Active
 rotation resumed with one overdue change followed by the normal interval.
