@@ -5,6 +5,7 @@ import importlib.util
 import json
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -72,6 +73,22 @@ class StageReleaseTest(unittest.TestCase):
             PACKAGE, ARCHIVE, "SHA256SUMS", "SHA256SUMS.macos-arm64", self.mac_receipt.name,
         })
         self.assertEqual((self.destination / "SHA256SUMS").read_text(), checksum(self.arch / PACKAGE))
+
+    def test_verifies_a_mac_archive_in_place(self):
+        command = [sys.executable, str(Path(release.__file__)), "verify-macos", REVISION, VERSION, str(self.macos)]
+        originals = {path.name: path.read_bytes() for path in self.macos.iterdir()}
+        result = subprocess.run(command, capture_output=True, text=True, timeout=5)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual({path.name: path.read_bytes() for path in self.macos.iterdir()}, originals)
+
+        result = subprocess.run([*command[:3], "b" * 40, *command[4:]], capture_output=True, text=True, timeout=5)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("receipt does not match", result.stderr)
+
+        (self.macos / ARCHIVE).write_bytes(b"Corrupt archive")
+        result = subprocess.run(command, capture_output=True, text=True, timeout=5)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Checksum verification failed", result.stderr)
 
     def test_arch_checksum_list_must_match_original_receipt(self):
         package = self.arch / PACKAGE

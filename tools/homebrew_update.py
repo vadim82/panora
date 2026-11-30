@@ -150,7 +150,7 @@ def verification_problem(pr):
     head = pr["head"]["sha"]
     go_checks = {name: {"success", "skipped", "neutral"} for name in GO_JOBS}
     go_checks["Determine app check scope"] = {"success"}
-    brew_checks = {"install": {"success"}, "archive": {"success"}}
+    brew_checks = {"install": {"success"}}
     for workflow, expected in (("go.yml", go_checks), ("homebrew.yml", brew_checks)):
         runs = api(
             f"actions/workflows/{workflow}/runs", "--method", "GET",

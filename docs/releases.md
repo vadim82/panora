@@ -40,8 +40,11 @@ reuses the published GitHub release and any existing formula PR.
 The Homebrew job in **Publish release** opens a formula PR for the newest
 published stable release. The PR changes only the release tag and pinned source
 commit. The workflow reuses an existing PR on retry and checks the exact PR
-head against the generated change. After the Go workflow and the Homebrew
-install and archive checks pass, it attempts a normal protected merge. GitHub
+head against the generated change. One Apple silicon job verifies the
+published ZIP against its checksum and build receipt, checks the extracted
+bundle, and exercises the formula install and managed-service upgrade.
+The release workflow builds and smoke-tests the ZIP before publication.
+After the Go and Homebrew checks pass, the updater attempts a normal protected merge. GitHub
 still enforces branch protection, review requirements and conversation
 resolution. The Homebrew job summary links to the PR and reports any blocker.
 If CI fails, fix the failure or rerun a transiently failed check before

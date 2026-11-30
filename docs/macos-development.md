@@ -94,9 +94,10 @@ opens the PR and merges it through branch protection after verification.
 See [release preparation](releases.md#update-the-homebrew-formula) for the
 GitHub App setup and retry instructions.
 
-The PR checks build and test the formula on an Apple silicon Mac. They also
-upload the verified ad-hoc ZIP, checksum list, and build receipt for the same
-tag. After merging the formula PR, users can run `brew update` and
+One PR job builds and tests the formula on an Apple silicon Mac. It also
+downloads the published ad-hoc ZIP for the pinned tag and verifies its
+checksum, build receipt, and signed bundle. The release workflow builds
+and publishes those files. After merging the formula PR, users can run `brew update` and
 `brew upgrade panora`.
 
 ## CLI-only development
