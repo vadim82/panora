@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -39,9 +40,11 @@ func (v *Visibility) Set(open bool) uint64 {
 func (v *Visibility) current() uint64 { return v.view.Load() }
 
 type Preview struct {
-	Source, Resolution string
-	Placeholder        string
-	Data               []byte
+	Title, Source, Resolution string
+	Placeholder, History      string
+	Cursor                    int
+	Loading                   bool
+	Data                      []byte
 }
 
 type previewKey struct {
@@ -57,14 +60,24 @@ func currentPreview(status control.Status) (previewKey, Preview) {
 	if status.Current == nil {
 		return previewKey{}, Preview{Placeholder: "No wallpaper selected"}
 	}
-	info := Preview{Placeholder: "Preview unavailable"}
+	info := Preview{Placeholder: "Preview unavailable", History: status.Current.ID, Cursor: status.HistoryCursor}
 	if image := status.CurrentImage; image != nil {
+		if image.OriginalPath != "" {
+			info.Title = filepath.Base(image.OriginalPath)
+		} else if image.ProviderName != "" && image.Image != "" {
+			info.Title = image.ProviderName + " " + image.Image
+		}
 		info.Source = image.SourceName
 		if info.Source == "" {
 			info.Source = image.ProviderName
 		}
 		if dimensions := image.Dimensions; dimensions != nil && dimensions.Width > 0 && dimensions.Height > 0 {
-			info.Resolution = fmt.Sprintf("%d × %d", dimensions.Width, dimensions.Height)
+			width, height := dimensions.Width, dimensions.Height
+			divisor, remainder := width, height
+			for remainder != 0 {
+				divisor, remainder = remainder, divisor%remainder
+			}
+			info.Resolution = fmt.Sprintf("%d × %d · %d:%d", width, height, width/divisor, height/divisor)
 		}
 	}
 	return previewKey{instance: status.InstanceID, history: status.Current.ID,

@@ -2,7 +2,7 @@ package main
 
 /*
 #cgo CFLAGS: -x objective-c -fblocks
-#cgo LDFLAGS: -framework Cocoa
+#cgo LDFLAGS: -framework Cocoa -framework QuartzCore
 #include <stdlib.h>
 #include "menu.h"
 */
@@ -77,10 +77,14 @@ func updateMenu(state menubar.State) {
 	}
 	source := C.CString(state.Preview.Source)
 	defer C.free(unsafe.Pointer(source))
+	title := C.CString(state.Preview.Title)
+	defer C.free(unsafe.Pointer(title))
 	resolution := C.CString(state.Preview.Resolution)
 	defer C.free(unsafe.Pointer(resolution))
 	placeholder := C.CString(state.Preview.Placeholder)
 	defer C.free(unsafe.Pointer(placeholder))
+	acceptedHistory := C.CString(state.Preview.History)
+	defer C.free(unsafe.Pointer(acceptedHistory))
 	instance := C.CString(state.ImageTarget.Instance)
 	defer C.free(unsafe.Pointer(instance))
 	history := C.CString(state.ImageTarget.History)
@@ -88,7 +92,8 @@ func updateMenu(state menubar.State) {
 	feedback := C.CString(state.ImageFeedback)
 	defer C.free(unsafe.Pointer(feedback))
 	C.panoraUpdateMenu(message, flag(state.Previous), flag(state.Pause), flag(state.Paused), flag(state.Next), flag(state.Stop),
-		C.uint64_t(state.View), source, resolution, placeholder, unsafe.Pointer(unsafe.SliceData(state.Preview.Data)), C.size_t(len(state.Preview.Data)),
+		C.uint64_t(state.View), title, source, resolution, placeholder, acceptedHistory, C.int64_t(state.Preview.Cursor),
+		flag(state.Preview.Loading), flag(state.Busy), unsafe.Pointer(unsafe.SliceData(state.Preview.Data)), C.size_t(len(state.Preview.Data)),
 		unsafe.Pointer(unsafe.SliceData(state.PreviousThumbnail)), C.size_t(len(state.PreviousThumbnail)),
 		unsafe.Pointer(unsafe.SliceData(state.NextThumbnail)), C.size_t(len(state.NextThumbnail)),
 		flag(state.Save), flag(state.Exclude), instance, history, C.int64_t(state.ImageTarget.ImageID), feedback)

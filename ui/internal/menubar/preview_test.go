@@ -83,7 +83,8 @@ func TestPreviewOnlyReadsWhileOpenAndDiscardsDismissedReads(t *testing.T) {
 	}
 	opened := visibility.Set(true)
 	got := waitState(t, states, func(s State) bool { return s.View == opened && len(s.Preview.Data) != 0 })
-	if string(got.Preview.Data) != "reopened thumbnail" || got.Preview.Source != "Test stills" || got.Preview.Resolution != "1920 × 1080" {
+	if string(got.Preview.Data) != "reopened thumbnail" || got.Preview.Source != "Test stills" ||
+		got.Preview.Resolution != "1920 × 1080 · 16:9" || got.Preview.History != "accepted" || got.Preview.Loading {
 		t.Fatalf("got preview %+v", got.Preview)
 	}
 }

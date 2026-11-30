@@ -54,28 +54,31 @@ in Spaces, Panora reapplies its current wallpaper there. See
 The installed service shows one Panora icon in the menu bar, including when
 it starts at login. Closing the main window or pressing **⌘Q** quits the window
 app and removes it from **⌘Tab**. The menu bar popover and rotation stay
-available. Click the Panora icon to see a preview of the last wallpaper
-accepted by the service, with its source and resolution when available.
-The side cards show cached previews of Previous and Next when available.
+available. Click the Panora icon to open Cover Flow. The last accepted
+wallpaper appears in the center with its name, source, resolution and aspect
+ratio when available. Angled cards show cached Previous and Next previews.
 Previous comes from History. Next shows the prepared wallpaper or, when no
 choice is prepared, the next entry in History. Panora reads thumbnails only
 while the popover is open. A missing thumbnail leaves the corresponding button
 available whenever the service can navigate in that direction.
 
-Click **Previous** or **Next**, or press **Left Arrow** or **Right Arrow** while
+Click a side card, or press **Left Arrow** or **Right Arrow** while
 the popover has focus. The center preview and details follow the wallpaper the
-service accepts, including changes made from the app or CLI. Use **Pause
-rotation** or **Resume rotation** to control automatic playback. **Open Panora** reopens the main window, and **About Panora** shows
-its version. Press **Escape** or click outside the popover to dismiss it.
+service accepts, including changes made from the app or CLI. Accepted changes
+slide into place from their navigation direction. macOS **Reduce Motion**
+keeps the transition still. Use **Pause rotation** or **Resume rotation** to
+control automatic playback. **Open Panora** reopens the main window. Press
+**Escape** or click outside the popover to dismiss it.
 
-Use **Save** to keep a full-resolution copy of the displayed wallpaper. The
+Open **⋮** on the center card to **Save** a full-resolution copy of the wallpaper. The
 popover confirms the save or tells you when a copy already exists. Choose or
 change the destination in **Settings → Save folder**. **Exclude** keeps the
 wallpaper on the desktop and skips it in future rotation. To restore it, open
 **History → Excluded** in the main window. If the service cannot confirm an
 action, check the Save folder or **History → Excluded** before trying again.
 
-**Stop Service & Quit…** stops the service and removes its menu bar icon.
+The **⋮** menu and the menu bar icon’s context menu offer **About Panora**
+and **Stop Service & Quit…**. Stop removes the menu bar icon.
 Stopping the service from Settings or the CLI also removes the icon.
 The last wallpaper and the login preference stay in place.
 
