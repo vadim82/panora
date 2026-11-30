@@ -940,8 +940,9 @@ export function ImageSettings() {
                 </Select>
               </Field>
               {current?.saved.coverage_pause_percent !== undefined &&
-                (draft.backend === 'omarchy' ||
-                  (draft.backend === 'auto' && capabilities?.backend === 'omarchy')) && (
+                (['omarchy', 'macos'].includes(draft.backend) ||
+                  (draft.backend === 'auto' &&
+                    ['omarchy', 'macos'].includes(capabilities?.backend ?? ''))) && (
                   <Field htmlFor="coverage-pause-percent">
                     Pause video at screen coverage (%)
                     <NumberInput

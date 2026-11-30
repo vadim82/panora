@@ -4,7 +4,16 @@ import (
 	"context"
 	"fmt"
 	"time"
+
+	"github.com/vadim82/panora/internal/localfiles"
 )
+
+// An accepted still remains set when the service exits. Video is service-owned
+// and must be restored when a new desktop session is ready.
+func (s *Service) HasAcceptedLocalVideo() bool {
+	status := s.Status()
+	return !status.Uncertain && !status.SetupRequired && status.Current != nil && localfiles.IsMP4(status.Current.Path)
+}
 
 // SetDesktopWarning exposes a session observer failure through existing status
 // warnings. It does not change accepted playback or persistent user settings.

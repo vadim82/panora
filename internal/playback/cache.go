@@ -124,7 +124,7 @@ func (s *Service) materializeImage(ctx context.Context, choice playbackChoice, c
 	}
 	video := choice.identity.ProviderID == "local" && candidate.Content != nil && localfiles.IsMP4(candidate.Content.Path)
 	if video && !s.supportsLocalVideo(ctx, selection.backend) {
-		return choice, fmt.Errorf("local video wallpaper requires the Omarchy backend")
+		return choice, fmt.Errorf("the desktop backend does not support local video wallpaper")
 	}
 	if err := enabledHistoryOrigin(choice.identity, candidate, config); err != nil {
 		return choice, err
@@ -225,17 +225,34 @@ func (s *Service) materializeImage(ctx context.Context, choice playbackChoice, c
 }
 
 func (s *Service) supportsLocalVideo(ctx context.Context, backend string) bool {
+	if backend == "macos" {
+		return s.request.MacOSVideo != nil && s.request.MacOSVideo.Available()
+	}
+	if backend == "auto" && s.request.ResolveBackend != nil {
+		selected, err := s.request.ResolveBackend(ctx, backend)
+		if err != nil {
+			return false
+		}
+		if macOSLocalVideo(selected) {
+			return true
+		}
+		if _, omarchy := selected.(desktop.OmarchyBackend); !omarchy {
+			return false
+		}
+	} else if backend != "omarchy" {
+		return false
+	}
 	for _, name := range []string{"owe", "ffmpeg", "ffprobe"} {
 		if _, err := exec.LookPath(name); err != nil {
 			return false
 		}
 	}
-	if backend != "auto" || s.request.ResolveBackend == nil {
-		return backend == "omarchy"
-	}
-	selected, err := s.request.ResolveBackend(ctx, backend)
-	_, omarchy := selected.(desktop.OmarchyBackend)
-	return err == nil && omarchy
+	return true
+}
+
+func macOSLocalVideo(backend desktop.WallpaperBackend) bool {
+	mac, ok := backend.(desktop.MacOSBackend)
+	return ok && mac.SupportsLocalVideo()
 }
 
 func (s *Service) resolveOriginal(ctx context.Context, id catalog.Identity, candidate source.Candidate, config Config) (source.Content, error) {

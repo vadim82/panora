@@ -49,6 +49,11 @@ a folder or a saved Wallhaven search. When you visit another ordinary Desktop
 in Spaces, Panora reapplies its current wallpaper there. See
 [desktop integration](desktop.md#macos) for the verified Spaces scope.
 
+Local folders can include silent H.264 MP4s. The video loops on your desktop.
+Set the **Pause video at screen coverage (%)** threshold under
+**Settings → Desktop integration**. The default is 85, and 0 disables coverage
+pausing. Cover Flow and History show still previews.
+
 ## Menu bar and Settings
 
 The installed service shows one Panora icon in the menu bar, including when

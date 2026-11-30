@@ -114,7 +114,7 @@ func (c *Cache) preview(ctx context.Context, known Result, edge int) (Preview, e
 		return clonePreview(entry.preview), nil
 	}
 	if localfiles.IsMP4(known.Path) {
-		poster, err := videoPreview(ctx, file, known, digest, edge)
+		poster, err := c.videoPreview(ctx, file, known, digest, edge)
 		if err != nil {
 			return Preview{}, previewReadError(ctx, err)
 		}

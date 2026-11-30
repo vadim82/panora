@@ -111,12 +111,16 @@ file and presentation options. Desktop rendering remains with the OS or shell.
 On Omarchy, the service samples window coverage only for an active local
 video. The adapter manages the renderer pause without changing accepted
 history, the selected wallpaper, or the rotation timer.
+On macOS the service owns a native video renderer for the accepted clip.
+The helper samples display coverage, prepares a frame before acknowledging
+the apply, and removes its windows when its service pipe closes. The Go
+service keeps its existing rotation, dispatch and history ownership.
 
 | Desktop | Integration |
 | --- | --- |
 | Omarchy | `omarchy theme bg set <path>` hands the file to the shell |
 | Niri / Noctalia | `noctalia msg wallpaper-set <path>` requests a global image |
-| macOS | The [Swift helper](../tools/macos-wallpaper.swift) invokes AppKit through `panora-macos-wallpaper set <path> <fit> <upscale>` |
+| macOS | The [Swift helper](../tools/macos-wallpaper.swift) applies still images through AppKit and renders video with AVFoundation |
 
 The shared runner bounds subprocess lifetime, stdout (64 KiB), and stderr
 (4 KiB). Panora checks the adapter result before committing history.

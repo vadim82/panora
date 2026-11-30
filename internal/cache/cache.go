@@ -33,9 +33,11 @@ const (
 )
 
 type Options struct {
-	Dir       string
-	MaxImages int
-	MaxBytes  int64
+	// InspectVideo validates a private MP4 and returns its dimensions and PNG poster.
+	InspectVideo func(context.Context, string, int) (image.Point, []byte, error)
+	Dir          string
+	MaxImages    int
+	MaxBytes     int64
 }
 type Result struct {
 	Path, Hash    string
@@ -330,7 +332,7 @@ func (c *Cache) materialize(ctx context.Context, content source.Content, video b
 	if n > limit {
 		return Result{}, &Error{Stage: "decode", Code: "invalid_content", Err: fmt.Errorf("selected image exceeds the %d-byte limit", limit)}
 	}
-	bounds, ext, poster, err := inspectStagedContent(ctx, f, n, video)
+	bounds, ext, poster, err := c.inspectStagedContent(ctx, f, n, video)
 	if err != nil {
 		return Result{}, &Error{Stage: "decode", Code: "invalid_content", Err: err}
 	}

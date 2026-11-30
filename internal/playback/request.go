@@ -2,6 +2,7 @@ package playback
 
 import (
 	"context"
+	"image"
 	"log/slog"
 
 	"github.com/vadim82/panora/internal/desktop"
@@ -19,6 +20,8 @@ type Request struct {
 	SourceLogger        *slog.Logger
 	InspectCapabilities func(context.Context, string) (desktop.Capabilities, error)
 	ResolveBackend      func(context.Context, string) (desktop.WallpaperBackend, error)
+	InspectLocalVideo   func(context.Context, string, int) (image.Point, []byte, error)
+	MacOSVideo          *desktop.MacOSVideo
 }
 
 type Resolver func(context.Context) (desktop.WallpaperBackend, error)

@@ -111,7 +111,7 @@ func newService(ctx context.Context, options ServiceOptions, resolve Resolver, c
 			return nil, err
 		}
 	}
-	imageCache, err := cache.New(cache.Options{Dir: request.CachePath, MaxImages: config.Cache.MaxImages, MaxBytes: config.Cache.MaxBytes})
+	imageCache, err := cache.New(cache.Options{Dir: request.CachePath, MaxImages: config.Cache.MaxImages, MaxBytes: config.Cache.MaxBytes, InspectVideo: request.InspectLocalVideo})
 	if err != nil {
 		return nil, err
 	}
@@ -648,8 +648,8 @@ func (s *Service) applyWithPreparation(ctx, preparation context.Context, backend
 	defer func() { s.pendingImageID = 0 }()
 	options := s.request.Options
 	native, isOmarchy := backend.(desktop.OmarchyBackend)
-	if localfiles.IsMP4(choice.path) && !isOmarchy {
-		return &Error{Code: "apply_failed", Message: "local video wallpaper requires the Omarchy backend"}
+	if localfiles.IsMP4(choice.path) && !isOmarchy && !macOSLocalVideo(backend) {
+		return &Error{Code: "apply_failed", Message: "the desktop backend does not support local video wallpaper"}
 	}
 	if isOmarchy && choice.identity.ProviderID == omarchyProvider &&
 		(options.Fit == "" || options.Fit == "auto") && !options.Upscale {
