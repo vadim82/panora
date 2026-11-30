@@ -5,6 +5,7 @@ package menubar
 import (
 	"encoding/json"
 	"net/http"
+	"strconv"
 	"sync/atomic"
 	"testing"
 
@@ -130,17 +131,23 @@ func TestNeighborsDiscardInFlightPreparedSelection(t *testing.T) {
 }
 
 func TestNeighborsStayClearedAfterFailedNavigation(t *testing.T) {
-	var moved atomic.Bool
-	var reads, actionsSeen atomic.Int32
+	var moved, paused atomic.Bool
+	var reads, actionsSeen, statusReads atomic.Int32
+	status := func() control.Status {
+		value := previewStatus("first", "center")
+		if moved.Load() {
+			value = previewStatus("second", "accepted-elsewhere")
+		}
+		value.Paused = paused.Load()
+		value.PreparedNextImageID, value.PreparedNextPreviewContent = 8, "prepared"
+		return value
+	}
 	path, _ := testSocket(t, func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/v1/status":
-			status := previewStatus("first", "center")
-			if moved.Load() {
-				status = previewStatus("second", "accepted-elsewhere")
-			}
-			status.PreparedNextImageID, status.PreparedNextPreviewContent = 8, "prepared"
-			_ = json.NewEncoder(w).Encode(status)
+			value := status()
+			value.CurrentImage.SourceName = strconv.Itoa(int(statusReads.Add(1)))
+			_ = json.NewEncoder(w).Encode(value)
 		case "/v1/images/7/preview":
 			if moved.Load() {
 				emitThumbnail(w, 7, "accepted-elsewhere")
@@ -157,6 +164,9 @@ func TestNeighborsStayClearedAfterFailedNavigation(t *testing.T) {
 				Version int            `json:"version"`
 				Error   playback.Error `json:"error"`
 			}{control.APIVersion, playback.Error{Code: "busy", Message: "try again"}})
+		case "/v1/actions/pause/for-instance":
+			paused.Store(true)
+			_ = json.NewEncoder(w).Encode(status())
 		default:
 			t.Errorf("unexpected request %s", r.URL)
 		}
@@ -169,9 +179,18 @@ func TestNeighborsStayClearedAfterFailedNavigation(t *testing.T) {
 	const failure = "Panora — action could not be confirmed"
 	waitState(t, states, func(s State) bool { return s.View == view && s.Message == failure })
 	// The next status poll still reports the original accepted wallpaper.
-	afterPoll := waitState(t, states, func(s State) bool { return s.View == view })
+	lastRead := int(statusReads.Load())
+	afterPoll := waitState(t, states, func(s State) bool {
+		read, _ := strconv.Atoi(s.Preview.Source)
+		return s.View == view && read > lastRead
+	})
 	if afterPoll.Message != failure || len(afterPoll.NextThumbnail) != 0 || reads.Load() != 1 || actionsSeen.Load() != 1 {
 		t.Fatalf("failure was lost after polling: %+v; %d preview reads, %d actions", afterPoll, reads.Load(), actionsSeen.Load())
+	}
+	actions <- Pause
+	afterPause := waitState(t, states, func(s State) bool { return s.View == view && s.Paused })
+	if afterPause.Message != failure || len(afterPause.NextThumbnail) != 0 || reads.Load() != 1 {
+		t.Fatalf("pause cleared the navigation failure: %+v", afterPause)
 	}
 	moved.Store(true)
 	recovered := waitState(t, states, func(s State) bool {

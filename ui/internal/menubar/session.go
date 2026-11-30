@@ -20,6 +20,8 @@ const (
 	Next     Action = "next"
 )
 
+func (a Action) navigates() bool { return a == Previous || a == Next }
+
 type State struct {
 	Message                             string
 	View                                uint64
@@ -122,21 +124,25 @@ func (s *Session) Run(ctx context.Context, actions <-chan Action, images <-chan 
 	var imageResult <-chan string
 	var imageRequest ImageRequest
 	var imageFeedback string
+	var playbackAction, feedbackAction Action
 	var feedback, feedbackEntry string
 	var preview previewRequest
 	var neighbors neighborRequest
 	current := s.initial
 	var view uint64
-	reportFailure := func(message string, status control.Status) {
+	reportFailure := func(action Action, message string, status control.Status) {
+		if feedbackAction.navigates() && !action.navigates() {
+			return
+		}
 		key, _ := currentPreview(status)
-		feedback, feedbackEntry = message, key.history
+		feedbackAction, feedback, feedbackEntry = action, message, key.history
 	}
 	publish := func(status control.Status) {
 		current = status
 		view = visibility.current()
 		key, statePreview := currentPreview(status)
 		if feedback != "" && key.history != feedbackEntry {
-			feedback = ""
+			feedbackAction, feedback = "", ""
 		}
 		if view%2 == 0 {
 			key = previewKey{}
@@ -247,7 +253,7 @@ func (s *Session) Run(ctx context.Context, actions <-chan Action, images <-chan 
 			if err == nil && result.Stopping && result.InstanceID == s.instance {
 				return
 			}
-			reportFailure("Panora — action could not be confirmed", current)
+			reportFailure("", "Panora — action could not be confirmed", current)
 			if !refresh() {
 				return
 			}
@@ -264,14 +270,14 @@ func (s *Session) Run(ctx context.Context, actions <-chan Action, images <-chan 
 			}
 			imageFeedback = ""
 			if !menuState(status).allows(action) {
-				if action == Previous || action == Next {
-					reportFailure("Panora — wallpaper navigation unavailable", status)
+				if action.navigates() {
+					reportFailure(action, "Panora — wallpaper navigation unavailable", status)
 				}
 				publish(status)
 				continue
 			}
 			result := make(chan control.Status, 1)
-			playback = result
+			playback, playbackAction = result, action
 			worker.Go(func() {
 				response, _ := control.RequestInstance(ctx, s.socket, string(action), s.instance)
 				result <- response
@@ -308,7 +314,9 @@ func (s *Session) Run(ctx context.Context, actions <-chan Action, images <-chan 
 				}
 				worker.Go(func() { result <- s.applyImageAction(ctx, request) })
 			}
-			feedback = ""
+			if !feedbackAction.navigates() {
+				feedbackAction, feedback = "", ""
+			}
 			publish(current)
 		case outcome := <-imageResult:
 			imageResult = nil
@@ -327,11 +335,13 @@ func (s *Session) Run(ctx context.Context, actions <-chan Action, images <-chan 
 		case result := <-playback:
 			playback = nil
 			if result.InstanceID == s.instance {
-				feedback = ""
+				if playbackAction.navigates() || !feedbackAction.navigates() {
+					feedbackAction, feedback = "", ""
+				}
 				publish(result)
 				continue
 			}
-			reportFailure("Panora — action could not be confirmed", current)
+			reportFailure(playbackAction, "Panora — action could not be confirmed", current)
 			if !refresh() {
 				return
 			}
