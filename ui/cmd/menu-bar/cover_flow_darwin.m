@@ -6,14 +6,14 @@
 - (void)refreshHighlights;
 @end
 
-@interface PanoraNeighborButton : NSButton {
+@interface PanoraCoverFlowButton : NSButton {
     NSTrackingArea *_tracking;
     BOOL _hovered;
 }
 @property(nonatomic, readonly) BOOL cardEmphasized;
 @end
 
-@implementation PanoraNeighborButton
+@implementation PanoraCoverFlowButton
 - (BOOL)cardEmphasized {
     return self.enabled && (_hovered || self.window.firstResponder == self);
 }
@@ -66,13 +66,28 @@
 }
 
 - (void)drawRect:(NSRect)dirtyRect {
-    CGFloat diameter = self.isHighlighted ? 25 : self.cardEmphasized ? 31 : 28;
     NSPoint center = NSMakePoint(NSMidX(self.bounds), NSMidY(self.bounds));
+    NSColor *accent = self.cardEmphasized ? NSColor.controlAccentColor : NSColor.separatorColor;
+    if (self.tag == PanoraMore) {
+        NSRect badge = NSMakeRect(center.x - 13, center.y - 14, 26, 28);
+        NSBezierPath *background = [NSBezierPath bezierPathWithRoundedRect:badge xRadius:7 yRadius:7];
+        [NSColor.textBackgroundColor setFill];
+        [background fill];
+        [accent setStroke];
+        background.lineWidth = self.cardEmphasized ? 2 : 1;
+        [background stroke];
+        [NSColor.labelColor setFill];
+        for (NSInteger dot = -1; dot <= 1; dot++) {
+            [[NSBezierPath bezierPathWithOvalInRect:NSMakeRect(center.x - 1.25, center.y + dot * 4.5 - 1.25, 2.5, 2.5)] fill];
+        }
+        return;
+    }
+    CGFloat diameter = self.isHighlighted ? 25 : self.cardEmphasized ? 31 : 28;
     NSRect badge = NSMakeRect(center.x - diameter / 2, center.y - diameter / 2, diameter, diameter);
     NSBezierPath *circle = [NSBezierPath bezierPathWithOvalInRect:badge];
-    [NSColor.windowBackgroundColor setFill];
+    [NSColor.textBackgroundColor setFill];
     [circle fill];
-    [(self.cardEmphasized ? NSColor.controlAccentColor : NSColor.separatorColor) setStroke];
+    [accent setStroke];
     circle.lineWidth = self.cardEmphasized ? 2 : 1;
     [circle stroke];
 
@@ -104,7 +119,7 @@
     NSString *_history;
     NSInteger _cursor;
     BOOL _hasPrevious, _hasNext;
-    PanoraNeighborButton *_previousButton, *_nextButton;
+    PanoraCoverFlowButton *_previousButton, *_nextButton;
     NSButton *_actionsButton;
 }
 @end
@@ -127,8 +142,8 @@ static void changeImage(CALayer *layer, NSData **stored, NSData *data) {
     [image release];
 }
 
-static PanoraNeighborButton *neighborButton(id target, SEL action, NSInteger tag, NSString *label) {
-    PanoraNeighborButton *button = [[[PanoraNeighborButton alloc] initWithFrame:NSZeroRect] autorelease];
+static PanoraCoverFlowButton *flowButton(id target, SEL action, NSInteger tag, NSString *label) {
+    PanoraCoverFlowButton *button = [[[PanoraCoverFlowButton alloc] initWithFrame:NSZeroRect] autorelease];
     button.bordered = NO;
     button.focusRingType = NSFocusRingTypeNone;
     button.target = target;
@@ -148,6 +163,7 @@ static PanoraNeighborButton *neighborButton(id target, SEL action, NSInteger tag
 - (instancetype)initWithTarget:(id)target action:(SEL)action {
     self = [super initWithFrame:NSZeroRect];
     if (self) {
+        self.wantsLayer = YES;
         _art = [[[NSView alloc] initWithFrame:NSZeroRect] autorelease];
         _art.wantsLayer = YES;
         _art.layer.masksToBounds = YES;
@@ -158,6 +174,9 @@ static PanoraNeighborButton *neighborButton(id target, SEL action, NSInteger tag
         _left = makeCardLayer(_art.layer, kCAGravityResizeAspectFill);
         _right = makeCardLayer(_art.layer, kCAGravityResizeAspectFill);
         _center = makeCardLayer(_art.layer, kCAGravityResizeAspect);
+        // Perspective brings each side card's outside edge forward. Keep
+        // their entire surfaces behind the accepted wallpaper.
+        _center.zPosition = 80;
         _leftTint = [CALayer layer];
         _rightTint = [CALayer layer];
         [_left addSublayer:_leftTint];
@@ -169,17 +188,13 @@ static PanoraNeighborButton *neighborButton(id target, SEL action, NSInteger tag
         _placeholder.maximumNumberOfLines = 2;
         [self addSubview:_placeholder];
 
-        _previousButton = neighborButton(target, action, PanoraPrevious, @"Previous wallpaper");
-        _nextButton = neighborButton(target, action, PanoraNext, @"Next wallpaper");
+        _previousButton = flowButton(target, action, PanoraPrevious, @"Previous wallpaper");
+        _nextButton = flowButton(target, action, PanoraNext, @"Next wallpaper");
         [self addSubview:_previousButton];
         [self addSubview:_nextButton];
 
-        _actionsButton = [NSButton buttonWithTitle:@"⋮" target:target action:action];
-        _actionsButton.font = [NSFont systemFontOfSize:20 weight:NSFontWeightSemibold];
-        _actionsButton.bezelStyle = NSBezelStyleCircular;
-        _actionsButton.tag = PanoraMore;
+        _actionsButton = flowButton(target, action, PanoraMore, @"Wallpaper and app actions");
         _actionsButton.toolTip = @"Wallpaper and app actions";
-        _actionsButton.accessibilityLabel = _actionsButton.toolTip;
         [self addSubview:_actionsButton];
         [self reset];
     }
@@ -219,6 +234,7 @@ static PanoraNeighborButton *neighborButton(id target, SEL action, NSInteger tag
     [CATransaction commit];
     [_previousButton setNeedsDisplay:YES];
     [_nextButton setNeedsDisplay:YES];
+    [_actionsButton setNeedsDisplay:YES];
 }
 
 - (void)layout {

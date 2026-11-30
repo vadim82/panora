@@ -289,10 +289,19 @@ static void installMenu(void) {
     close.image = [NSImage imageWithSystemSymbolName:@"xmark" accessibilityDescription:nil];
     close.bordered = NO;
     close.toolTip = close.accessibilityLabel = @"Close popover";
-    [close.widthAnchor constraintEqualToConstant:28].active = YES;
-    NSStackView *header = [NSStackView stackViewWithViews:@[heading, close]];
-    header.orientation = NSUserInterfaceLayoutOrientationHorizontal;
-    header.alignment = NSLayoutAttributeCenterY;
+    NSView *header = [[[NSView alloc] initWithFrame:NSZeroRect] autorelease];
+    heading.translatesAutoresizingMaskIntoConstraints = NO;
+    close.translatesAutoresizingMaskIntoConstraints = NO;
+    [header addSubview:heading];
+    [header addSubview:close];
+    [NSLayoutConstraint activateConstraints:@[
+        [header.heightAnchor constraintEqualToConstant:24],
+        [heading.leadingAnchor constraintEqualToAnchor:header.leadingAnchor],
+        [heading.centerYAnchor constraintEqualToAnchor:header.centerYAnchor],
+        [close.trailingAnchor constraintEqualToAnchor:header.trailingAnchor],
+        [close.centerYAnchor constraintEqualToAnchor:header.centerYAnchor],
+        [close.widthAnchor constraintEqualToConstant:28],
+    ]];
 
     coverFlow = [[PanoraCoverFlow alloc] initWithTarget:target action:@selector(activate:)];
     [coverFlow.widthAnchor constraintEqualToConstant:contentSize.width - 24].active = YES;
