@@ -83,7 +83,7 @@ func TestStopAcknowledgedWhilePlaybackIsBlocked(t *testing.T) {
 	actions := make(chan Action, 1)
 	stops := make(chan struct{}, 1)
 	done := make(chan struct{})
-	go func() { defer close(done); session.Run(t.Context(), actions, stops, func(State) {}) }()
+	go func() { defer close(done); session.Run(t.Context(), actions, stops, NewVisibility(), func(State) {}) }()
 	actions <- Next
 	await(t, playbackStarted, "playback dispatch")
 	stops <- struct{}{}
@@ -127,7 +127,7 @@ func TestMenuSingletonAndExternalShutdown(t *testing.T) {
 	ready, done := make(chan struct{}), make(chan struct{})
 	go func() {
 		defer close(done)
-		session.Run(t.Context(), nil, nil, func(state State) {
+		session.Run(t.Context(), nil, nil, NewVisibility(), func(state State) {
 			if !state.Paused || !state.Pause || !state.Next || state.Previous || !state.Stop {
 				t.Errorf("unexpected state from paused service: %+v", state)
 			}
@@ -183,6 +183,6 @@ func TestDetachedSessionNeverActsOnAReplacementService(t *testing.T) {
 	replacement.Store(true)
 	actions <- Next
 	done := make(chan struct{})
-	go func() { defer close(done); session.Run(t.Context(), actions, nil, func(State) {}) }()
+	go func() { defer close(done); session.Run(t.Context(), actions, nil, NewVisibility(), func(State) {}) }()
 	await(t, done, "stale menu exit")
 }

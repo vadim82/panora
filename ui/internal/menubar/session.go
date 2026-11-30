@@ -22,6 +22,8 @@ const (
 
 type State struct {
 	Message                             string
+	View                                uint64
+	Preview                             Preview
 	Previous, Next, Pause, Paused, Stop bool
 }
 
@@ -102,7 +104,7 @@ func (s *Session) status(ctx context.Context) (control.Status, error) {
 
 // Run observes a single service. Stop uses a separate channel so an explicit
 // shutdown can interrupt a slow playback action. Mutations are never replayed.
-func (s *Session) Run(ctx context.Context, actions <-chan Action, stops <-chan struct{}, update func(State)) {
+func (s *Session) Run(ctx context.Context, actions <-chan Action, stops <-chan struct{}, visibility *Visibility, update func(State)) {
 	ctx, cancel := context.WithCancel(ctx)
 	var worker sync.WaitGroup
 	defer func() {
@@ -112,8 +114,30 @@ func (s *Session) Run(ctx context.Context, actions <-chan Action, stops <-chan s
 
 	var playback <-chan control.Status
 	var confirmFailed bool
+	var preview previewRequest
+	current := s.initial
+	var view uint64
 	publish := func(status control.Status) {
+		current = status
+		view = visibility.current()
+		key, statePreview := currentPreview(status)
+		if view%2 == 0 {
+			key = previewKey{}
+			statePreview = Preview{}
+		}
+		if preview.view != view || preview.key != key {
+			preview.stop()
+			preview = previewRequest{view: view, key: key}
+			if key.valid() {
+				preview.start(ctx, s, visibility, &worker)
+			}
+		}
+		if preview.result != nil {
+			statePreview.Placeholder = "Loading preview…"
+		}
+		statePreview.Data = preview.data
 		state := menuState(status)
+		state.View, state.Preview = view, statePreview
 		if playback != nil {
 			state.Previous, state.Next, state.Pause = false, false, false
 			state.Message = "Panora — operation in progress"
@@ -139,6 +163,24 @@ func (s *Session) Run(ctx context.Context, actions <-chan Action, stops <-chan s
 		select {
 		case <-ctx.Done():
 			return
+		case <-visibility.changed:
+			// Confirm the accepted entry before beginning an open generation.
+			// A dismissal cancels its thumbnail request without a socket call.
+			if visibility.current()%2 == 0 {
+				publish(current)
+			} else if !refresh() {
+				return
+			}
+		case result := <-preview.result:
+			preview.result = nil
+			if view != visibility.current() {
+				continue
+			}
+			if result.detached {
+				return
+			}
+			preview.data = result.data
+			publish(current)
 		case <-ticker.C:
 			confirmFailed = false
 			if !refresh() {
@@ -152,7 +194,7 @@ func (s *Session) Run(ctx context.Context, actions <-chan Action, stops <-chan s
 			if ctx.Err() != nil {
 				return
 			}
-			update(State{Message: "Panora — stopping service"})
+			update(State{Message: "Panora — stopping service", View: view})
 			// The service signals its companion immediately after flushing
 			// the acknowledgement. Give this read time to finish on SIGTERM.
 			stopCtx, stopCancel := context.WithTimeout(context.WithoutCancel(ctx), time.Second)

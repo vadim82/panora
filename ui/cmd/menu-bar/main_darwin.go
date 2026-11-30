@@ -26,6 +26,7 @@ func init() { runtime.LockOSThread() }
 
 var actions = make(chan menubar.Action, 1)
 var stops = make(chan struct{}, 1)
+var visibility = menubar.NewVisibility()
 
 func main() {
 	socket := flag.String("socket", "", "private Panora service socket")
@@ -55,7 +56,7 @@ func run(socket, instance string) error {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		session.Run(ctx, actions, stops, updateMenu)
+		session.Run(ctx, actions, stops, visibility, updateMenu)
 		C.panoraQuitMenu()
 	}()
 	C.panoraRunMenu()
@@ -73,7 +74,19 @@ func updateMenu(state menubar.State) {
 		}
 		return 0
 	}
-	C.panoraUpdateMenu(message, flag(state.Previous), flag(state.Pause), flag(state.Paused), flag(state.Next), flag(state.Stop))
+	source := C.CString(state.Preview.Source)
+	defer C.free(unsafe.Pointer(source))
+	resolution := C.CString(state.Preview.Resolution)
+	defer C.free(unsafe.Pointer(resolution))
+	placeholder := C.CString(state.Preview.Placeholder)
+	defer C.free(unsafe.Pointer(placeholder))
+	C.panoraUpdateMenu(message, flag(state.Previous), flag(state.Pause), flag(state.Paused), flag(state.Next), flag(state.Stop),
+		C.uint64_t(state.View), source, resolution, placeholder, unsafe.Pointer(unsafe.SliceData(state.Preview.Data)), C.size_t(len(state.Preview.Data)))
+}
+
+//export panoraMenuVisibility
+func panoraMenuVisibility(open C.int) C.uint64_t {
+	return C.uint64_t(visibility.Set(open != 0))
 }
 
 //export panoraMenuAction
