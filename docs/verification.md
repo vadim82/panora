@@ -3,6 +3,23 @@
 See [platform status](status.md), [development checks](../CONTRIBUTING.md#run-checks)
 and [installed release checks](installed-release-checklist.md).
 
+## Ubuntu
+
+An amd64 Ubuntu Desktop 26.04.1 guest ran GNOME Shell 50.1 on Wayland
+with one virtual display and kernel 7.0.0-44-generic. The trial used the Ubuntu
+.deb, with the reviewed package built from
+[`e5864b68b07f`](https://github.com/vadim82/panora/commit/e5864b68b07fb73ee9b6f29c6a9ca53b866d5a11).
+
+| Area | Verified scope |
+| --- | --- |
+| Static wallpaper | The desktop launcher opened Panora and started its packaged user service. Guest frame captures confirmed manual and timed changes after the window closed and the same wallpaper in both GNOME appearance modes. GSettings readback confirmed both URI slots for the selected still. |
+| Login and wake | Startup was disabled on a fresh install. After enabling it, a new GNOME Wayland login started a new Panora instance and retained its pause, selection, and history. A virtual deep suspend and QEMU wake preserved the running service, pause, selection, and history. |
+| Package lifecycle | APT upgraded the running stock unit to a new process with the same configuration and login preference. Removal stopped the packaged process and preserved preferences, history, and source files. |
+
+A Wallhaven retry persistence timeout under concurrent disk load stopped
+playback on one guest trial. Local rotation on that guest passed with the
+test search disabled. [Follow-up](https://github.com/vadim82/panora/issues/141)
+
 ## Omarchy and Linux
 
 | Area | Verified scope |
