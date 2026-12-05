@@ -29,10 +29,9 @@ macOS ZIP is an ad-hoc signed preview. Its receipt and draft notes record the
 minimum macOS version, and Gatekeeper may block the download.
 
 Open **Actions → Publish release → Run workflow**. Select `main` and enter
-the tag as `vX.Y.Z`. The workflow publishes the reviewed draft and updates
-Homebrew and the signed pacman repository in parallel. Open the run to see
-the outcome for both channels. Publishing a stable draft from the GitHub
-release page also starts both updates.
+the tag as `vX.Y.Z`. The workflow publishes the draft, updates Homebrew,
+and deploys the signed APT and pacman repositories together on GitHub Pages.
+Publishing a stable draft from the GitHub release page starts the same updates.
 
 To retry, run **Publish release** again with the same tag. The workflow
 reuses the published GitHub release and any existing formula PR.
@@ -93,3 +92,21 @@ allow existing users time to reimport the updated certificate. Replace the
 `PANORA_PACMAN_SIGNING_SUBKEY` environment secret and
 `PANORA_PACMAN_SIGNING_FINGERPRINT` environment variable together. Verify
 the new subkey by dispatching the workflow against the current release.
+
+## Publish signed APT updates
+
+The APT job verifies the release’s exact .deb, checksum and build receipt before
+signing the `resolute` index. The repository lists earlier packages for
+[downgrades](ubuntu.md#upgrade-and-remove). An older release cannot replace
+the current index.
+
+Keep the archive’s primary key offline. The `apt-signing` environment stores
+the dedicated signing subkey in `PANORA_APT_SIGNING_SUBKEY`, its passphrase in
+`PANORA_APT_SIGNING_PASSPHRASE`, and the subkey fingerprint in the
+`PANORA_APT_SIGNING_FINGERPRINT` variable. The public certificate lives in
+[`packaging/ubuntu/panora-archive-key.asc`](../packaging/ubuntu/panora-archive-key.asc).
+Add the replacement subkey to the public certificate while the old subkey
+still signs the index. Merge the certificate and dispatch **Publish release**
+for the current tag. Give users time to refresh their keyring, then change the
+environment credentials and dispatch again. Keep both public subkeys in the
+certificate so the publisher can verify the previous index.

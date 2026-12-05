@@ -79,7 +79,7 @@ def macos_assets(macos, revision, version, staged=None):
         (staged / receipts[0].name).write_text(json.dumps(receipt, indent=2, sort_keys=True) + "\n")
 
 
-def ubuntu_assets(ubuntu, revision, version, staged):
+def ubuntu_assets(ubuntu, revision, version, staged=None):
     name = f"panora_{version}-1_amd64.deb"
     receipt_name = "RELEASE-RECEIPT.ubuntu-amd64.txt"
     receipt = (ubuntu / receipt_name).read_text()
@@ -99,8 +99,10 @@ def ubuntu_assets(ubuntu, revision, version, staged):
     checksums = (ubuntu / checksum_name).read_text().splitlines()
     if len(checksums) != 1:
         raise RuntimeError(f"Expected one checksum for {name} in {checksum_name}.")
-    package = staged / name
-    shutil.copyfile(ubuntu / name, package)
+    package = ubuntu / name
+    if staged is not None:
+        shutil.copyfile(package, staged / name)
+        package = staged / name
     checksum_line = verify_checksum(package, checksums)
     metadata = subprocess.run(
         ["dpkg-deb", "-f", str(package), "Package", "Version", "Architecture", "X-Panora-Revision"],
@@ -110,8 +112,9 @@ def ubuntu_assets(ubuntu, revision, version, staged):
         "Architecture: amd64", "Package: panora", f"Version: {version}-1", f"X-Panora-Revision: {revision}",
     ]:
         raise RuntimeError(f"The Ubuntu package metadata does not match {name}.")
-    (staged / checksum_name).write_text(checksum_line)
-    (staged / receipt_name).write_text(receipt)
+    if staged is not None:
+        (staged / checksum_name).write_text(checksum_line)
+        (staged / receipt_name).write_text(receipt)
 
 
 def stage_release(root, revision, version, arch, macos, ubuntu, destination):
@@ -136,24 +139,25 @@ def stage_release(root, revision, version, arch, macos, ubuntu, destination):
     return revision
 
 
-def verify_macos():
-    parser = argparse.ArgumentParser(prog="stage-release.py verify-macos")
+def verify_platform(platform, verify):
+    parser = argparse.ArgumentParser(prog=f"stage-release.py {sys.argv[1]}")
     parser.add_argument("revision")
     parser.add_argument("version")
-    parser.add_argument("macos", type=Path)
+    parser.add_argument("directory", type=Path)
     options = parser.parse_args(sys.argv[2:])
     if not re.fullmatch(r"[a-f0-9]{40}", options.revision) or not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", options.version):
         parser.error("Provide the full source commit and release version.")
     try:
-        macos_assets(options.macos, options.revision, options.version)
-    except (RuntimeError, OSError, KeyError, TypeError, ValueError) as error:
-        parser.exit(1, f"Panora macOS release verification failed: {error}\n")
-    print(f"Verified the macOS archive and receipt for Panora v{options.version} from {options.revision}.")
+        verify(options.directory, options.revision, options.version)
+    except (RuntimeError, OSError, subprocess.SubprocessError, KeyError, TypeError, ValueError) as error:
+        parser.exit(1, f"Panora {platform} release verification failed: {error}\n")
+    print(f"Verified Panora v{options.version} {platform} assets from {options.revision}.")
 
 
 def main():
-    if sys.argv[1:2] == ["verify-macos"]:
-        verify_macos()
+    verifiers = {"verify-macos": ("macOS", macos_assets), "verify-ubuntu": ("ubuntu", ubuntu_assets)}
+    if len(sys.argv) > 1 and (verifier := verifiers.get(sys.argv[1])):
+        verify_platform(*verifier)
         return
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("revision")
