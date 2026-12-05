@@ -36,7 +36,7 @@ func main() {
 	path, err := control.SocketPath(*socket)
 	if err != nil && !socketExplicit && (*about || installedLinuxClient()) {
 		// Display the runtime failure without selecting a substitute socket.
-		err = runDesktop("", nil, fmt.Sprintf("%s. Reopen Panora from a ready Omarchy session.", err), *about)
+		err = runDesktop("", nil, fmt.Sprintf("%s. Reopen Panora after your desktop session is ready.", err), *about)
 	} else if err == nil {
 		manager, managerErr := managedService(path, socketExplicit)
 		startupError := ""

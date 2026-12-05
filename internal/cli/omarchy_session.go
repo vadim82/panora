@@ -15,12 +15,16 @@ import (
 )
 
 func waitForOmarchySession(ctx context.Context, limit time.Duration) error {
+	return waitForDesktopSession(ctx, limit, checkOmarchySession)
+}
+
+func waitForDesktopSession(ctx context.Context, limit time.Duration, check func(context.Context) error) error {
 	wait, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
 	ticker := time.NewTicker(200 * time.Millisecond)
 	defer ticker.Stop()
 	for {
-		err := checkOmarchySession(wait)
+		err := check(wait)
 		if err == nil {
 			return nil
 		}

@@ -54,10 +54,12 @@ manual navigation and background discovery continue. Resume and successful
 manual changes start a fresh interval.
 
 For installed service lifecycle and logs, see
-[Omarchy](arch.md#install-upgrade-and-remove) and
+[Omarchy](arch.md#install-upgrade-and-remove), [Ubuntu](ubuntu.md), and
 [macOS](macos.md#background-service-controls). The installed Omarchy service uses
 `--omarchy-session` to wait for the graphical socket and background handler and
 to seed the active theme source when the default config is missing.
+The Ubuntu unit uses `--gnome-session` to wait for GNOME Shell and writable
+wallpaper settings.
 `--pause-for-setup` starts paused when no inputs are enabled. `--log-file
 /absolute/private/service.log` keeps up to 1 MiB each in the current and previous
 log. It requires private files and rejects symlinks.

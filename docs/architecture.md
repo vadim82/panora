@@ -102,6 +102,15 @@ for the shared locks to drain. Each service cancels its own startup or playback
 and releases its lock after cleanup. An admission concurrent with removal
 must acquire the lock and verify a live link after installing its watch.
 
+## Installed Ubuntu service lifecycle
+
+The Ubuntu package supplies a unit for stock GNOME Wayland with the same
+systemd manager, private socket, and package lifetime guard as Omarchy.
+The unit waits for GNOME Shell and both writable wallpaper slots before it
+reports readiness. Login enablement is per user and off by default. Debian
+maintainer scripts reload live user managers, refresh a running stock service
+on upgrade, and drain packaged playback when the package is removed.
+
 ## Desktop adapter commands
 
 Adapters implement the Go `WallpaperBackend` interface under
@@ -119,6 +128,7 @@ service keeps its existing rotation, dispatch and history ownership.
 | Desktop | Integration |
 | --- | --- |
 | Omarchy | `omarchy theme bg set <path>` hands the file to the shell |
+| GNOME | GSettings applies a local file URI to both appearance slots and reads them back |
 | Niri / Noctalia | `noctalia msg wallpaper-set <path>` requests a global image |
 | macOS | The [Swift helper](../tools/macos-wallpaper.swift) applies still images through AppKit and renders video with AVFoundation |
 

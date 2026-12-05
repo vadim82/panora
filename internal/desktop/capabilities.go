@@ -125,6 +125,9 @@ func inspectCapabilities(ctx context.Context, name string, options []Selection, 
 	case "noctalia":
 		result.Geometry = unsupportedGeometry("Noctalia display geometry is not exposed by this adapter")
 		result.Presentations = []PresentationCapability{{Fit: "auto", Available: true}, {Fit: "contain", Reason: "presentation is controlled by Noctalia settings"}, {Fit: "crop", Reason: "presentation is controlled by Noctalia settings"}}
+	case "gnome":
+		result.Geometry = unsupportedGeometry("GNOME display geometry is not exposed by this adapter")
+		result.Presentations = []PresentationCapability{{Fit: "auto", Available: true}, {Fit: "contain", Reason: "presentation is controlled by GNOME settings"}, {Fit: "crop", Reason: "presentation is controlled by GNOME settings"}}
 	case "macos":
 		result.AssignmentScope = "all_connected_screens_current_spaces"
 		queryCtx, cancel := context.WithTimeout(ctx, 3*time.Second)

@@ -207,7 +207,7 @@ func TestDesktopConfigDefaultsAndValidation(t *testing.T) {
 	if err != nil || config.Desktop.Backend != "auto" || config.Desktop.Fit != "auto" || config.Desktop.Upscale {
 		t.Fatalf("desktop defaults: %+v %v", config.Desktop, err)
 	}
-	for _, backend := range []string{"auto", "omarchy", "noctalia", "macos"} {
+	for _, backend := range []string{"auto", "omarchy", "noctalia", "gnome", "macos"} {
 		config, _, err = LoadConfig(writeConfigBody(t, base+"\n[desktop]\nbackend="+strconv.Quote(backend)+"\nfit='contain'\nupscale=true\n"))
 		if err != nil || config.Desktop.Backend != backend || !config.Desktop.Upscale {
 			t.Fatalf("desktop settings: %+v %v", config.Desktop, err)

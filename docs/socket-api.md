@@ -120,7 +120,8 @@ to three seconds, command output is bounded, and child processes are joined.
 Detected displays include name, native width/height, scale and transform. At most
 32 active displays with bounded names are returned. Multiple Omarchy displays
 are ambiguous as a single target, while native global crop remains available.
-Noctalia returns unsupported geometry instead of invented sizes. macOS reports
+GNOME and Noctalia return unsupported geometry. GNOME exposes Automatic
+presentation and one global still image across the light and dark settings. macOS reports
 oriented full-frame backing pixels through the companion helper, with scale
 reported separately. Multiple displays remain ambiguous for Match monitor. macOS
 scope is connected screens in current Spaces; other Spaces remain unverified.

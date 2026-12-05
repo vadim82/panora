@@ -10,6 +10,11 @@ fi
 unit=panora.service
 fragment=/usr/lib/systemd/user/$unit
 executable=/usr/bin/panora
+session_flag=${1:---omarchy-session}
+case "$session_flag" in
+  --omarchy-session|--gnome-session) ;;
+  *) exit 2 ;;
+esac
 
 # Arch's 30-systemd-daemon-reload-user hook reloaded the live managers.
 if ! managers=$(timeout -k 1s 5s systemctl --system --no-pager --no-ask-password \
@@ -38,7 +43,7 @@ while read -r manager _; do
   if [[ ${stock[Id]-} != "$unit" || ${stock[ActiveState]-} != active || ${stock[LoadState]-} != loaded ||
     ${stock[FragmentPath]-} != "$fragment" || ${stock[DropInPaths]-unknown} != '' ||
     ${stock[NeedDaemonReload]-} != no ||
-    ${stock[ExecStart]-} != "{ path=$executable ; argv[]=$executable serve --pause-for-setup --omarchy-session ; "* ]]; then
+    ${stock[ExecStart]-} != "{ path=$executable ; argv[]=$executable serve --pause-for-setup $session_flag ; "* ]]; then
     continue
   fi
 

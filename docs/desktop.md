@@ -51,6 +51,16 @@ shortcuts, bar restart/reconnect, theme retints and handoff, and attended
 suspend/resume. See [verification](verification.md) for fixture and hardware
 boundaries and [status](status.md) for installed coverage.
 
+## GNOME on Ubuntu
+
+Panora checks for GNOME Shell on the session bus and checks whether both
+wallpaper settings are writable. It sets and reads back `picture-uri` and
+`picture-uri-dark` for the same cached still image. A failed or unconfirmed
+write uses the existing uncertain-apply recovery. GNOME controls picture
+placement. Panora exposes Automatic presentation and global assignment.
+
+See [Ubuntu installation and startup](ubuntu.md).
+
 ## Noctalia
 
 On Niri with Noctalia, Panora requests a global image through Noctalia IPC.

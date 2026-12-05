@@ -104,6 +104,44 @@ jobs:
           if-no-files-found: error
           compression-level: 0
 
+  ubuntu:
+    name: Build Ubuntu 26.04 package
+    needs: validate
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    container: ubuntu@sha256:59ece4bf6b7ecc5850550e13c2703fd252715fa4b0108bddb402651f68274c4c
+    env:
+      VERSION: ${{ inputs.version }}
+    steps:
+      - name: Install package build dependencies
+        run: |
+          apt-get update
+          apt-get install --no-install-recommends -y ca-certificates git build-essential \
+            pkg-config libgtk-3-dev libwebkit2gtk-4.1-dev desktop-file-utils dpkg-dev
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version-file: go.mod
+          cache: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: "26.13.1"
+      - name: Build and verify the Ubuntu package
+        shell: bash
+        run: |
+          npm install --global corepack@0.36.0
+          packaging/ubuntu/build-release "$VERSION" "$RUNNER_TEMP/ubuntu-release"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ubuntu-release
+          path: ${{ runner.temp }}/ubuntu-release
+          if-no-files-found: error
+          compression-level: 0
+
   macos:
     name: Build Apple silicon preview
     needs: validate
@@ -142,8 +180,8 @@ jobs:
           compression-level: 0
 
   stage:
-    name: Verify both platforms and stage a release
-    needs: [arch, macos]
+    name: Verify all platforms and stage a release
+    needs: [arch, ubuntu, macos]
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -164,21 +202,41 @@ jobs:
         with:
           name: macos-release
           path: ${{ runner.temp }}/macos-release
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ubuntu-release
+          path: ${{ runner.temp }}/ubuntu-release
       - name: Stage the release assets and notes
         shell: bash
         run: |
           arch="$RUNNER_TEMP/arch-release"
+          ubuntu="$RUNNER_TEMP/ubuntu-release"
           release="$RUNNER_TEMP/release"
           python3 packaging/stage-release.py "$GITHUB_SHA" "$VERSION" \
             "$arch" "$RUNNER_TEMP/macos-release" "$release"
           cp "$arch/panora-$GITHUB_SHA.tar.gz" "$release/"
           cp "$arch/RELEASE-RECEIPT.txt" "$release/RELEASE-RECEIPT.arch-x86_64.txt"
+          deb="panora_${VERSION}-1_amd64.deb"
+          receipt=RELEASE-RECEIPT.ubuntu-amd64.txt
+          (
+            cd "$ubuntu"
+            grep -Fx "Revision: $GITHUB_SHA" "$receipt"
+            grep -Fx "Modified: false" "$receipt"
+            grep -Fx "Version: $VERSION" "$receipt"
+            grep -Fx "Artifact: $deb" "$receipt"
+            sha256sum -c SHA256SUMS.ubuntu-amd64
+            [[ $(dpkg-deb -f "$deb" Package) == panora ]]
+            [[ $(dpkg-deb -f "$deb" Architecture) == amd64 ]]
+            [[ $(dpkg-deb -f "$deb" Version) == "$VERSION-1" ]]
+          )
+          cp "$ubuntu/$deb" "$ubuntu/$receipt" "$ubuntu/SHA256SUMS.ubuntu-amd64" "$release/"
           minimum=$(jq -er '.release.minimum_macos' "$release/RELEASE-RECEIPT.macos-arm64.json")
           [[ "$minimum" =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?$ ]]
           cat > "$release/release-notes.md" <<EOF
           ## Downloads
 
           - **Omarchy on Arch x86-64.** Install the Arch package with pacman.
+          - **Ubuntu Desktop 26.04 LTS amd64 (GNOME Wayland).** Install the .deb with APT.
           - **Apple silicon preview.** Requires macOS $minimum or newer. The ZIP uses ad-hoc signing and has no Apple notarization. Gatekeeper may block it. The Homebrew formula builds Panora from source.
 
           Check the SHA-256 list for your platform before installing.
@@ -213,11 +271,13 @@ jobs:
           package="panora-$VERSION-1-x86_64.pkg.tar.zst"
           source="panora-$GITHUB_SHA.tar.gz"
           macos="panora-v$VERSION-${GITHUB_SHA:0:12}-macos-arm64-adhoc.zip"
+          deb="panora_${VERSION}-1_amd64.deb"
           receipt=RELEASE-RECEIPT.arch-x86_64.txt
           grep -Fx "Revision: $GITHUB_SHA" "$receipt"
           grep -Fx "Artifact: $package" "$receipt"
           sha256sum -c SHA256SUMS
           sha256sum -c SHA256SUMS.macos-arm64
+          sha256sum -c SHA256SUMS.ubuntu-amd64
           awk -v source="$source" '$2 == source' "$receipt" | sha256sum -c -
           refs=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/v$VERSION" \
             --jq '.[].ref')
@@ -226,6 +286,7 @@ jobs:
             exit 1
           fi
           gh release create "v$VERSION" "$package" "$source" SHA256SUMS "$receipt" \
+            "$deb" SHA256SUMS.ubuntu-amd64 RELEASE-RECEIPT.ubuntu-amd64.txt \
             "$macos" SHA256SUMS.macos-arm64 RELEASE-RECEIPT.macos-arm64.json \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft \
             --title "Panora v$VERSION" --notes-file release-notes.md --generate-notes

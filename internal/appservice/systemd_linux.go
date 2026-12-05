@@ -156,7 +156,7 @@ func (job systemdJob) failure() string {
 		return message + " See the Panora user journal."
 	}
 	if job.result == "dependency" {
-		return "The graphical user session is unavailable. Open Panora after the Omarchy shell is ready."
+		return "The graphical user session is unavailable. Open Panora after your desktop is ready."
 	}
 	return "Panora did not start. Check the Panora user journal for the startup error."
 }
@@ -195,7 +195,7 @@ func (m *SystemdManager) start(ctx context.Context, previous string) (State, err
 			return current.state, fmt.Errorf("could not verify the graphical user session: %w", err)
 		}
 		if strings.TrimSpace(string(graphical)) != "active" {
-			return current.state, fmt.Errorf("graphical-session.target is inactive; open Panora after your Omarchy session is ready")
+			return current.state, fmt.Errorf("graphical-session.target is inactive; open Panora after your desktop is ready")
 		}
 		// The named job is not starting. A separate process that already has
 		// the socket lock may still be opening its API.
