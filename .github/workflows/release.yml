@@ -132,6 +132,10 @@ jobs:
           node-version: "26.13.1"
       - name: Build and verify the Ubuntu package
         shell: bash
+        env:
+          GIT_CONFIG_COUNT: "1"
+          GIT_CONFIG_KEY_0: safe.directory
+          GIT_CONFIG_VALUE_0: ${{ github.workspace }}
         run: |
           npm install --global corepack@0.36.0
           packaging/ubuntu/build-release "$VERSION" "$RUNNER_TEMP/ubuntu-release"
