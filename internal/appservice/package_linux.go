@@ -16,7 +16,7 @@ const linuxPackageMarker = "/var/lib/panora-package-lifetime"
 // LinuxPackageContext binds only the process launched by the stock unit to the
 // installed package. Drop-ins and foreground instances retain their own lifetime.
 func LinuxPackageContext(ctx context.Context) (context.Context, func(), error) {
-	if (os.Getenv("PANORA_ARCH_UNIT") != systemdFragment && os.Getenv("PANORA_DEB_UNIT") != systemdFragment) ||
+	if (os.Getenv("PANORA_ARCH_UNIT") != systemdFragment && os.Getenv("PANORA_PACKAGE_UNIT") != systemdFragment) ||
 		os.Getenv("SYSTEMD_EXEC_PID") != strconv.Itoa(os.Getpid()) {
 		return ctx, func() {}, nil
 	}

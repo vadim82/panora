@@ -7,7 +7,7 @@ Requisite=graphical-session.target
 [Service]
 Type=notify
 ExecStart=/usr/bin/panora serve --pause-for-setup --gnome-session
-Environment=PANORA_DEB_UNIT=%y
+Environment=PANORA_PACKAGE_UNIT=%y
 NotifyAccess=main
 Restart=no
 TimeoutStartSec=18s

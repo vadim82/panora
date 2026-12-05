@@ -10,12 +10,8 @@ mkdir -p "$2"
 output=$(realpath "$2")
 cd "$(dirname "$0")/../.."
 
-if [[ $(dpkg --print-architecture) != amd64 ]]; then
-    echo 'Build the Ubuntu package in an Ubuntu 26.04 amd64 environment.' >&2
-    exit 1
-fi
 . /etc/os-release
-if [[ $ID != ubuntu || $VERSION_ID != 26.04 ]]; then
+if [[ $ID != ubuntu || ${VERSION_ID:-} != 26.04 || $(dpkg --print-architecture) != amd64 ]]; then
     echo 'Build the Ubuntu package in an Ubuntu 26.04 amd64 environment.' >&2
     exit 1
 fi
@@ -65,22 +61,25 @@ for script in postinst postrm; do
 done
 
 mkdir "$stage/debian"
-cat >"$stage/debian/control" <<'EOF'
+maintainer='Panora maintainers <1355112+vadim82@users.noreply.github.com>'
+cat >"$stage/debian/control" <<EOF
 Source: panora
-Section: utils
-Priority: optional
-Maintainer: Panora maintainers <1355112+vadim82@users.noreply.github.com>
+Maintainer: $maintainer
 
 Package: panora
 Architecture: amd64
 Description: Desktop wallpaper rotation
 EOF
 linked_deps=$(cd "$stage" && dpkg-shlibdeps -O -e"$package/usr/bin/panora-ui")
-sed -n '1,/^$/p' "$stage/debian/control" | sed '/^Source:/d; /^$/d' >"$package/DEBIAN/control"
-cat >>"$package/DEBIAN/control" <<EOF
+installed_size=$(du -ks "$package/usr" | cut -f1)
+cat >"$package/DEBIAN/control" <<EOF
 Package: panora
 Version: $version-1
+Section: utils
+Priority: optional
 Architecture: amd64
+Maintainer: $maintainer
+Installed-Size: $installed_size
 Depends: ${linked_deps#shlibs:Depends=}, ca-certificates, dconf-gsettings-backend, gsettings-desktop-schemas, init-system-helpers (>= 1.69), libglib2.0-bin, systemd, util-linux, xdg-utils
 Homepage: https://github.com/vadim82/panora
 Description: Desktop wallpaper rotation for GNOME

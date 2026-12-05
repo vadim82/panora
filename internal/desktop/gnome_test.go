@@ -43,6 +43,12 @@ esac`,
 	if entries, err := os.ReadDir(dir); err != nil || len(entries) != 0 {
 		t.Fatalf("probe wrote settings: %v, %v", entries, err)
 	}
+	capabilities, err := InspectCapabilities(t.Context(), "gnome")
+	if err != nil || capabilities.Backend != "gnome" || capabilities.Geometry.State != "unsupported" ||
+		capabilities.IndependentOutputs || len(capabilities.Presentations) != 3 ||
+		!capabilities.Presentations[0].Available || capabilities.Presentations[1].Available || capabilities.Presentations[2].Available {
+		t.Fatalf("unexpected GNOME capabilities: %+v, %v", capabilities, err)
+	}
 	t.Setenv("PANORA_GNOME_OWNER", "false")
 	if err := backend.Probe(t.Context()); err == nil || !strings.Contains(err.Error(), "not running") {
 		t.Fatalf("accepted a session without GNOME Shell: %v", err)

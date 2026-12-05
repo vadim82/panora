@@ -24,6 +24,19 @@ service identity and background handler before testing. Record observations
 at the boundary they establish. An accepted setter call and a visible
 wallpaper are separate observations.
 
+### Headless Ubuntu guest
+
+Start from a [verified Ubuntu Desktop installer](https://documentation.ubuntu.com/security/software-integrity/image-verification/)
+for 26.04 LTS amd64. Use a dedicated guest disk and GNOME Wayland session.
+Install the checksummed .deb through APT, open Panora from the launcher, and
+start a rotation from synthetic stills with visibly distinct colors. Capture
+guest frames across Next, timed rotation, window close, and light/dark changes.
+Read both `org.gnome.desktop.background` URI settings to confirm acceptance
+independently of the frame capture. Verify opt-in startup across actual
+graphical sessions and check that upgrade and removal preserve the source
+folder and user data. Record whether the virtual hardware supports suspend
+before reporting any wake result.
+
 ### Headless Omarchy guest
 
 Use a signature-verified Arch bootstrap and signed packages to provision a
