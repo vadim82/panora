@@ -89,10 +89,9 @@ for upgrades and removal.
 
 ### Download from GitHub Releases
 
-Download the ad-hoc signed preview from
-[GitHub Releases](https://github.com/vadim82/panora/releases/latest) for Apple
-silicon Macs running macOS 26.7.2 or later. The release notes explain the
-checksum and what to expect from Gatekeeper when opening the preview.
+Download the ad-hoc signed preview for Apple silicon. The release notes list
+the minimum macOS version, checksum and Gatekeeper behavior.
+[Latest release](https://github.com/vadim82/panora/releases/latest)
 
 For local development, see [building `Panora.app` from source](docs/macos-development.md#build-and-install).
 
