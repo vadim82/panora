@@ -116,6 +116,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment: pacman-signing
+    outputs:
+      pages_revision: ${{ steps.save.outputs.revision }}
     permissions:
       contents: write
     env:
@@ -178,7 +180,8 @@ jobs:
               bash /stage-pacman-repository \
                 "/release/panora-${TAG#v}-1-x86_64.pkg.tar.zst" /site "$SIGNING_FINGERPRINT"
             '
-      - name: Save the signed repository
+      - name: Save the signed pacman repository
+        id: save
         shell: bash
         run: |
           cp -R "$RUNNER_TEMP/site/arch/x86_64/." pages/arch/x86_64/
@@ -189,13 +192,91 @@ jobs:
               commit -m "Publish Panora $TAG to the pacman repository"
             git -C pages push origin HEAD:refs/heads/gh-pages
           fi
+          printf 'revision=%s\n' "$(git -C pages rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+  apt:
+    name: Stage signed APT repository
+    needs: [release, stage]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: apt-signing
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ needs.release.outputs.tag }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: refs/heads/main
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ needs.stage.outputs.pages_revision }}
+          path: pages
+      - name: Verify the Ubuntu release
+        id: ubuntu
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=${TAG#v}
+          if dpkg --compare-versions "$version" lt 0.14.0; then
+            echo "Ubuntu assets were introduced in v0.14.0."
+            exit 0
+          fi
+          revision=$(git rev-parse --verify "refs/tags/$TAG^{commit}")
+          git merge-base --is-ancestor "$revision" HEAD
+          package="panora_${version}-1_amd64.deb"
+          directory="$RUNNER_TEMP/ubuntu"
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir "$directory" \
+            --pattern "$package" --pattern SHA256SUMS.ubuntu-amd64 \
+            --pattern RELEASE-RECEIPT.ubuntu-amd64.txt
+          python3 packaging/stage-release.py verify-ubuntu "$revision" "$version" "$directory"
+          printf 'package=%s\n' "$directory/$package" >> "$GITHUB_OUTPUT"
+      - name: Install APT index tools
+        if: steps.ubuntu.outputs.package != ''
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y apt-utils
+      - name: Sign the Ubuntu package index
+        if: steps.ubuntu.outputs.package != ''
+        shell: bash
+        env:
+          PACKAGE: ${{ steps.ubuntu.outputs.package }}
+          SIGNING_SUBKEY: ${{ secrets.PANORA_APT_SIGNING_SUBKEY }}
+          SIGNING_PASSPHRASE: ${{ secrets.PANORA_APT_SIGNING_PASSPHRASE }}
+          SIGNING_FINGERPRINT: ${{ vars.PANORA_APT_SIGNING_FINGERPRINT }}
+        run: |
+          [[ -n "$SIGNING_SUBKEY" && -n "$SIGNING_PASSPHRASE" && "$SIGNING_FINGERPRINT" =~ ^[A-F0-9]{40}$ ]]
+          export GNUPGHOME
+          GNUPGHOME=$(mktemp -d)
+          trap 'gpgconf --kill gpg-agent; rm -rf -- "$GNUPGHOME"' EXIT
+          printf '%s\n' "$SIGNING_SUBKEY" | gpg --batch --import
+          printf '%s\n' "$SIGNING_PASSPHRASE" |
+            python3 packaging/ubuntu/stage-apt-repository.py "$PACKAGE" pages \
+              packaging/ubuntu/panora-archive-key.asc "$SIGNING_FINGERPRINT"
+      - name: Save APT and prepare the website
+        shell: bash
+        run: |
+          if [[ -d pages/apt ]]; then
+            git -C pages add -- apt
+            if ! git -C pages diff --cached --quiet; then
+              git -C pages -c user.name='github-actions[bot]' \
+                -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+                commit -m "Publish Panora $TAG to the APT repository"
+              git -C pages push origin HEAD:refs/heads/gh-pages
+            fi
+          fi
+          mkdir "$RUNNER_TEMP/website"
+          git -C pages archive HEAD | tar -x -C "$RUNNER_TEMP/website"
       - uses: actions/upload-pages-artifact@7b1f4a764d45c48632c6b24a0339c27f5614fb0b # v4
         with:
-          path: ${{ runner.temp }}/site
+          path: ${{ runner.temp }}/website
 
   deploy:
-    name: Publish pacman repository
-    needs: stage
+    name: Publish package repositories
+    needs: apt
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -205,6 +286,6 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - name: Deploy the signed repository
+      - name: Deploy the signed repositories
         id: deployment
         uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4

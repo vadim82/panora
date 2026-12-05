@@ -20,6 +20,13 @@ A Wallhaven retry persistence timeout under concurrent disk load stopped
 playback on one guest trial. Local rotation on that guest passed with the
 test search disabled. [Follow-up](https://github.com/vadim82/panora/issues/141)
 
+A separate Ubuntu 26.04.1 KVM guest with GNOME Shell 50.1 on Wayland installed
+`0.14.0-1` from a signed APT rehearsal repository. An upgrade to a private
+`0.14.1-1` build from the same [source revision](https://github.com/vadim82/panora/commit/00ff41307f2195dc5e67f1c00f8e66e88795dbdf)
+restarted the running stock service. A downgrade and second upgrade left the
+stopped service inactive. Both paths preserved login enablement, source files,
+saved settings and accepted history.
+
 ## Omarchy and Linux
 
 | Area | Verified scope |

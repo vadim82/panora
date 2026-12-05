@@ -94,9 +94,12 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install --no-install-recommends -y ffmpeg libgtk-3-dev libwebkit2gtk-4.1-dev
+          sudo apt-get install --no-install-recommends -y apt-utils ffmpeg libgtk-3-dev libwebkit2gtk-4.1-dev
           command -v ffmpeg
           command -v ffprobe
+      - name: Test APT repository staging
+        if: runner.os == 'Linux'
+        run: python3 -m unittest discover -s tools -p 'test_stage_apt_repository.py'
       - name: Test Go modules
         run: |
           go test ./...

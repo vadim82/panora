@@ -4,16 +4,45 @@ The Ubuntu package targets **Ubuntu Desktop 26.04 LTS, amd64, GNOME Wayland**.
 Panora applies still images through GNOME and uses the same wallpaper in light
 and dark appearance.
 
-## Install and start rotation
+## Install with APT
 
-Download the `panora_<version>-1_amd64.deb` file and
-`SHA256SUMS.ubuntu-amd64` from a [GitHub release](https://github.com/vadim82/panora/releases)
-that includes the Ubuntu package. Save both files in an empty directory.
+Add Panora’s signed repository once. Run these commands on Ubuntu 26.04
+amd64. The fingerprint check verifies the archive key before APT uses it.
+
+```sh
+sudo apt install curl gpg
+curl -fsSLo panora-archive-key.asc \
+  https://vadim82.github.io/panora/apt/panora-archive-key.asc &&
+  test "$(gpg --batch --show-keys --with-colons panora-archive-key.asc |
+    awk -F: '$1 == "pub" { primary = 1; next } primary && $1 == "fpr" { print $10; primary = 0 }')" = \
+    DAAA1124E0C613DDFB38C16793A39D4A2887AA92 &&
+  sudo install -d -m0755 /etc/apt/keyrings &&
+  sudo install -m0644 panora-archive-key.asc /etc/apt/keyrings/panora-archive.asc &&
+  sudo tee /etc/apt/sources.list.d/panora.sources >/dev/null <<'EOF'
+Types: deb
+URIs: https://vadim82.github.io/panora/apt/
+Suites: resolute
+Components: main
+Architectures: amd64
+Signed-By: /etc/apt/keyrings/panora-archive.asc DAAA1124E0C613DDFB38C16793A39D4A2887AA92
+EOF
+```
+
+```sh
+sudo apt update && sudo apt install panora
+```
+
+### Install a downloaded package
+
+You can also download the .deb and `SHA256SUMS.ubuntu-amd64` into an empty
+directory. Run these commands there. [GitHub Releases](https://github.com/vadim82/panora/releases)
 
 ```sh
 sha256sum --check SHA256SUMS.ubuntu-amd64 &&
   sudo apt install ./panora_*_amd64.deb
 ```
+
+## Start rotation
 
 Open **Panora** from **Show Apps**. Choose a local image folder or add a saved
 online search. Panora keeps rotating after you close the window. Turn on
@@ -22,13 +51,26 @@ logins. This option is off on a fresh install.
 
 ## Upgrade and remove
 
-Download and verify the next Ubuntu package, then install it with the same
-command. A running stock service restarts with the updated executable.
-User sources, preferences, history, and login enablement are preserved.
+Panora updates with your regular APT upgrades. A running stock service
+restarts with the updated executable. Panora keeps your sources, preferences,
+history, and login setting. For direct downloads, verify and install each new
+.deb the same way.
 
-To uninstall, optionally clear **Start Panora at login** first, then run
-`sudo apt remove panora`. Removal stops packaged playback and keeps the user's
-Panora data. See [configuration paths](configuration.md#default-file-locations).
+For recovery, run `apt list --all-versions panora` and pick a previous version.
+Install it with `sudo apt install --allow-downgrades panora=VERSION`, using
+the full package version shown by APT. A verified .deb from GitHub Releases
+also works with `--allow-downgrades`.
+
+To uninstall, run `sudo apt remove panora`. To remove the update source
+as well, delete its source file and keyring, then refresh APT.
+
+```sh
+sudo rm /etc/apt/sources.list.d/panora.sources /etc/apt/keyrings/panora-archive.asc
+sudo apt update
+```
+
+Package removal stops packaged playback and keeps your
+[Panora data](configuration.md#default-file-locations).
 
 For startup failures, run `journalctl --user -u panora.service -b` from your
 desktop session. The installed service requires the graphical session and
