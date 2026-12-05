@@ -75,7 +75,7 @@ The title and navigation tabs stay visible as you scroll each section.
   across all sources and defaults to 10.
   Choose a resolution preset or use **Custom size**. **Startup** contains
   **Start Panora at login** and platform-specific service controls for
-  [Omarchy](arch.md#install-upgrade-and-remove) and
+  [Omarchy](arch.md#install-upgrade-and-remove), [Ubuntu](ubuntu.md), and
   [macOS](macos.md#background-service-controls).
   At the bottom of Settings, **Storage usage** shows the playback cache path.
   **Configuration file** shows the active TOML path and opens it using the

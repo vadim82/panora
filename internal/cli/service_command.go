@@ -24,6 +24,7 @@ func newServeCommand(resolve func(context.Context) (desktop.WallpaperBackend, er
 	var paused bool
 	var pauseForSetup bool
 	var omarchySession bool
+	var gnomeSession bool
 	var logPath string
 	cmd := &cobra.Command{
 		Use:   "serve",
@@ -35,24 +36,33 @@ func newServeCommand(resolve func(context.Context) (desktop.WallpaperBackend, er
 			startupFailure := "Panora could not initialize its private control socket or saved playback state."
 			var hooks service.Hooks
 			started := false
-			if omarchySession {
+			managedSession := omarchySession || gnomeSession
+			if managedSession {
 				if runtime.GOOS != "linux" {
-					return fmt.Errorf("--omarchy-session requires Linux")
+					return fmt.Errorf("the packaged graphical session options require Linux")
 				}
 				defer func() {
 					if !started && runErr != nil && cmd.Context().Err() == nil && !errors.Is(runErr, context.Canceled) {
 						_ = notifySystemd("STATUS=Panora startup: " + startupFailure)
 					}
 				}()
-				serviceCtx, release, err := appservice.ArchPackageContext(ctx)
+				serviceCtx, release, err := appservice.LinuxPackageContext(ctx)
 				if err != nil {
 					startupFailure = "Panora could not verify its package installation. Check the user journal."
 					return err
 				}
 				defer release()
 				ctx = serviceCtx
+			}
+			if omarchySession {
 				if err := waitForOmarchySession(ctx, 8*time.Second); err != nil {
 					startupFailure = err.Error()
+					return err
+				}
+			}
+			if gnomeSession {
+				if err := waitForDesktopSession(ctx, 8*time.Second, (desktop.GNOMEBackend{}).Probe); err != nil {
+					startupFailure = "Panora could not access GNOME's wallpaper settings. Open Panora after GNOME has started and check whether wallpaper settings are locked."
 					return err
 				}
 			}
@@ -121,10 +131,10 @@ func newServeCommand(resolve func(context.Context) (desktop.WallpaperBackend, er
 					hooks.PackageReplacement = appservice.WatchHomebrewUpgrade(watchCtx, path)
 				}
 			}
-			if omarchySession {
-				barDone := make(chan struct{})
+			if managedSession {
+				var barDone chan struct{}
 				defer func() {
-					if started {
+					if barDone != nil {
 						<-barDone
 					}
 				}()
@@ -134,6 +144,10 @@ func newServeCommand(resolve func(context.Context) (desktop.WallpaperBackend, er
 						return err
 					}
 					started = true
+					if !omarchySession {
+						return nil
+					}
+					barDone = make(chan struct{})
 					go func() {
 						defer close(barDone)
 						barCtx, cancel := context.WithTimeout(ctx, 8*time.Second)
@@ -170,6 +184,8 @@ func newServeCommand(resolve func(context.Context) (desktop.WallpaperBackend, er
 	cmd.Flags().BoolVar(&paused, "paused", false, "start with automatic rotation paused; manual next/previous still work")
 	cmd.Flags().BoolVar(&pauseForSetup, "pause-for-setup", false, "start paused when no inputs are enabled; preserve saved pause for configured libraries")
 	cmd.Flags().BoolVar(&omarchySession, "omarchy-session", false, "require the Omarchy graphical session and start fresh profiles with the active theme")
+	cmd.Flags().BoolVar(&gnomeSession, "gnome-session", false, "require GNOME Shell and notify the systemd user manager when ready")
+	cmd.MarkFlagsMutuallyExclusive("omarchy-session", "gnome-session")
 	cmd.Flags().StringVar(&logPath, "log-file", "", "also write bounded service output to this absolute private log path (two files, 1 MiB each)")
 	return cmd
 }

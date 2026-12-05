@@ -1,0 +1,20 @@
+#!/bin/sh
+set -eu
+
+[ "$1" = configure ] || exit 0
+marker=${DPKG_ROOT:-}/var/lib/panora-package-lifetime
+if [ ! -e "$marker" ] && [ ! -L "$marker" ]; then
+    (umask 022 && set -C && : > "$marker")
+fi
+if [ -L "$marker" ] || [ ! -f "$marker" ] || [ "$(stat -c '%u:%a:%h' -- "$marker")" != '0:644:1' ]; then
+    echo "Panora could not verify the package lifetime file." >&2
+    exit 1
+fi
+
+# A package install does not opt any desktop user in to login startup.
+if [ -z "${DPKG_ROOT:-}" ] && [ / -ef /proc/1/root ] && [ -d /run/systemd/system ]; then
+    deb-systemd-invoke --user daemon-reload
+    if [ -n "${2:-}" ]; then
+        /usr/lib/panora/package-restart --gnome-session
+    fi
+fi

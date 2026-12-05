@@ -925,6 +925,7 @@ export function ImageSettings() {
                     ['macos', 'macOS'],
                     ['omarchy', 'Omarchy'],
                     ['noctalia', 'Noctalia'],
+                    ['gnome', 'GNOME'],
                   ].map(([name, label]) => (
                     <option
                       key={name}

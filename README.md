@@ -4,13 +4,14 @@
 [![Latest release](https://img.shields.io/github/v/release/vadim82/panora)](https://github.com/vadim82/panora/releases/latest)
 [![MIT License](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-**A desktop wallpaper rotator for Apple silicon Macs and Omarchy.**
+**A desktop wallpaper rotator for Apple silicon Macs, Omarchy, and Ubuntu GNOME.**
 
 Rotate local wallpapers, saved Wallhaven and Alpha Coders searches, and the
 active Omarchy theme. Set resolution and aspect-ratio rules for each source.
 
 [Install on macOS](#install-on-macos-apple-silicon) ·
 [Install on Omarchy](#install-on-omarchy) ·
+[Install on Ubuntu](docs/ubuntu.md) ·
 [What Panora can do](#what-panora-can-do)
 
 [![Panora’s desktop app shows the current wallpaper between angled Previous and Next previews, with tabs for Sources and History.](assets/screenshots/panora-cover-flow.gif)](assets/screenshots/panora-demo.mp4)

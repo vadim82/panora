@@ -1,0 +1,107 @@
+#!/bin/bash
+set -euo pipefail
+
+if [[ $# != 2 || ! $1 =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)([~+]([a-z0-9][a-z0-9.+]*))?$ ]]; then
+    echo 'Usage: packaging/ubuntu/build-release VERSION OUTPUT_DIRECTORY' >&2
+    exit 2
+fi
+version=$1
+mkdir -p "$2"
+output=$(realpath "$2")
+cd "$(dirname "$0")/../.."
+
+. /etc/os-release
+if [[ $ID != ubuntu || ${VERSION_ID:-} != 26.04 || $(dpkg --print-architecture) != amd64 ]]; then
+    echo 'Build the Ubuntu package in an Ubuntu 26.04 amd64 environment.' >&2
+    exit 1
+fi
+revision=$(git rev-parse HEAD)
+dirty=false
+if [[ -n $(git status --porcelain --untracked-files=normal) ]]; then
+    dirty=true
+fi
+export SOURCE_DATE_EPOCH
+SOURCE_DATE_EPOCH=$(git show -s --format=%ct HEAD)
+export GOTOOLCHAIN=local
+
+stage=$(mktemp -d "$output/.ubuntu-build.XXXXXXXX")
+trap 'rm -rf -- "$stage"' EXIT
+package=$stage/package
+install -d -m755 "$package/DEBIAN" "$package/usr/bin"
+
+CGO_ENABLED=0 go build -buildvcs=false -trimpath -mod=readonly -buildmode=pie \
+    -o "$package/usr/bin/panora" ./cmd/panora
+(
+    cd ui
+    corepack pnpm install --frozen-lockfile --prod=false
+    corepack pnpm build
+    CGO_ENABLED=1 go build -buildvcs=false -trimpath -mod=readonly -buildmode=pie \
+        -tags 'wails,production,webkit2_41' \
+        -ldflags "-X main.builtVersion=$version -X main.builtRevision=$revision -X main.builtDirty=$dirty" \
+        -o "$package/usr/bin/panora-ui" .
+)
+
+install -Dm644 LICENSE "$package/usr/share/doc/panora/copyright"
+node ui/tools/bundled-notices.mjs "$package/usr/bin/panora" "$package/usr/bin/panora-ui" "$stage/THIRD-PARTY-NOTICES"
+install -Dm644 "$stage/THIRD-PARTY-NOTICES" "$package/usr/share/doc/panora/THIRD-PARTY-NOTICES"
+install -Dm644 packaging/arch/io.github.vadim82.panora.desktop \
+    "$package/usr/share/applications/io.github.vadim82.panora.desktop"
+desktop-file-validate "$package/usr/share/applications/io.github.vadim82.panora.desktop"
+icons=assets/branding/icons/2026-11-02
+for size in 16 24 32 48 64 128 256 512; do
+    install -Dm644 "$icons/exports/canyon-passage/app/app-$size.png" \
+        "$package/usr/share/icons/hicolor/${size}x${size}/apps/panora.png"
+done
+install -Dm644 "$icons/masters/canyon-passage.svg" "$package/usr/share/icons/hicolor/scalable/apps/panora.svg"
+install -Dm644 packaging/ubuntu/panora.service "$package/usr/lib/systemd/user/panora.service"
+install -Dm755 packaging/arch/package-restart "$package/usr/lib/panora/package-restart"
+for script in postinst postrm; do
+    sh -n "packaging/ubuntu/$script"
+    install -Dm755 "packaging/ubuntu/$script" "$package/DEBIAN/$script"
+done
+
+mkdir "$stage/debian"
+maintainer='Panora maintainers <1355112+vadim82@users.noreply.github.com>'
+cat >"$stage/debian/control" <<EOF
+Source: panora
+Maintainer: $maintainer
+
+Package: panora
+Architecture: amd64
+Description: Desktop wallpaper rotation
+EOF
+linked_deps=$(cd "$stage" && dpkg-shlibdeps -O -e"$package/usr/bin/panora-ui")
+installed_size=$(du -ks "$package/usr" | cut -f1)
+cat >"$package/DEBIAN/control" <<EOF
+Package: panora
+Version: $version-1
+Section: utils
+Priority: optional
+Architecture: amd64
+Maintainer: $maintainer
+Installed-Size: $installed_size
+Depends: ${linked_deps#shlibs:Depends=}, ca-certificates, dconf-gsettings-backend, gsettings-desktop-schemas, init-system-helpers (>= 1.69), libglib2.0-bin, systemd, util-linux, xdg-utils
+Homepage: https://github.com/vadim82/panora
+Description: Desktop wallpaper rotation for GNOME
+ Panora rotates local images and saved online searches and provides a desktop
+ client and command-line controls for its graphical user service.
+EOF
+
+"$package/usr/bin/panora" --help >/dev/null
+identity=$("$package/usr/bin/panora-ui" --version)
+grep -Fxq "Version: $version" <<<"$identity"
+expected_revision="Source revision: ${revision:0:12}"
+if [[ $dirty == true ]]; then
+    expected_revision+=" (modified)"
+fi
+grep -Fxq "$expected_revision" <<<"$identity"
+
+artifact="panora_${version}-1_amd64.deb"
+dpkg-deb --root-owner-group --build "$package" "$stage/$artifact"
+(
+    cd "$stage"
+    sha256sum "$artifact" >SHA256SUMS.ubuntu-amd64
+    printf 'Revision: %s\nModified: %s\nVersion: %s\nPlatform: Ubuntu %s amd64\nArtifact: %s\n' \
+        "$revision" "$dirty" "$version" "$VERSION_ID" "$artifact" >RELEASE-RECEIPT.ubuntu-amd64.txt
+    mv -t "$output" "$artifact" SHA256SUMS.ubuntu-amd64 RELEASE-RECEIPT.ubuntu-amd64.txt
+)

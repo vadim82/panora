@@ -11,12 +11,13 @@ import (
 	"github.com/vadim82/panora/internal/control"
 )
 
-const archPackageMarker = "/var/lib/panora-package-lifetime"
+const linuxPackageMarker = "/var/lib/panora-package-lifetime"
 
-// ArchPackageContext binds only the process launched by the stock unit to the
+// LinuxPackageContext binds only the process launched by the stock unit to the
 // installed package. Drop-ins and foreground instances retain their own lifetime.
-func ArchPackageContext(ctx context.Context) (context.Context, func(), error) {
-	if os.Getenv("PANORA_ARCH_UNIT") != systemdFragment || os.Getenv("SYSTEMD_EXEC_PID") != strconv.Itoa(os.Getpid()) {
+func LinuxPackageContext(ctx context.Context) (context.Context, func(), error) {
+	if (os.Getenv("PANORA_ARCH_UNIT") != systemdFragment && os.Getenv("PANORA_PACKAGE_UNIT") != systemdFragment) ||
+		os.Getenv("SYSTEMD_EXEC_PID") != strconv.Itoa(os.Getpid()) {
 		return ctx, func() {}, nil
 	}
 	socket, err := control.SocketPath("")
@@ -37,7 +38,7 @@ func ArchPackageContext(ctx context.Context) (context.Context, func(), error) {
 	if job.pid != os.Getpid() {
 		return nil, nil, errors.New("systemd did not identify this process as the packaged Panora service")
 	}
-	return watchPackageMarker(ctx, archPackageMarker, 0)
+	return watchPackageMarker(ctx, linuxPackageMarker, 0)
 }
 
 func watchPackageMarker(ctx context.Context, path string, owner uint32) (context.Context, func(), error) {

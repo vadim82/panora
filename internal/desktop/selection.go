@@ -24,10 +24,10 @@ func Select(ctx context.Context, name string) (Selection, error) {
 // ValidateBackendName validates a saved choice without probing the desktop.
 func ValidateBackendName(name string) error {
 	switch name {
-	case "auto", "omarchy", "noctalia", "macos":
+	case "auto", "omarchy", "noctalia", "gnome", "macos":
 		return nil
 	default:
-		return fmt.Errorf("unknown backend %q; choose auto, omarchy, noctalia, or macos", name)
+		return fmt.Errorf("unknown backend %q; choose auto, omarchy, noctalia, gnome, or macos", name)
 	}
 }
 
@@ -52,6 +52,13 @@ func wallpaperBackends() []Selection {
 			Backend:   NoctaliaBackend{},
 			Fit:       "controlled by Noctalia settings; visual verification pending",
 			Readiness: "IPC available",
+			Scope:     "all monitors",
+		},
+		{
+			Name:      "gnome",
+			Backend:   GNOMEBackend{},
+			Fit:       "controlled by GNOME settings",
+			Readiness: "GNOME Shell and writable light/dark wallpaper settings",
 			Scope:     "all monitors",
 		},
 	}
@@ -90,7 +97,7 @@ func selectWallpaperBackend(ctx context.Context, name string, options []Selectio
 		return ready[0], nil
 	case 0:
 		if name != "auto" {
-			return Selection{}, fmt.Errorf("unknown backend %q; choose auto, omarchy, noctalia, or macos", name)
+			return Selection{}, fmt.Errorf("unknown backend %q; choose auto, omarchy, noctalia, gnome, or macos", name)
 		}
 		// Join the underlying errors so callers can still inspect probe failures.
 		return Selection{}, fmt.Errorf("no wallpaper backend is ready: %w", errors.Join(failures...))

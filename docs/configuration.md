@@ -86,7 +86,7 @@ config is limited to 1 MiB and must declare version 1.
 | Field | Default | Meaning |
 | --- | --- | --- |
 | `version` | Required | Must be `1` |
-| `desktop.backend` | `"auto"` | `auto`, `omarchy`, `noctalia` or `macos`; loaded at startup and applied to the next action after an explicit API edit |
+| `desktop.backend` | `"auto"` | `auto`, `omarchy`, `noctalia`, `gnome` or `macos`; loaded at startup and applied to the next action after an explicit API edit |
 | `desktop.fit` | `"auto"` | `auto`, `contain` or `crop`; saved presentation mode |
 | `desktop.upscale` | `false` | Allow smaller images to be enlarged in supported containment modes; cannot combine with crop |
 | `desktop.coverage_pause_percent` | `85` | On macOS and Omarchy, pause Panora's current video when windows cover this percentage of each powered display. Use 0 to disable. |
@@ -353,7 +353,7 @@ the full AppKit frame converted to backing pixels with
 menu-bar/Dock areas stay included. These are the current backing-store dimensions,
 which can differ from physical panel pixels in scaled modes. They are already
 oriented; the reported scale is informational and is not multiplied again.
-Noctalia geometry remains unsupported. Rebuild an older macOS helper to enable
+GNOME and Noctalia geometry remain unsupported. Rebuild an older macOS helper to enable
 geometry queries.
 
 **Similar to my screen** in the Wallhaven search picker saves
@@ -386,7 +386,7 @@ images; it leaves drafts and online sources untouched. See the
 
 ## Startup flags and persisted settings
 
-The installed Omarchy and macOS services use `--pause-for-setup` to pause
+The installed Omarchy, Ubuntu, and macOS services use `--pause-for-setup` to pause
 when no inputs are enabled. Configured profiles keep their saved pause state.
 For foreground commands and flags, see the [CLI reference](cli.md#foreground-service-and-controls).
 
@@ -436,7 +436,7 @@ path, and **Configuration file** opens its active TOML file.
 | Playback state | `$XDG_STATE_HOME/panora/state.db`, or `~/.local/state/panora/state.db` | `~/Library/Application Support/panora/state.db` |
 | Playback cache | `$XDG_CACHE_HOME/panora/playback/`, or `~/.cache/panora/playback/` | `~/Library/Caches/panora/playback/` |
 | Control socket | `$XDG_RUNTIME_DIR/panora/control.sock` | The same XDG path if set; otherwise `~/Library/Caches/panora/run/control.sock` |
-| Omarchy startup registration | `~/.config/systemd/user/graphical-session.target.wants/panora.service` by default, activates `/usr/lib/systemd/user/panora.service` | Not applicable |
+| Linux startup registration | `~/.config/systemd/user/graphical-session.target.wants/panora.service` by default, activates `/usr/lib/systemd/user/panora.service` | Not applicable |
 | macOS startup registration | Not applicable | `~/Library/LaunchAgents/org.panora.service.plist`; owned by the installed app lifecycle layer |
 | macOS service logs | Optional `serve --log-file` path | `~/Library/Logs/Panora/service.log` and `service.log.1`, at most 1 MiB each |
 | Prepared Omarchy Fit images | `$XDG_CACHE_HOME/panora/rendered/`, or `~/.cache/panora/rendered/` | Native macOS rendering needs no prepared-image cache |

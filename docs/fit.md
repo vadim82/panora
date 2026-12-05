@@ -83,9 +83,9 @@ geometry. Disabled outputs are ignored. The snapshot reports detected dimensions
 scale and transform, but topology may change after inspection; application still
 rechecks the actual target before using a prepared image.
 
-Noctalia exposes auto only, leaving presentation to its settings. macOS exposes
+GNOME and Noctalia expose auto only, leaving presentation to native settings. macOS exposes
 the implemented native containment/crop options with current-Spaces scope.
-Noctalia geometry is unsupported. The macOS helper exposes oriented full-frame
+GNOME and Noctalia leave geometry unsupported. The macOS helper exposes oriented full-frame
 backing pixels for [Match monitor](configuration.md#match-monitor); scale is
 reported separately and does not multiply those dimensions. This does not change
 AppKit wallpaper rendering or establish Retina/Spaces visual acceptance.

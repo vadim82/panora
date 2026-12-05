@@ -13,7 +13,7 @@ type WallpaperBackend interface {
 }
 
 // DisplayOptions controls image fit and optional enlargement.
-// Auto uses centered containment on Omarchy/macOS and the existing settings on Noctalia.
+// Auto uses centered containment on Omarchy/macOS and native settings on Noctalia/GNOME.
 type DisplayOptions struct {
 	Fit     string
 	Upscale bool
