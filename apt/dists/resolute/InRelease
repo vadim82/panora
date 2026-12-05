@@ -1,0 +1,30 @@
+-----BEGIN PGP SIGNED MESSAGE-----
+Hash: SHA512
+
+Acquire-By-Hash: yes
+Architectures: amd64
+Codename: resolute
+Components: main
+Date: Sat, 05 Dec 2026 23:39:19 +0000
+Label: Panora
+Origin: Panora
+Suite: resolute
+MD5Sum:
+ f3fbc881872a395a9e0775399cd69cea             1201 main/binary-amd64/Packages
+ b9dc77bf86a35107ae61b5340e2628b0              759 main/binary-amd64/Packages.gz
+SHA1:
+ de9c863c6cde9ebe80cf4d300b689bcf6b0c95ee             1201 main/binary-amd64/Packages
+ bcc92e42f3d58e674486d2b8669e0a4147ff27db              759 main/binary-amd64/Packages.gz
+SHA256:
+ 1e918fffa48a28ecec931cc65adf22724f79e1daa9655d5be2309f9b7dccf36f             1201 main/binary-amd64/Packages
+ 548b3b579a5b8967b9041e229ee45bda4bf9e483ba7de954b40fa08d8736be3a              759 main/binary-amd64/Packages.gz
+SHA512:
+ 5073a82721dfa08d159804f06b8e58fc70042e3fb05941b29fdf2a045ccbc88d125547462f9f381dfa47728c825623903ce7dc2e069afbf36535e98cef91897b             1201 main/binary-amd64/Packages
+ c3578b058dad866b21543bc1fee069e73e935bec055caddac70173614151fef27b865de630e9edbee6c1e5d4dd08036899ed6931c5fb27bd6873449ca6a9bac7              759 main/binary-amd64/Packages.gz
+-----BEGIN PGP SIGNATURE-----
+
+iHUEARYKAB0WIQTEm9mxTTGSybwq8zV8pVssjHrVeQUCaxSgpwAKCRB8pVssjHrV
+eWDVAP9qyfltznv0gYBRIkBCFLf/l9UAtPQ1jiJm1d69O3q0iQEAtazbzKCyBw/D
+VIC8cjXciVdpUPz8VpINF4peGBl5ZAM=
+=Vsfi
+-----END PGP SIGNATURE-----
