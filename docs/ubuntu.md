@@ -46,5 +46,5 @@ packaging/ubuntu/build-release 0.0.0 "$PWD/build/ubuntu-release"
 ```
 
 The build produces a .deb, SHA-256 file, and source revision receipt.
-Use the [installed validation guide](installed-release-checklist.md#choose-an-isolated-test-environment)
+Use the [installed validation guide](installed-release-checklist.md#headless-ubuntu-guest)
 to verify a package in a guest before publishing.

@@ -611,8 +611,12 @@ func (s *Service) applyPreparedChoice(ctx, preparation context.Context, choice p
 }
 
 func (s *Service) resolveDesktop(ctx context.Context) (desktop.WallpaperBackend, error) {
+	return s.resolveBackend(ctx, s.backend)
+}
+
+func (s *Service) resolveBackend(ctx context.Context, name string) (desktop.WallpaperBackend, error) {
 	if s.request.ResolveBackend != nil {
-		return s.request.ResolveBackend(ctx, s.backend)
+		return s.request.ResolveBackend(ctx, name)
 	}
 	return s.resolve(ctx)
 }
@@ -647,9 +651,16 @@ func (s *Service) applyWithPreparation(ctx, preparation context.Context, backend
 	}
 	defer func() { s.pendingImageID = 0 }()
 	options := s.request.Options
+	if validator, ok := backend.(interface {
+		ValidateDisplayOptions(desktop.DisplayOptions) error
+	}); ok {
+		if err := validator.ValidateDisplayOptions(options); err != nil {
+			return &Error{Code: "apply_failed", Message: err.Error()}
+		}
+	}
 	native, isOmarchy := backend.(desktop.OmarchyBackend)
-	if localfiles.IsMP4(choice.path) && !isOmarchy && !macOSLocalVideo(backend) {
-		return &Error{Code: "apply_failed", Message: "the desktop backend does not support local video wallpaper"}
+	if localfiles.IsMP4(choice.path) && !desktop.LocalVideo(backend).Available {
+		return &Error{Code: "apply_failed", Message: "local video wallpaper is unavailable on the selected desktop"}
 	}
 	if isOmarchy && choice.identity.ProviderID == omarchyProvider &&
 		(options.Fit == "" || options.Fit == "auto") && !options.Upscale {

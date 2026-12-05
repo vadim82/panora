@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/vadim82/panora/internal/catalog"
+	"github.com/vadim82/panora/internal/desktop"
 )
 
 const lookaheadSlots = 5
@@ -14,6 +15,7 @@ const lookaheadSlots = 5
 type selectionContext struct {
 	exclusions  catalog.ExclusionSet
 	backend     string
+	localVideo  func(context.Context) bool
 	protected   []string
 	queued      []playbackChoice
 	draw        func(int) int
@@ -22,7 +24,20 @@ type selectionContext struct {
 
 // selectionContext copies the action-owned inputs needed during selection.
 func (s *Service) selectionContext() selectionContext {
-	return selectionContext{exclusions: s.exclusions, backend: s.backend, protected: s.protectedCachePaths(), draw: s.draw}
+	name := s.backend
+	var checked, available bool
+	return selectionContext{
+		exclusions: s.exclusions, backend: name, protected: s.protectedCachePaths(), draw: s.draw,
+		localVideo: func(ctx context.Context) bool {
+			// Probe once per selection and only when it encounters a video.
+			if !checked {
+				backend, err := s.resolveBackend(ctx, name)
+				available = err == nil && desktop.LocalVideo(backend).Available
+				checked = ctx.Err() == nil
+			}
+			return available
+		},
+	}
 }
 
 type lookaheadKey struct {

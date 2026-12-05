@@ -75,6 +75,7 @@ installed_size=$(du -ks "$package/usr" | cut -f1)
 cat >"$package/DEBIAN/control" <<EOF
 Package: panora
 Version: $version-1
+X-Panora-Revision: $revision
 Section: utils
 Priority: optional
 Architecture: amd64

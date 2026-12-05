@@ -112,26 +112,24 @@ to three seconds, command output is bounded, and child processes are joined.
 | --- | --- |
 | `requested_backend`, `backend` | Active requested choice and, when unambiguous, resolved adapter |
 | `state` | `ready`, `partial` (backend ready with geometry/containment limits), `unavailable`, or `ambiguous` |
-| `backends` | Per-adapter `name`, `ready`, optional sanitized failure `code`/`message`; explicit choices probe only that adapter |
+| `backends` | Per-adapter `name`, `ready`, `video`, and optional sanitized failure. An explicit choice probes only that adapter. |
 | `presentations` | Fit choice, current `available` flag, supported `upscale` flag and optional reason |
 | `assignment_scope`, `independent_outputs` | Global assignment scope; independent output assignment is always false |
 | `geometry` | `known`, `ambiguous`, `unavailable` or `unsupported`, detected `displays` and optional failure |
 
-Detected displays include name, native width/height, scale and transform. At most
-32 active displays with bounded names are returned. Multiple Omarchy displays
-are ambiguous as a single target, while native global crop remains available.
-GNOME and Noctalia return unsupported geometry. GNOME exposes Automatic
-presentation and one global still image across the light and dark settings. macOS reports
-oriented full-frame backing pixels through the companion helper, with scale
-reported separately. Multiple displays remain ambiguous for Match monitor. macOS
-scope is connected screens in current Spaces; other Spaces remain unverified.
+Each backend's `video.available` reports local MP4 readiness in the running
+service. `video.coverage_pause` reports whether it can pause video based on
+window coverage. Clients should treat missing flags as false.
+
+The snapshot includes up to 32 active displays with bounded names, pixel
+dimensions, scale and transform. See [Fit](fit.md#capability-inspection)
+for how adapters report geometry and presentation.
 
 Missing/ambiguous backends and partial geometry are successful snapshots, not
 mutation errors. An unavailable inspector returns `unsupported` (HTTP 501).
 Canceled requests use `canceled` (408), deadlines use `timeout` (504), and unexpected
 inspection failures use `capabilities_failed` (422), without raw command output.
-Readiness is a command check, not a visual compatibility claim. See
-[Fit capabilities](fit.md#capability-inspection) for presentation limits.
+Readiness describes what the adapter can accept.
 
 ### Cache status
 

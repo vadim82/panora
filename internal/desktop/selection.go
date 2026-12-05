@@ -16,9 +16,18 @@ type Selection struct {
 	Scope     string
 }
 
-// Select probes the registered backends and resolves an auto or explicit choice.
+// Adapters supplies desktop integrations with any service-owned renderer.
+type Adapters struct {
+	MacOSVideo *MacOSVideo
+}
+
 func Select(ctx context.Context, name string) (Selection, error) {
-	return selectWallpaperBackend(ctx, name, wallpaperBackends())
+	return Adapters{}.Select(ctx, name)
+}
+
+// Select probes the registered backends and resolves an auto or explicit choice.
+func (adapters Adapters) Select(ctx context.Context, name string) (Selection, error) {
+	return selectWallpaperBackend(ctx, name, adapters.backends())
 }
 
 // ValidateBackendName validates a saved choice without probing the desktop.
@@ -31,7 +40,7 @@ func ValidateBackendName(name string) error {
 	}
 }
 
-func wallpaperBackends() []Selection {
+func (adapters Adapters) backends() []Selection {
 	return []Selection{
 		{
 			Name:      "omarchy",
@@ -42,7 +51,7 @@ func wallpaperBackends() []Selection {
 		},
 		{
 			Name:      "macos",
-			Backend:   MacOSBackend{},
+			Backend:   MacOSBackend{video: adapters.MacOSVideo},
 			Fit:       "native containment on black padding (auto/contain), no upscale by default; crop fills the screen; visual verification pending",
 			Readiness: "AppKit desktop query available",
 			Scope:     "all connected screens; current Spaces only (other Spaces unverified)",

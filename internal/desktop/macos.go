@@ -27,7 +27,10 @@ func macOSGeometry(ctx context.Context) (Geometry, error) {
 
 type MacOSBackend struct{ video *MacOSVideo }
 
-func (b MacOSBackend) SupportsLocalVideo() bool { return b.video != nil && b.video.Available() }
+func (b MacOSBackend) LocalVideo() VideoCapability {
+	available := b.video != nil && b.video.Available()
+	return VideoCapability{Available: available, CoveragePause: available}
+}
 
 // ReapplyOnSpaceChange opts into showing the same accepted image on a new Space.
 func (MacOSBackend) ReapplyOnSpaceChange() bool { return true }

@@ -213,23 +213,9 @@ jobs:
           ubuntu="$RUNNER_TEMP/ubuntu-release"
           release="$RUNNER_TEMP/release"
           python3 packaging/stage-release.py "$GITHUB_SHA" "$VERSION" \
-            "$arch" "$RUNNER_TEMP/macos-release" "$release"
+            "$arch" "$RUNNER_TEMP/macos-release" "$ubuntu" "$release"
           cp "$arch/panora-$GITHUB_SHA.tar.gz" "$release/"
           cp "$arch/RELEASE-RECEIPT.txt" "$release/RELEASE-RECEIPT.arch-x86_64.txt"
-          deb="panora_${VERSION}-1_amd64.deb"
-          receipt=RELEASE-RECEIPT.ubuntu-amd64.txt
-          (
-            cd "$ubuntu"
-            grep -Fx "Revision: $GITHUB_SHA" "$receipt"
-            grep -Fx "Modified: false" "$receipt"
-            grep -Fx "Version: $VERSION" "$receipt"
-            grep -Fx "Artifact: $deb" "$receipt"
-            sha256sum -c SHA256SUMS.ubuntu-amd64
-            [[ $(dpkg-deb -f "$deb" Package) == panora ]]
-            [[ $(dpkg-deb -f "$deb" Architecture) == amd64 ]]
-            [[ $(dpkg-deb -f "$deb" Version) == "$VERSION-1" ]]
-          )
-          cp "$ubuntu/$deb" "$ubuntu/$receipt" "$ubuntu/SHA256SUMS.ubuntu-amd64" "$release/"
           minimum=$(jq -er '.release.minimum_macos' "$release/RELEASE-RECEIPT.macos-arm64.json")
           [[ "$minimum" =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?$ ]]
           cat > "$release/release-notes.md" <<EOF

@@ -220,9 +220,7 @@ panora debug set /absolute/path/image.jpg --fit crop
 
 Saved presentation defaults come from `desktop.fit`/`desktop.upscale`; flags override
 this invocation. Contain shows the whole image; crop fills the screen. Crop and
-upscaling cannot be combined. Noctalia controls its own presentation and rejects
-`contain`, `crop` or enlargement overrides; explicit `auto` and `--upscale=false`
-are accepted. See [Fit](fit.md) for adapter limits.
+upscaling cannot be combined. See [Fit](fit.md) for adapter limits.
 
 A running service can replace this image at its next change. Pause rotation to
 retain it until the next manual playback action.

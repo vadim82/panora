@@ -5,13 +5,11 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 
 	"github.com/vadim82/panora/internal/cache"
 	"github.com/vadim82/panora/internal/catalog"
-	"github.com/vadim82/panora/internal/desktop"
 	"github.com/vadim82/panora/internal/localfiles"
 	"github.com/vadim82/panora/internal/source"
 )
@@ -123,8 +121,8 @@ func (s *Service) materializeImage(ctx context.Context, choice playbackChoice, c
 		return choice, fmt.Errorf("lookup original: %w", err)
 	}
 	video := choice.identity.ProviderID == "local" && candidate.Content != nil && localfiles.IsMP4(candidate.Content.Path)
-	if video && !s.supportsLocalVideo(ctx, selection.backend) {
-		return choice, fmt.Errorf("the desktop backend does not support local video wallpaper")
+	if video && !selection.localVideo(ctx) {
+		return choice, fmt.Errorf("local video wallpaper is unavailable on the selected desktop")
 	}
 	if err := enabledHistoryOrigin(choice.identity, candidate, config); err != nil {
 		return choice, err
@@ -222,37 +220,6 @@ func (s *Service) materializeImage(ctx context.Context, choice playbackChoice, c
 	metadata.Dimensions = &source.Dimensions{Width: result.Width, Height: result.Height}
 	choice.image = &metadata
 	return choice, nil
-}
-
-func (s *Service) supportsLocalVideo(ctx context.Context, backend string) bool {
-	if backend == "macos" {
-		return s.request.MacOSVideo != nil && s.request.MacOSVideo.Available()
-	}
-	if backend == "auto" && s.request.ResolveBackend != nil {
-		selected, err := s.request.ResolveBackend(ctx, backend)
-		if err != nil {
-			return false
-		}
-		if macOSLocalVideo(selected) {
-			return true
-		}
-		if _, omarchy := selected.(desktop.OmarchyBackend); !omarchy {
-			return false
-		}
-	} else if backend != "omarchy" {
-		return false
-	}
-	for _, name := range []string{"owe", "ffmpeg", "ffprobe"} {
-		if _, err := exec.LookPath(name); err != nil {
-			return false
-		}
-	}
-	return true
-}
-
-func macOSLocalVideo(backend desktop.WallpaperBackend) bool {
-	mac, ok := backend.(desktop.MacOSBackend)
-	return ok && mac.SupportsLocalVideo()
 }
 
 func (s *Service) resolveOriginal(ctx context.Context, id catalog.Identity, candidate source.Candidate, config Config) (source.Content, error) {

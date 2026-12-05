@@ -142,7 +142,8 @@ an unsigned package with the commit epoch and runs the package checks. It
 records the archive and source checksums in `SHA256SUMS`, with `BUILDINFO`,
 `PKGINFO` and `RELEASE-RECEIPT.txt` beside the package.
 If the build is interrupted or fails, use a fresh output directory for the retry.
-Review the generated package and checksums before distribution.
+Review the generated package and checksums, then run the
+[installed Omarchy checks](installed-release-checklist.md#headless-omarchy-guest).
 
 To prepare the source on a different machine, use Git and a full
 Panora checkout. Run the following from the repository root, choosing the commit

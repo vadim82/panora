@@ -12,6 +12,21 @@ type WallpaperBackend interface {
 	SetWallpaper(ctx context.Context, path string, options DisplayOptions) error
 }
 
+// VideoCapability reports local video readiness and coverage-based pausing.
+type VideoCapability struct {
+	Available     bool `json:"available"`
+	CoveragePause bool `json:"coverage_pause"`
+}
+
+// LocalVideo returns the adapter's read-only video capability. Adapters that
+// only support stills can omit the method.
+func LocalVideo(backend WallpaperBackend) VideoCapability {
+	if video, ok := backend.(interface{ LocalVideo() VideoCapability }); ok {
+		return video.LocalVideo()
+	}
+	return VideoCapability{}
+}
+
 // DisplayOptions controls image fit and optional enlargement.
 // Auto uses centered containment on Omarchy/macOS and native settings on Noctalia/GNOME.
 type DisplayOptions struct {

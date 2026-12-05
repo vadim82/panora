@@ -23,6 +23,7 @@ func (e *CapabilityFailure) Unwrap() error { return e.cause }
 type BackendReadiness struct {
 	Name    string             `json:"name"`
 	Ready   bool               `json:"ready"`
+	Video   VideoCapability    `json:"video"`
 	Failure *CapabilityFailure `json:"failure,omitempty"`
 }
 
@@ -61,10 +62,14 @@ type Capabilities struct {
 	Geometry           Geometry                 `json:"geometry"`
 }
 
+func InspectCapabilities(ctx context.Context, name string) (Capabilities, error) {
+	return Adapters{}.InspectCapabilities(ctx, name)
+}
+
 // InspectCapabilities probes only read-only commands. Each readiness/geometry
 // operation has a three-second budget, bounded output and joined child process.
-func InspectCapabilities(ctx context.Context, name string) (Capabilities, error) {
-	return inspectCapabilities(ctx, name, wallpaperBackends(), hyprlandGeometry, macOSGeometry)
+func (adapters Adapters) InspectCapabilities(ctx context.Context, name string) (Capabilities, error) {
+	return inspectCapabilities(ctx, name, adapters.backends(), hyprlandGeometry, macOSGeometry)
 }
 
 func inspectCapabilities(ctx context.Context, name string, options []Selection, geometry, macGeometry func(context.Context) (Geometry, error)) (Capabilities, error) {
@@ -87,6 +92,7 @@ func inspectCapabilities(ctx context.Context, name string, options []Selection, 
 		if err != nil {
 			check.Failure = capabilityFailure("backend_unavailable", "desktop backend is unavailable", err)
 		} else {
+			check.Video = LocalVideo(option.Backend)
 			ready = append(ready, option)
 		}
 		result.Backends = append(result.Backends, check)

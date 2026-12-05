@@ -123,7 +123,9 @@ history, the selected wallpaper, or the rotation timer.
 On macOS the service owns a native video renderer for the accepted clip.
 The helper samples display coverage, prepares a frame before acknowledging
 the apply, and removes its windows when its service pipe closes. The Go
-service keeps its existing rotation, dispatch and history ownership.
+service keeps its existing rotation, dispatch and history ownership. Adapters
+report video readiness for selection and dispatch, and coverage pause support
+for [clients](socket-api.md#desktop-capabilities).
 
 | Desktop | Integration |
 | --- | --- |
@@ -172,8 +174,9 @@ and platform-specific dependencies behind the adapter boundary.
    from this selection attempt and give another provider a turn when possible.
    Shuffle all images tries other distinct images before choosing a different
    membership of a failed image.
-5. Check backend readiness and complete any Omarchy Fit preparation. Commit
-   the pending intent at the dispatch boundary and send the desktop command.
+5. Check backend readiness, validate presentation options and complete any
+   Omarchy Fit preparation. Commit the pending intent at the dispatch boundary
+   and send the desktop command.
    On success, atomically update history/cursor/last-action and clear the intent.
    This restarts the service's single rotation interval.
 

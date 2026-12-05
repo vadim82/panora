@@ -42,19 +42,20 @@ tasks:
       - python3 packaging/macos/build-release.py "$PANORA_RELEASE_REVISION" "$PANORA_RELEASE_VERSION" "$PANORA_RELEASE_OUTPUT"
 
   release:stage:
-    desc: Stage verified Arch and macOS assets for one release revision
+    desc: Stage verified Arch, Ubuntu and macOS assets for one release revision
     requires:
-      vars: [REVISION, VERSION, ARCH_OUTPUT, MACOS_OUTPUT, OUTPUT]
+      vars: [REVISION, VERSION, ARCH_OUTPUT, MACOS_OUTPUT, UBUNTU_OUTPUT, OUTPUT]
     env:
       PANORA_RELEASE_REVISION: '{{.REVISION}}'
       PANORA_RELEASE_VERSION: '{{.VERSION}}'
       PANORA_RELEASE_ARCH: '{{.ARCH_OUTPUT}}'
       PANORA_RELEASE_MACOS: '{{.MACOS_OUTPUT}}'
+      PANORA_RELEASE_UBUNTU: '{{.UBUNTU_OUTPUT}}'
       PANORA_RELEASE_OUTPUT: '{{.OUTPUT}}'
     cmds:
       - >-
         python3 packaging/stage-release.py "$PANORA_RELEASE_REVISION" "$PANORA_RELEASE_VERSION"
-        "$PANORA_RELEASE_ARCH" "$PANORA_RELEASE_MACOS" "$PANORA_RELEASE_OUTPUT"
+        "$PANORA_RELEASE_ARCH" "$PANORA_RELEASE_MACOS" "$PANORA_RELEASE_UBUNTU" "$PANORA_RELEASE_OUTPUT"
 
   release:homebrew:
     desc: Generate the Homebrew cask from a published Apple silicon release
