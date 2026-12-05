@@ -104,12 +104,10 @@ func newServeCommand(resolve func(context.Context) (desktop.WallpaperBackend, er
 					request.MacOSVideo = video
 					request.InspectLocalVideo = desktop.InspectMacOSVideo
 				}
-				request.InspectCapabilities = desktop.InspectCapabilities
+				adapters := desktop.Adapters{MacOSVideo: request.MacOSVideo}
+				request.InspectCapabilities = adapters.InspectCapabilities
 				request.ResolveBackend = func(ctx context.Context, name string) (desktop.WallpaperBackend, error) {
-					selected, err := desktop.Select(ctx, name)
-					if err == nil && selected.Name == "macos" && request.MacOSVideo != nil {
-						return request.MacOSVideo.Backend(), nil
-					}
+					selected, err := adapters.Select(ctx, name)
 					return selected.Backend, err
 				}
 				resolver = func(ctx context.Context) (desktop.WallpaperBackend, error) {

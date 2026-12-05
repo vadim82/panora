@@ -25,8 +25,6 @@ type MacOSVideo struct {
 
 func NewMacOSVideo() *MacOSVideo { return &MacOSVideo{threshold: 85} }
 
-func (v *MacOSVideo) Backend() MacOSBackend { return MacOSBackend{video: v} }
-
 func (v *MacOSVideo) Available() bool {
 	if runtime.GOOS != "darwin" {
 		return false

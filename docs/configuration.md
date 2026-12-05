@@ -353,8 +353,8 @@ the full AppKit frame converted to backing pixels with
 menu-bar/Dock areas stay included. These are the current backing-store dimensions,
 which can differ from physical panel pixels in scaled modes. They are already
 oriented; the reported scale is informational and is not multiplied again.
-GNOME and Noctalia geometry remain unsupported. Rebuild an older macOS helper to enable
-geometry queries.
+Rebuild an older macOS helper to enable geometry queries. See
+[adapter limits](fit.md#gnome-and-noctalia) for GNOME and Noctalia.
 
 **Similar to my screen** in the Wallhaven search picker saves
 `ratio = "monitor-similar"`. It uses the same display geometry and accepts an

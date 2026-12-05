@@ -56,16 +56,16 @@ boundaries and [status](status.md) for installed coverage.
 Panora checks for GNOME Shell on the session bus and checks whether both
 wallpaper settings are writable. It sets and reads back `picture-uri` and
 `picture-uri-dark` for the same cached still image. A failed or unconfirmed
-write uses the existing uncertain-apply recovery. GNOME controls picture
-placement. Panora exposes Automatic presentation and global assignment.
+write uses the existing uncertain-apply recovery. Panora rejects unsupported
+[placement options](fit.md#gnome-and-noctalia) before saving a playback intent.
 
 See [Ubuntu installation and startup](ubuntu.md).
 
 ## Noctalia
 
 On Niri with Noctalia, Panora requests a global image through Noctalia IPC.
-Keep `desktop.fit = "auto"` and `desktop.upscale = false`. Presentation remains
-with Noctalia. An initial trial confirmed one wallpaper change. Broader
+See [placement options](fit.md#gnome-and-noctalia). An initial trial confirmed
+one wallpaper change. Broader
 rotation, lifecycle and restoration still need an installed trial.
 
 ## macOS

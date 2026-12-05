@@ -169,7 +169,6 @@ func (s *Service) candidatePools(ctx context.Context, config Config, budget int,
 func (s *Service) selectionPools(ctx context.Context, config Config, budget int, warn func(string), selection selectionContext) ([]providerPool, error) {
 	pools := []providerPool{}
 	remaining := budget
-	videoChecked, videoSupported := false, false
 	shuffle := config.Playback.RotationMode == rotationShuffleAllImages
 	resolveRules := s.sourceRuleResolverForBackend(ctx, config, selection.backend)
 	for _, p := range config.Providers {
@@ -205,14 +204,8 @@ func (s *Service) selectionPools(ctx context.Context, config Config, budget int,
 					continue
 				}
 				content := c.Candidate.Content
-				if p.ID == "local" && content != nil && localfiles.IsMP4(content.Path) {
-					if !videoChecked {
-						videoSupported = s.supportsLocalVideo(ctx, selection.backend)
-						videoChecked = true
-					}
-					if !videoSupported {
-						continue
-					}
+				if p.ID == "local" && content != nil && localfiles.IsMP4(content.Path) && !selection.localVideo(ctx) {
+					continue
 				}
 				// Retained dimensions can outlive an evicted copy of a mutable
 				// local original. Let materialization reopen and validate it.

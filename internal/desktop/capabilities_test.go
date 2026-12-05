@@ -5,7 +5,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -69,6 +71,60 @@ func TestCapabilitiesAutoAndExplicitReadiness(t *testing.T) {
 	got, err = InspectCapabilities(t.Context(), "noctalia")
 	if err != nil || got.Backend != "noctalia" || got.State != "partial" || got.Geometry.State != "unsupported" || got.Geometry.Failure.Code != "geometry_unsupported" || !got.Presentations[0].Available || got.Presentations[0].Upscale || got.Presentations[1].Available || got.Presentations[2].Available {
 		t.Fatalf("Noctalia=%+v %v", got, err)
+	}
+}
+
+func TestCapabilitiesReportVideoFromReadyAdapters(t *testing.T) {
+	capabilityCommands(t, oneDisplay, true)
+	executables := os.Getenv("PATH")
+	for _, name := range []string{"owe", "ffmpeg", "ffprobe"} {
+		if err := os.WriteFile(filepath.Join(executables, name), []byte("#!/bin/sh\nexit 9\n"), 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	supported := VideoCapability{Available: true, CoveragePause: true}
+	result, err := InspectCapabilities(t.Context(), "auto")
+	if err != nil || result.State != "ambiguous" {
+		t.Fatalf("auto = %+v, %v", result, err)
+	}
+	for _, backend := range result.Backends {
+		want := VideoCapability{}
+		if backend.Name == "omarchy" {
+			want = supported
+		}
+		if backend.Video != want {
+			t.Errorf("%s video = %+v, want %+v", backend.Name, backend.Video, want)
+		}
+	}
+	if err := os.Remove(filepath.Join(executables, "ffprobe")); err != nil {
+		t.Fatal(err)
+	}
+	result, err = InspectCapabilities(t.Context(), "omarchy")
+	if err != nil || len(result.Backends) != 1 || !result.Backends[0].Ready || result.Backends[0].Video != (VideoCapability{}) {
+		t.Fatalf("still playback should remain ready without ffprobe: %+v, %v", result, err)
+	}
+}
+
+func TestMacOSCapabilitiesUseServiceRenderer(t *testing.T) {
+	requireMacOS(t)
+	fakeBackendCommands(t, map[string]string{
+		macOSHelperName: `case "$1" in
+probe) echo ready ;;
+geometry) echo '` + oneDisplay + `' ;;
+*) exit 9 ;;
+esac`,
+	})
+	for _, tc := range []struct {
+		adapters Adapters
+		want     VideoCapability
+	}{
+		{Adapters{}, VideoCapability{}},
+		{Adapters{MacOSVideo: NewMacOSVideo()}, VideoCapability{Available: true, CoveragePause: true}},
+	} {
+		result, err := tc.adapters.InspectCapabilities(t.Context(), "macos")
+		if err != nil || len(result.Backends) != 1 || !result.Backends[0].Ready || result.Backends[0].Video != tc.want {
+			t.Fatalf("macOS capabilities = %+v, %v; want video %+v", result, err, tc.want)
+		}
 	}
 }
 

@@ -20,9 +20,8 @@ Flags override those settings for one invocation. On Omarchy and macOS,
 contain preserves the whole image. Automatic uses the same behavior except
 when playing a still from the Omarchy theme source with enlargement off.
 In that case Omarchy fills the display using its native crop.
-Noctalia requires auto without enlargement
-and uses its own display settings; `contain`, `crop` and enlargement overrides
-are rejected before the wallpaper changes.
+See [native placement on GNOME and Noctalia](#gnome-and-noctalia) for those
+adapters' settings.
 
 Containment keeps the entire image within the monitor and preserves its aspect
 ratio, with integer rounding of at most one pixel. Unused space is opaque black.
@@ -37,6 +36,13 @@ the flag. Unknown modes, including stretching, fail before backend resolution.
 [runtime desktop settings](configuration.md#runtime-desktop-settings) and
 [startup overrides](configuration.md#startup-flags-and-persisted-settings)
 for service preferences.
+
+## GNOME and Noctalia
+
+The desktop controls placement and Panora assigns one image globally. Use
+`desktop.fit = "auto"` and `desktop.upscale = false` (or
+`--fit auto --upscale=false`). Both adapters report geometry as unsupported,
+so choose image rules that do not depend on the monitor's shape.
 
 ## macOS
 
@@ -83,14 +89,10 @@ geometry. Disabled outputs are ignored. The snapshot reports detected dimensions
 scale and transform, but topology may change after inspection; application still
 rechecks the actual target before using a prepared image.
 
-GNOME and Noctalia expose auto only, leaving presentation to native settings. macOS exposes
-the implemented native containment/crop options with current-Spaces scope.
-GNOME and Noctalia leave geometry unsupported. The macOS helper exposes oriented full-frame
-backing pixels for [Match monitor](configuration.md#match-monitor); scale is
-reported separately and does not multiply those dimensions. This does not change
-AppKit wallpaper rendering or establish Retina/Spaces visual acceptance.
-No independent per-monitor assignment or new desktop compatibility evidence is
-provided by this API.
+macOS reports oriented backing pixels for
+[Match monitor](configuration.md#match-monitor), with scale reported separately.
+AppKit placement covers connected screens in their current Spaces.
+The API reports global assignment for all adapters.
 
 ## Generated files
 

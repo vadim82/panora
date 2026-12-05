@@ -1,4 +1,4 @@
-"""Ensure release staging requires matching, intact artifacts from both platforms."""
+"""Ensure release staging requires matching, intact artifacts from all three platforms."""
 
 import hashlib
 import importlib.util
@@ -18,6 +18,7 @@ SPEC.loader.exec_module(release)
 REVISION = "a" * 40
 VERSION = "0.4.0"
 PACKAGE = f"panora-{VERSION}-1-x86_64.pkg.tar.zst"
+DEB = f"panora_{VERSION}-1_amd64.deb"
 ARCHIVE = f"panora-v{VERSION}-{REVISION[:12]}-macos-arm64-adhoc.zip"
 
 
@@ -30,9 +31,22 @@ class StageReleaseTest(unittest.TestCase):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         root = Path(directory.name)
-        self.arch, self.macos, self.destination = (root / name for name in ("Arch", "Mac", "Release assets"))
-        self.arch.mkdir()
-        self.macos.mkdir()
+        self.arch, self.macos, self.ubuntu = (root / name for name in ("Arch", "Mac", "Ubuntu"))
+        self.destination = root / "Release assets"
+        for directory in (self.arch, self.macos, self.ubuntu):
+            directory.mkdir()
+        self.deb = self.ubuntu / DEB
+        self.deb.write_bytes(b"Example Ubuntu package")
+        self.deb_checksums = self.ubuntu / "SHA256SUMS.ubuntu-amd64"
+        self.deb_checksums.write_text(checksum(self.deb))
+        self.deb_receipt = self.ubuntu / "RELEASE-RECEIPT.ubuntu-amd64.txt"
+        self.deb_receipt.write_text(
+            f"Revision: {REVISION}\nModified: false\nVersion: {VERSION}\n"
+            f"Platform: Ubuntu 26.04 amd64\nArtifact: {DEB}\n"
+        )
+        self.deb_metadata = (
+            f"Package: panora\nVersion: {VERSION}-1\nArchitecture: amd64\nX-Panora-Revision: {REVISION}\n"
+        )
         package = self.arch / PACKAGE
         archive = self.macos / ARCHIVE
         source = self.arch / f"panora-{REVISION}.tar.gz"
@@ -63,16 +77,73 @@ class StageReleaseTest(unittest.TestCase):
         return "".join(checksum(self.arch / name) for name in (PACKAGE, f"panora-{REVISION}.tar.gz", "PKGBUILD"))
 
     def stage(self):
-        resolved = subprocess.CompletedProcess([], 0, stdout=f"{REVISION}\n")
-        with patch.object(release.subprocess, "run", return_value=resolved):
-            return release.stage_release(release.ROOT, "HEAD", VERSION, self.arch, self.macos, self.destination)
+        def run(command, **kwargs):
+            if command[0] == "git":
+                return subprocess.CompletedProcess(command, 0, stdout=f"{REVISION}\n")
+            self.assertEqual(command[:2], ["dpkg-deb", "-f"])
+            package = Path(command[2])
+            self.assertEqual(package.name, DEB)
+            self.assertEqual(package.parent.name, "verified")
+            self.assertEqual(package.read_bytes(), self.deb.read_bytes())
+            self.assertEqual(command[3:], ["Package", "Version", "Architecture", "X-Panora-Revision"])
+            return subprocess.CompletedProcess(command, 0, stdout=self.deb_metadata)
 
-    def test_stages_both_assets_without_unpublished_source_files(self):
+        with patch.object(release.subprocess, "run", side_effect=run):
+            return release.stage_release(
+                release.ROOT, "HEAD", VERSION, self.arch, self.macos, self.ubuntu, self.destination
+            )
+
+    def test_stages_all_packages_without_unpublished_source_files(self):
         self.assertEqual(self.stage(), REVISION)
         self.assertEqual({path.name for path in self.destination.iterdir()}, {
-            PACKAGE, ARCHIVE, "SHA256SUMS", "SHA256SUMS.macos-arm64", self.mac_receipt.name,
+            PACKAGE, ARCHIVE, DEB, "SHA256SUMS", "SHA256SUMS.macos-arm64", self.mac_receipt.name,
+            self.deb_receipt.name, self.deb_checksums.name,
         })
         self.assertEqual((self.destination / "SHA256SUMS").read_text(), checksum(self.arch / PACKAGE))
+
+        self.assertEqual((self.destination / self.deb_checksums.name).read_text(), checksum(self.deb))
+        self.assertEqual((self.destination / self.deb_receipt.name).read_bytes(), self.deb_receipt.read_bytes())
+
+    def test_rejects_missing_unrelated_duplicate_and_mismatched_ubuntu_checksums(self):
+        correct = checksum(self.deb)
+        for description, manifest in {
+            "missing manifest": None,
+            "missing entry": "",
+            "unrelated entry": correct.replace(DEB, "another.deb"),
+            "duplicate entry": correct + correct,
+            "mismatched digest": "0" * 64 + correct[64:],
+        }.items():
+            with self.subTest(description=description):
+                if manifest is None:
+                    self.deb_checksums.unlink()
+                else:
+                    self.deb_checksums.write_text(manifest)
+                with self.assertRaisesRegex((FileNotFoundError, RuntimeError), "[Cc]hecksum|SHA256SUMS"):
+                    self.stage()
+                self.assertFalse(self.destination.exists())
+
+    def test_rejects_wrong_or_repeated_ubuntu_receipt_fields(self):
+        receipt = self.deb_receipt.read_text()
+        for line in receipt.splitlines():
+            with self.subTest(field=line):
+                field = line.split(":", 1)[0]
+                for contents in (receipt.replace(line, f"{field}: wrong"), receipt + line + "\n"):
+                    self.deb_receipt.write_text(contents)
+                    with self.assertRaisesRegex(RuntimeError, f"unexpected {field}"):
+                        self.stage()
+                    self.assertFalse(self.destination.exists())
+
+    def test_rejects_wrong_ubuntu_package_metadata(self):
+        metadata = self.deb_metadata
+        for field, value in (
+            ("Package", "panora"), ("Version", f"{VERSION}-1"), ("Architecture", "amd64"),
+            ("X-Panora-Revision", REVISION),
+        ):
+            with self.subTest(field=field):
+                self.deb_metadata = metadata.replace(f"{field}: {value}", f"{field}: wrong")
+                with self.assertRaisesRegex(RuntimeError, "Ubuntu package metadata"):
+                    self.stage()
+                self.assertFalse(self.destination.exists())
 
     def test_verifies_a_mac_archive_in_place(self):
         command = [sys.executable, str(Path(release.__file__)), "verify-macos", REVISION, VERSION, str(self.macos)]

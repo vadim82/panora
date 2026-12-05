@@ -459,6 +459,15 @@ export function ImageSettings() {
   const fitWithoutUpscaling =
     !fillDisplay && !draft.upscale && scale !== null && dimensions && display;
   const presentation = capabilities?.presentations.find((item) => item.fit === draft.fit);
+  const videoBackend =
+    draft.backend === 'auto'
+      ? capabilities?.requested_backend === 'auto'
+        ? capabilities.backend
+        : undefined
+      : draft.backend;
+  const video = capabilities?.backends.find(
+    (item) => item.ready && item.name === videoBackend,
+  )?.video;
   const resolution =
     preview?.rule_resolution ||
     (current && ['monitor', 'monitor-similar'].includes(current.rules.ratio)
@@ -941,14 +950,15 @@ export function ImageSettings() {
                 </Select>
               </Field>
               {current?.saved.coverage_pause_percent !== undefined &&
-                (['omarchy', 'macos'].includes(draft.backend) ||
-                  (draft.backend === 'auto' &&
-                    ['omarchy', 'macos'].includes(capabilities?.backend ?? ''))) && (
-                  <Field htmlFor="coverage-pause-percent">
+                video?.available &&
+                video.coverage_pause && (
+                  <Field
+                    htmlFor="coverage-pause-percent"
+                    help="Enter 0 to turn this off. Video resumes as windows uncover the desktop."
+                  >
                     Pause video at screen coverage (%)
                     <NumberInput
                       id="coverage-pause-percent"
-                      aria-describedby="coverage-pause-help"
                       min={0}
                       max={100}
                       step={1}
@@ -958,9 +968,6 @@ export function ImageSettings() {
                         image.update('coverage_pause_percent', event.target.value)
                       }
                     />
-                    <span id="coverage-pause-help" className="subtext">
-                      Enter 0 to turn this off. Video resumes as windows uncover the desktop.
-                    </span>
                   </Field>
                 )}
             </div>

@@ -42,14 +42,22 @@ func (GNOMEBackend) Probe(ctx context.Context) error {
 	return nil
 }
 
-// SetWallpaper updates both appearance slots and confirms the stored values
-// before acknowledging the apply. Playback keeps an uncertain intent on error.
-func (GNOMEBackend) SetWallpaper(ctx context.Context, path string, options DisplayOptions) error {
+// ValidateDisplayOptions checks GNOME's placement limits before dispatch.
+func (GNOMEBackend) ValidateDisplayOptions(options DisplayOptions) error {
 	if err := options.Validate(); err != nil {
 		return err
 	}
 	if (options.Fit != "" && options.Fit != "auto") || options.Upscale {
-		return fmt.Errorf("GNOME controls wallpaper presentation; use --fit auto without upscaling")
+		return fmt.Errorf("GNOME controls wallpaper placement; set desktop.fit to auto and desktop.upscale to false, or use --fit auto --upscale=false")
+	}
+	return nil
+}
+
+// SetWallpaper updates both appearance slots and confirms the stored values
+// before acknowledging the apply. Playback keeps an uncertain intent on error.
+func (backend GNOMEBackend) SetWallpaper(ctx context.Context, path string, options DisplayOptions) error {
+	if err := backend.ValidateDisplayOptions(options); err != nil {
+		return err
 	}
 	if !filepath.IsAbs(path) {
 		return fmt.Errorf("GNOME wallpaper path must be absolute")

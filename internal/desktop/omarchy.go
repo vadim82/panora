@@ -16,6 +16,15 @@ import (
 
 type OmarchyBackend struct{}
 
+func (OmarchyBackend) LocalVideo() VideoCapability {
+	for _, name := range []string{"owe", "ffmpeg", "ffprobe"} {
+		if _, err := exec.LookPath(name); err != nil {
+			return VideoCapability{}
+		}
+	}
+	return VideoCapability{Available: true, CoveragePause: true}
+}
+
 // Probe checks readiness without changing the desktop.
 func (OmarchyBackend) Probe(ctx context.Context) error {
 	if _, err := exec.LookPath("omarchy"); err != nil {

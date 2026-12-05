@@ -1,44 +1,32 @@
-# Omarchy installed release checks
-
-From a clean checkout, build the [Arch package](arch.md#build-from-a-recorded-revision)
-and run the [contribution checks](../CONTRIBUTING.md#run-checks). Record the
-revision and checksum. Keep guest and physical profiles separate.
+# Installed release checks
 
 ## Choose an isolated test environment
 
-Use the smallest environment that can establish the result the issue needs.
+Build from a clean checkout and run the [contribution checks](../CONTRIBUTING.md#run-checks).
+Use the exact package you plan to distribute.
 
-| Check | Start here |
+| Check | Environment |
 | --- | --- |
-| Package build, integrity, dependency notices, file placement or upgrade/removal of package-owned paths | Use a disposable Arch container such as Docker, or a signed-dependency build root, with the [recorded-revision recipe](arch.md#build-from-a-recorded-revision). This checks package contents and package-manager transactions. |
-| Installed onboarding, launcher, daily window or shell workflows, graphical login and user-service lifecycle | Use a headless KVM guest with its own stock Omarchy/Hyprland session, systemd user manager, synthetic sources and exact package. Use guest-only input and capture the virtual output. |
-| Real monitor pixels, hardware scaling or physical suspend | Use the guest for setup and regression checks. Coordinate an idle window with the owner for behaviors that need the physical target. Test one coordinated live experiment at a time and verify restoration before moving on. |
+| Package build, contents, dependency notices and package-manager transactions | Disposable container or signed-dependency build root for the target distribution |
+| Launcher, daily playback, graphical login and service lifecycle | Headless KVM guest with the target desktop, user manager and synthetic wallpapers |
+| Physical monitor output, hardware scaling or suspend | Owner-coordinated physical trial after guest checks |
 
-Start a guest from a verified Arch base with the target Omarchy dependencies.
-Give it a private disk, account, sockets and evidence directory. Use a virtual
-display and guest input through QEMU control scoped to the guest. Keep host
-home, desktop configuration, compositor IPC, display sockets, input devices
-and credentials out of the guest. Use synthetic media and enable only the
-network access the test needs. Confirm the stock Apps entry, user manager,
-service identity and background handler before testing. Record observations
-at the boundary they establish. An accepted setter call and a visible
-wallpaper are separate observations.
+Give each guest its own disk, account and sockets. Keep host home, desktop
+configuration, credentials, display sockets and input devices outside the guest.
+Send input and capture frames through guest-only controls. Enable only the
+network access the trial needs.
 
-### Headless Ubuntu guest
+Record the source revision, package SHA-256, environment, result and cleanup.
+Capture visible wallpaper changes separately from setter acknowledgements.
+For physical trials, record the original wallpaper, theme, focus, workspace and
+service state. Use one owner-coordinated idle window per trial and verify
+restoration afterward. [Desktop verification rules](../CONTRIBUTING.md#desktop-verification)
 
-Start from a [verified Ubuntu Desktop installer](https://documentation.ubuntu.com/security/software-integrity/image-verification/)
-for 26.04 LTS amd64. Use a dedicated guest disk and GNOME Wayland session.
-Install the checksummed .deb through APT, open Panora from the launcher, and
-start a rotation from synthetic stills with visibly distinct colors. Capture
-guest frames across Next, timed rotation, window close, and light/dark changes.
-Read both `org.gnome.desktop.background` URI settings to confirm acceptance
-independently of the frame capture. Verify opt-in startup across actual
-graphical sessions and check that upgrade and removal preserve the source
-folder and user data. Record whether the virtual hardware supports suspend
-before reporting any wake result.
+## Omarchy
 
 ### Headless Omarchy guest
 
+Build the [Arch package from a recorded revision](arch.md#build-from-a-recorded-revision).
 Use a signature-verified Arch bootstrap and signed packages to provision a
 disposable guest disk. Install Omarchy with Hyprland, UWSM and Quickshell,
 GTK3, WebKitGTK 4.1, `xdg-utils`, `socat`, `grim` and `imagemagick` in the
@@ -51,7 +39,8 @@ environment. QEMU can run from a private package root with `/dev/kvm` exposed.
 With a raw ext4 test disk and a matching kernel and modules, the validated
 boot layout used the following command from the private VM directory. The
 disk contains the disposable guest account and graphical login setup. `share/`
-contains only synthetic images, artifacts and their checksums.
+contains only synthetic images, artifacts and their checksums. Before testing, check the
+stock launcher, systemd user manager and native background handler.
 
 ```sh
 qemu-system-x86_64 -no-user-config -nodefaults \
@@ -74,14 +63,7 @@ before launching the client. For a wallpaper test compare the virtual output
 with the expected synthetic pixels. Shut down the VM and remove the owned
 disk and sockets once the selected receipts are retained.
 
-Keep host input and the physical seat outside automated guest and package
-runs. Before any required physical trial, record the original wallpaper,
-theme, focus, workspace and relevant service state. Wait for the owner’s idle
-handoff and follow the [contribution guide](../CONTRIBUTING.md#desktop-verification)
-for attended recovery and cleanup. Report the guest and physical observations
-with their separate source and environment receipts.
-
-## Installed workflow checks
+### Installed workflow checks
 
 - Open Panora from the stock launcher in a fresh profile with synthetic theme
   stills. Confirm that the Omarchy source is enabled and Panora displays its
@@ -105,10 +87,31 @@ with their separate source and environment receipts.
   identifiers. Verify keyboard copy and opening About while the service is
   stopped.
 
-## Inputs for playback and Fit
+### Inputs for playback and Fit
 
 Use two eligible images at the display’s pixel size, a third with a
 deliberately mismatched aspect ratio, and a smaller asymmetric image to
 check centering and the enlargement setting. For a 5120 × 1440 display,
 use a 5120 × 1439 mismatch and a 1280 × 720 smaller fixture. Use an
 explicitly enabled Wallhaven search to check mixed rotation.
+
+## Ubuntu
+
+### Headless Ubuntu guest
+
+Start from a [verified Ubuntu Desktop 26.04 LTS amd64 installer](https://documentation.ubuntu.com/security/software-integrity/image-verification/)
+and sign in to GNOME Wayland. Build the package using the
+[Ubuntu build guide](ubuntu.md#build-an-ubuntu-package). Check its SHA-256
+and install the .deb with APT in the guest.
+
+- Open Panora from **Show Apps**, add synthetic stills with distinct colors and
+  capture guest frames across Next, timed rotation with the window closed,
+  and light/dark changes. Read both `org.gnome.desktop.background` URI settings
+  to confirm acceptance.
+- Check that login startup is off on a fresh install. Enable it, start a new
+  graphical login, and verify the service instance and retained playback state
+  before opening the window.
+- Verify that upgrading restarts a running stock service and leaves a stopped
+  one stopped. Remove and reinstall the package and check the saved settings,
+  history and source folder. Record whether the virtual hardware supports
+  suspend before reporting a wake result.

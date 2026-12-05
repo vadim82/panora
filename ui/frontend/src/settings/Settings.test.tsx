@@ -241,6 +241,38 @@ describe('image settings', () => {
       ratio_presets: [],
     });
   });
+  it('offers coverage pause only when the selected adapter reports it', async () => {
+    const user = userEvent.setup(),
+      mock = installBridge(),
+      config = structuredClone(configuration);
+    config.saved.backend = config.effective.backend = 'auto';
+    config.saved.coverage_pause_percent = 85;
+    savedSettings(mock, config);
+    mock.Capabilities.mockResolvedValue({
+      capabilities: {
+        ...capabilities,
+        requested_backend: 'auto',
+        backends: [
+          { name: 'macos', ready: true, video: { available: true, coverage_pause: true } },
+          { name: 'omarchy', ready: true, video: { available: false, coverage_pause: false } },
+          { name: 'gnome', ready: true },
+        ],
+      },
+    });
+    renderImages();
+    await readyImages();
+    await user.click(screen.getByText('Desktop integration'));
+    const threshold = 'Pause video at screen coverage (%)';
+    const adapter = screen.getByLabelText('Integration');
+    expect(screen.getByLabelText(threshold)).toHaveValue(85);
+    for (const backend of ['omarchy', 'gnome']) {
+      await user.selectOptions(adapter, backend);
+      expect(screen.queryByLabelText(threshold)).not.toBeInTheDocument();
+    }
+    await user.selectOptions(adapter, 'macos');
+    expect(screen.getByLabelText(threshold)).toHaveValue(85);
+    expect(mock.UpdateConfiguration).not.toHaveBeenCalled();
+  });
   it('refreshes capabilities on reconnect, service identity and effective backend changes', async () => {
     const user = userEvent.setup(),
       mock = installBridge(),

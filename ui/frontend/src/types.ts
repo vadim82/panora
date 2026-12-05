@@ -317,7 +317,11 @@ export interface Capabilities {
   requested_backend?: string;
   assignment_scope?: string;
   geometry: { state: string; displays: Display[]; failure?: Failure };
-  backends: { name: string; ready: boolean }[];
+  backends: {
+    name: string;
+    ready: boolean;
+    video?: { available?: boolean; coverage_pause?: boolean };
+  }[];
   presentations: { fit: string; available: boolean; upscale: boolean; reason?: string }[];
 }
 export interface RulePreview {

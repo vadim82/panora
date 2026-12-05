@@ -1,4 +1,4 @@
-"""Stage verified Arch and macOS assets for the same Panora release commit."""
+"""Stage verified Arch, Ubuntu and macOS assets for the same Panora release commit."""
 
 import argparse
 import hashlib
@@ -79,7 +79,42 @@ def macos_assets(macos, revision, version, staged=None):
         (staged / receipts[0].name).write_text(json.dumps(receipt, indent=2, sort_keys=True) + "\n")
 
 
-def stage_release(root, revision, version, arch, macos, destination):
+def ubuntu_assets(ubuntu, revision, version, staged):
+    name = f"panora_{version}-1_amd64.deb"
+    receipt_name = "RELEASE-RECEIPT.ubuntu-amd64.txt"
+    receipt = (ubuntu / receipt_name).read_text()
+    fields = {
+        "Revision": revision,
+        "Modified": "false",
+        "Version": version,
+        "Platform": "Ubuntu 26.04 amd64",
+        "Artifact": name,
+    }
+    for field, value in fields.items():
+        entries = [line for line in receipt.splitlines() if line.startswith(f"{field}:")]
+        if entries != [f"{field}: {value}"]:
+            raise RuntimeError(f"The Ubuntu receipt has an unexpected {field} field.")
+
+    checksum_name = "SHA256SUMS.ubuntu-amd64"
+    checksums = (ubuntu / checksum_name).read_text().splitlines()
+    if len(checksums) != 1:
+        raise RuntimeError(f"Expected one checksum for {name} in {checksum_name}.")
+    package = staged / name
+    shutil.copyfile(ubuntu / name, package)
+    checksum_line = verify_checksum(package, checksums)
+    metadata = subprocess.run(
+        ["dpkg-deb", "-f", str(package), "Package", "Version", "Architecture", "X-Panora-Revision"],
+        check=True, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, text=True, timeout=10,
+    ).stdout.splitlines()
+    if sorted(metadata) != [
+        "Architecture: amd64", "Package: panora", f"Version: {version}-1", f"X-Panora-Revision: {revision}",
+    ]:
+        raise RuntimeError(f"The Ubuntu package metadata does not match {name}.")
+    (staged / checksum_name).write_text(checksum_line)
+    (staged / receipt_name).write_text(receipt)
+
+
+def stage_release(root, revision, version, arch, macos, ubuntu, destination):
     if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version):
         raise RuntimeError("Choose a three-part release version, for example 0.4.0.")
     revision = subprocess.run(
@@ -95,6 +130,7 @@ def stage_release(root, revision, version, arch, macos, destination):
         staged.mkdir()
         arch_assets(arch, revision, version, staged)
         macos_assets(macos, revision, version, staged)
+        ubuntu_assets(ubuntu, revision, version, staged)
         destination.mkdir()
         staged.rename(destination)
     return revision
@@ -124,10 +160,11 @@ def main():
     parser.add_argument("version")
     parser.add_argument("arch", type=Path)
     parser.add_argument("macos", type=Path)
+    parser.add_argument("ubuntu", type=Path)
     parser.add_argument("output", type=Path)
     options = parser.parse_args()
     try:
-        revision = stage_release(ROOT, options.revision, options.version, options.arch, options.macos, options.output)
+        revision = stage_release(ROOT, options.revision, options.version, options.arch, options.macos, options.ubuntu, options.output)
     except (RuntimeError, OSError, subprocess.SubprocessError, KeyError, TypeError, ValueError) as error:
         parser.exit(1, f"Panora release staging failed: {error}\n")
     print(f"Panora v{options.version} from {revision}: {options.output}")
