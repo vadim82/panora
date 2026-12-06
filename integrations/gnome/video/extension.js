@@ -21,15 +21,16 @@ class Renderer {
         this.cancel = new Gio.Cancellable();
     }
 
-    start(clip, lease) {
+    start(files, clip, lease) {
         this.timeout = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 3000, () => {
             this.timeout = 0;
             this.stop();
             return GLib.SOURCE_REMOVE;
         });
-        this.lease = new GioUnix.InputStream({fd: lease, close_fd: true});
+        this.lease = new GioUnix.InputStream({fd: files.get(lease), close_fd: true});
         this.lease.read_bytes_async(1, GLib.PRIORITY_DEFAULT, this.cancel, (stream, result) => {
             try { stream.read_bytes_finish(result); } catch { /* Closed or canceled. */ }
+            stream.close(null);
             this.stop();
         });
 
@@ -43,8 +44,8 @@ class Renderer {
         const launcher = new Gio.SubprocessLauncher({
             flags: Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_SILENCE,
         });
-        launcher.take_fd(clip, 3);
         try {
+            launcher.take_fd(files.get(clip), 3);
             this.decoder = launcher.spawnv(['/usr/bin/ffmpeg', '-nostdin', '-v', 'error', '-xerror',
                 '-max_alloc', '33554432', '-protocol_whitelist', 'file', '-f', 'mov', '-enable_drefs', '0',
                 '-threads', '2', '-stream_loop', '-1', '-re', '-i', '/proc/self/fd/3',
@@ -74,6 +75,8 @@ class Renderer {
                     if (!await this.input.fill_async(-1, GLib.PRIORITY_DEFAULT, this.cancel))
                         throw new Error('Decoder stream ended');
                 }
+                if (this.cancel.is_cancelled())
+                    break;
                 const frame = this.input.read_bytes(this.frameSize, this.cancel);
                 this.content.set_bytes(this.context, frame, Cogl.PixelFormat.RGB_888,
                     this.width, this.height, this.width * 3);
@@ -87,6 +90,8 @@ class Renderer {
             this.stop();
         } finally {
             this.reading = false;
+            if (this.cancel.is_cancelled())
+                this.input.close(null);
         }
     }
 
@@ -107,6 +112,10 @@ class Renderer {
         this.cancel.cancel();
         this.reply(false);
         this.decoder?.force_exit();
+        if (!this.reading)
+            this.input?.close(null);
+        if (this.lease && !this.lease.has_pending() && !this.lease.is_closed())
+            this.lease.close(null);
         this.actor?.destroy();
         this.extension.forget(this);
     }
@@ -149,8 +158,7 @@ export default class PanoraVideo extends Extension {
             global.display.get_monitor_in_fullscreen(Main.layoutManager.primaryIndex);
     }
 
-    PlayAsync([clip, lease], invocation) {
-        const files = invocation.get_message().get_unix_fd_list();
+    PlayAsync([clip, lease], invocation, files) {
         if (!this.Ready() || this.renderers.size >= 2 || clip !== 0 || lease !== 1 ||
             files?.get_length() !== 2) {
             invocation.return_value(new GLib.Variant('(b)', [false]));
@@ -159,7 +167,7 @@ export default class PanoraVideo extends Extension {
         const renderer = new Renderer(this, invocation);
         this.renderers.add(renderer);
         try {
-            renderer.start(files.get(clip), files.get(lease));
+            renderer.start(files, clip, lease);
         } catch {
             renderer.stop();
         }
