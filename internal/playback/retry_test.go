@@ -3,6 +3,7 @@ package playback
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"log/slog"
@@ -278,6 +279,113 @@ func TestRetryPersistenceFailureRetainsGateAndStopsService(t *testing.T) {
 		}
 	default:
 		t.Fatal("service was allowed to continue after persistence failure")
+	}
+}
+
+func TestDiscoveryTimeoutSurvivesCatalogContention(t *testing.T) {
+	s, root := testService(t, &fakeWallpaperBackend{})
+	if err := os.WriteFile(s.request.ConfigPath, []byte(localTOML(root)+remoteSearchFixture), 0600); err != nil {
+		t.Fatal(err)
+	}
+	config, _, err := LoadConfig(s.request.ConfigPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var calls atomic.Int32
+	remoteStarted := make(chan struct{})
+	remoteResult := make(chan error, 1)
+	remote := changedProvider{listing: func(ctx context.Context, _ source.DiscoverParams) (source.Page, error) {
+		if calls.Add(1) == 1 {
+			close(remoteStarted)
+			<-ctx.Done()
+			remoteResult <- ctx.Err()
+		}
+		return source.Page{}, ctx.Err()
+	}}
+	s.request.Providers = map[string]source.Provider{"wallhaven": metadataProvider{remote}}
+	s.StartDiscovery()
+	select {
+	case <-remoteStarted:
+	case <-time.After(3 * time.Second):
+		t.Fatal("Wallhaven fixture did not receive a discovery request")
+	}
+	awaitCondition(t, func() bool {
+		for _, provider := range s.Status().Providers {
+			if provider.ID == "local" && len(provider.Inputs) == 1 && provider.Inputs[0].State == "ready" {
+				return true
+			}
+		}
+		return false
+	})
+	blocker, err := sql.Open("sqlite", s.request.StatePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer blocker.Close()
+	writer, err := blocker.Conn(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer writer.Close()
+	// Hold the SQLite write lock through the provider deadline and multiple
+	// busy windows of retry persistence.
+	if _, err := writer.ExecContext(t.Context(), "BEGIN IMMEDIATE"); err != nil {
+		t.Fatal(err)
+	}
+	defer writer.ExecContext(t.Context(), "ROLLBACK")
+	if err := <-remoteResult; !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("provider did not time out: %v", err)
+	}
+	time.Sleep(2300 * time.Millisecond)
+	if _, err := writer.ExecContext(t.Context(), "ROLLBACK"); err != nil {
+		t.Fatal(err)
+	}
+	key := catalog.RetryKey{ProviderID: "wallhaven", InputID: "remote", Revision: config.InputRevision("wallhaven", "remote"), Scope: "discovery"}
+	var learned catalog.RetryState
+	awaitCondition(t, func() bool {
+		select {
+		case err := <-s.Errors():
+			t.Fatalf("service stopped while persisting the provider timeout: %v", err)
+		default:
+		}
+		for _, provider := range s.Status().Providers {
+			if provider.ID == key.ProviderID && len(provider.Inputs) == 1 && len(provider.Inputs[0].Retries) == 1 {
+				learned = s.retryGate(key, "provider_metadata")
+				return true
+			}
+		}
+		return false
+	})
+	if learned.Code != "timeout" || learned.Attempts != 1 || !time.Now().Before(learned.NextAt) {
+		t.Fatalf("provider backoff was lost or misclassified: %+v", learned)
+	}
+	awaitCondition(t, func() bool {
+		status, err := s.Action(t.Context(), "next")
+		var playbackErr *Error
+		if errors.As(err, &playbackErr) && playbackErr.Code == "busy" {
+			return false
+		}
+		if err != nil || status.HistoryLength != 1 {
+			t.Fatalf("local playback did not continue: history length %d, error %v", status.HistoryLength, err)
+		}
+		return true
+	})
+	s.Close()
+	restarted := openTestService(t, s.request, s.resolve, time.Hour, true)
+	if got := restarted.retryGate(key, "provider_metadata"); got != learned {
+		t.Fatalf("restart changed the provider backoff: got %+v, want %+v", got, learned)
+	}
+	restarted.StartDiscovery()
+	awaitCondition(t, func() bool {
+		for _, provider := range restarted.Status().Providers {
+			if provider.ID == key.ProviderID && len(provider.Inputs) == 1 && provider.Inputs[0].State == "failed" {
+				return true
+			}
+		}
+		return false
+	})
+	if got := calls.Load(); got != 1 {
+		t.Fatalf("restart bypassed the provider backoff: %d discovery calls", got)
 	}
 }
 

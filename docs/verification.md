@@ -20,6 +20,17 @@ A Wallhaven retry persistence timeout under concurrent disk load stopped
 playback on one guest trial. Local rotation on that guest passed with the
 test search disabled. [Follow-up](https://github.com/vadim82/panora/issues/141)
 
+A follow-up used the same Ubuntu guest base with an NVMe-backed writable
+overlay. A guest-local Wallhaven endpoint withheld its TLS handshake while a
+separate SQLite connection held a write lock for 5.3 seconds, about 2.3 seconds
+past discovery's deadline. The reviewed package stopped on `SQLITE_BUSY`.
+The package built from
+[`b4c2761d147e`](https://github.com/vadim82/panora/commit/b4c2761d147e1e565eb4d48526590ba802ae87a0)
+stayed active, accepted a local Next after the lock cleared, and retained the
+same future retry deadline across a stock service restart. Timed local rotation
+then advanced history and displayed the new synthetic wallpaper in the guest
+framebuffer. Both GNOME appearance slots reported its URI.
+
 A separate Ubuntu 26.04.1 KVM guest with GNOME Shell 50.1 on Wayland installed
 `0.14.0-1` from a signed APT rehearsal repository. An upgrade to a private
 `0.14.1-1` build from the same [source revision](https://github.com/vadim82/panora/commit/00ff41307f2195dc5e67f1c00f8e66e88795dbdf)

@@ -315,10 +315,12 @@ starts a new revision, while provider-wide limits survive edits and restart.
 Manual Next/Previous use the same gates. No manual refresh/retry/cancel endpoint
 is exposed; obsolete jobs cancel on configuration changes and shutdown joins work.
 
-Related retry gates commit together; failed persistence stops the service so
-restart cannot bypass learned limits. [Catalog storage](catalog.md#refresh-health)
-defines retry keys and persistence. [Status fields](socket-api.md#refresh-health-fields)
-define the bounded retry summaries.
+Related retry gates commit together. Provider deadlines and the catalog write
+budget are independent. Playback waits through temporary SQLite contention while
+it saves learned gates. A storage failure or exhausted write budget stops the
+service so it cannot keep operating with an unsaved limit.
+[Catalog storage](catalog.md#refresh-health) defines retry keys and persistence.
+[Status fields](socket-api.md#refresh-health-fields) define the bounded retry summaries.
 
 ## Storage and recovery
 
