@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"runtime"
 	"time"
 
@@ -127,6 +128,13 @@ func newServeCommand(resolve func(context.Context) (desktop.WallpaperBackend, er
 					watchCtx, cancel := context.WithCancel(ctx)
 					defer cancel()
 					hooks.PackageReplacement = appservice.WatchHomebrewUpgrade(watchCtx, path)
+				}
+			}
+			if gnomeSession && resolve == nil {
+				executable, _ := os.Executable()
+				defaultSocket, _ := control.SocketPath("")
+				if executable == "/usr/bin/panora" && path == defaultSocket {
+					hooks.RunCompanion = installedDesktopMenu("/usr/lib/panora/panora-indicator", path, cmd.ErrOrStderr())
 				}
 			}
 			if managedSession {

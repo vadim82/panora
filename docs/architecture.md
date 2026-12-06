@@ -33,9 +33,9 @@ boundaries. [Provider commands](providers/README.md#running-a-provider) expose
 the same operations over JSON-RPC. Playback reads Omarchy theme state and
 delegates desktop command serialization and dispatch to the adapter.
 
-The [native client](../ui/README.md) is a separate Go module. It and the
-[Omarchy bar](../integrations/omarchy/README.md) are clients of the same
-service. The [frontend guide](frontend.md) covers request coordination and
+The [native client](../ui/README.md) is a separate Go module. It, the
+[Omarchy bar](../integrations/omarchy/README.md), and the
+[Ubuntu panel indicator](ubuntu.md#use-the-top-panel) use the same service. The [frontend guide](frontend.md) covers request coordination and
 embedded assets. The [socket reference](socket-api.md) covers revision checks,
 stable IDs, and read-only projections.
 
@@ -110,6 +110,13 @@ The unit waits for GNOME Shell and both writable wallpaper slots before it
 reports readiness. Login enablement is per user and off by default. Debian
 maintainer scripts reload live user managers, refresh a running stock service
 on upgrade, and drain packaged playback when the package is removed.
+
+After publishing its private socket, the stock Ubuntu service supervises and
+joins a separate StatusNotifierItem helper. The helper claims a single session
+bus name and registers with GNOME Shell’s AppIndicator watcher when available.
+It reads playback status through the private socket and sends explicit actions
+bound to the service instance that launched it. **Open Panora** starts the
+window in a separate application unit so it survives a playback restart.
 
 ## Desktop adapter commands
 

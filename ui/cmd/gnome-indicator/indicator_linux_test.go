@@ -1,0 +1,201 @@
+package main
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/godbus/dbus/v5"
+	"github.com/vadim82/panora/internal/control"
+)
+
+func TestPanelUsesReadOnlyStatusAndGuardsExplicitActions(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 18*time.Second)
+	defer cancel()
+	address := privateBus(t)
+	bus := connectTestBus(t, address)
+	directory := filepath.Join(t.TempDir(), "run")
+	if err := os.Mkdir(directory, 0700); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(directory, "control.sock")
+	listener, err := control.Listen(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer listener.Close()
+
+	var requests, posts, opens atomic.Int32
+	var paused atomic.Bool
+	server := &http.Server{ReadHeaderTimeout: time.Second, Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests.Add(1)
+		switch {
+		case r.Method == http.MethodGet && r.URL.Path == "/v1/status":
+		case r.Method == http.MethodPost && r.URL.RawQuery == "instance=reviewed" && r.URL.Path == "/v1/actions/pause/for-instance":
+			posts.Add(1)
+			paused.Store(true)
+		default:
+			t.Errorf("unexpected private API request %s %s", r.Method, r.URL)
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		_ = json.NewEncoder(w).Encode(control.Status{Version: control.APIVersion, InstanceID: "reviewed", Paused: paused.Load()})
+	})}
+	defer server.Close()
+	go func() { _ = server.Serve(listener) }()
+
+	menu := newPlaybackMenu(ctx, bus, path, "reviewed", func(context.Context) error {
+		opens.Add(1)
+		return nil
+	})
+	if err := exportIndicator(bus, menu); err != nil {
+		t.Fatal(err)
+	}
+	if err := claimIndicatorName(ctx, bus); err != nil {
+		t.Fatal(err)
+	}
+	unrelated := connectTestBus(t, address)
+	if err := claimIndicatorName(ctx, unrelated); err == nil {
+		t.Fatal("a second indicator claimed the session name")
+	}
+	done := make(chan error, 1)
+	go func() { done <- observe(ctx, bus, menu) }()
+	defer func() {
+		cancel()
+		if err := <-done; err != nil {
+			t.Errorf("observer exited: %v", err)
+		}
+	}()
+
+	object := unrelated.Object(indicatorName, menuPath)
+	var revision uint32
+	var layout menuLayout
+	call := object.CallWithContext(ctx, menuInterface+".GetLayout", 0, rowRoot, int32(-1), []string{})
+	if err := call.Store(&revision, &layout); err != nil {
+		t.Fatal(err)
+	}
+	// Check the wire variants before Store unwraps their struct values.
+	wireLayout := call.Body[1].([]any)
+	children := wireLayout[2].([]dbus.Variant)
+	if revision != 1 || len(children) != len(menuItems) || children[0].Signature().String() != "(ia{sv}av)" {
+		t.Fatalf("unexpected menu layout revision %d: %+v", revision, layout)
+	}
+	if requests.Load() != 0 {
+		t.Fatal("the menu read the private socket without a watcher")
+	}
+
+	attach := func() *dbus.Conn {
+		t.Helper()
+		watcher := connectTestBus(t, address)
+		registrations := make(chan string, 1)
+		if err := watcher.Export(fakeWatcher{registrations}, watcherPath, watcherName); err != nil {
+			t.Fatal(err)
+		}
+		if reply, err := watcher.RequestName(watcherName, dbus.NameFlagDoNotQueue); err != nil || reply != dbus.RequestNameReplyPrimaryOwner {
+			t.Fatalf("claim test watcher: %v, %v", reply, err)
+		}
+		select {
+		case got := <-registrations:
+			if got != indicatorName {
+				t.Fatalf("registered name %q", got)
+			}
+		case <-ctx.Done():
+			t.Fatal("the indicator never registered with the watcher")
+		}
+		return watcher
+	}
+	watcher := attach()
+	var item map[string]dbus.Variant
+	if err := watcher.Object(indicatorName, itemPath).CallWithContext(ctx, "org.freedesktop.DBus.Properties.GetAll", 0, itemInterface).Store(&item); err != nil {
+		t.Fatal(err)
+	}
+	if item["Menu"].Value() != menuPath || item["IconName"].Value() != "panora" {
+		t.Fatalf("unexpected StatusNotifierItem properties: %+v", item)
+	}
+
+	clicked := func(sender *dbus.Conn, id int32, event string) {
+		t.Helper()
+		err := sender.Object(indicatorName, menuPath).CallWithContext(ctx, menuInterface+".Event", 0,
+			id, event, dbus.MakeVariant(int32(0)), uint32(0)).Err
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	clicked(unrelated, rowNext, "clicked")
+	clicked(watcher, rowNext, "hovered")
+	clicked(watcher, rowPrevious, "clicked")
+	clicked(watcher, rowResume, "clicked")
+	clicked(watcher, rowOpen, "clicked")
+	if posts.Load() != 0 || opens.Load() != 1 {
+		t.Fatalf("unexpected dispatch after read-only events: actions=%d opens=%d", posts.Load(), opens.Load())
+	}
+	clicked(watcher, rowPause, "clicked")
+	clicked(watcher, rowPause, "clicked")
+	if posts.Load() != 1 || !paused.Load() {
+		t.Fatalf("expected one guarded pause call, got %d", posts.Load())
+	}
+
+	watcher.Close()
+	replacement := attach()
+	var rows []menuRow
+	if err := replacement.Object(indicatorName, menuPath).CallWithContext(ctx, menuInterface+".GetGroupProperties", 0,
+		[]int32{rowState, rowPause, rowResume}, []string{"label", "visible"}).Store(&rows); err != nil {
+		t.Fatal(err)
+	}
+	if len(rows) != 3 || rows[0].Properties["label"].Value() != "Rotation paused" ||
+		rows[1].Properties["visible"].Value() != false || rows[2].Properties["visible"].Value() != true {
+		t.Fatalf("replacement watcher did not receive paused state: %+v", rows)
+	}
+}
+
+type fakeWatcher struct{ registered chan<- string }
+
+func (w fakeWatcher) RegisterStatusNotifierItem(name string) *dbus.Error {
+	select {
+	case w.registered <- name:
+	default:
+	}
+	return nil
+}
+
+func privateBus(t *testing.T) string {
+	t.Helper()
+	binary, err := exec.LookPath("dbus-daemon")
+	if err != nil {
+		t.Skip("dbus-daemon is required for an isolated session bus test")
+	}
+	cmd := exec.CommandContext(t.Context(), binary, "--session", "--nofork", "--print-address=1")
+	output, err := cmd.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_ = cmd.Process.Kill()
+		_ = cmd.Wait()
+	})
+	scanner := bufio.NewScanner(output)
+	if !scanner.Scan() {
+		t.Fatalf("read private D-Bus address: %v", scanner.Err())
+	}
+	return scanner.Text()
+}
+
+func connectTestBus(t *testing.T, address string) *dbus.Conn {
+	t.Helper()
+	bus, err := dbus.Connect(address, dbus.WithContext(t.Context()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { bus.Close() })
+	return bus
+}

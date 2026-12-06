@@ -24,7 +24,7 @@ func TestMacOSMenuOnlyResolvesFromBundledService(t *testing.T) {
 	}
 }
 
-func TestMacOSMenuSupervisionRestartsAndJoinsChild(t *testing.T) {
+func TestDesktopMenuSupervisionRestartsAndJoinsChild(t *testing.T) {
 	root := t.TempDir()
 	record := filepath.Join(root, "calls")
 	t.Setenv("PANORA_META_MENU_TEST_RECORD", record)
@@ -46,7 +46,7 @@ exit 1
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		runMacOSMenu(ctx, helper, "/tmp/socket with spaces", "instance", io.Discard)
+		runDesktopMenu(ctx, helper, "/tmp/socket with spaces", "instance", io.Discard)
 	}()
 	deadline := time.Now().Add(4 * time.Second)
 	for {
