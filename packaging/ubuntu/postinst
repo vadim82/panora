@@ -1,7 +1,10 @@
 #!/bin/sh
 set -eu
 
-[ "$1" = configure ] || exit 0
+case "$1" in
+    configure|abort-remove) ;;
+    *) exit 0 ;;
+esac
 marker=${DPKG_ROOT:-}/var/lib/panora-package-lifetime
 if [ ! -e "$marker" ] && [ ! -L "$marker" ]; then
     (umask 022 && set -C && : > "$marker")
@@ -14,7 +17,7 @@ fi
 # A package install does not opt any desktop user in to login startup.
 if [ -z "${DPKG_ROOT:-}" ] && [ / -ef /proc/1/root ] && [ -d /run/systemd/system ]; then
     deb-systemd-invoke --user daemon-reload
-    if [ -n "${2:-}" ]; then
+    if [ "$1" = configure ] && [ -n "${2:-}" ]; then
         /usr/lib/panora/package-restart --gnome-session
     fi
 fi

@@ -58,7 +58,7 @@ done
 install -Dm644 "$icons/masters/canyon-passage.svg" "$package/usr/share/icons/hicolor/scalable/apps/panora.svg"
 install -Dm644 packaging/ubuntu/panora.service "$package/usr/lib/systemd/user/panora.service"
 install -Dm755 packaging/arch/package-restart "$package/usr/lib/panora/package-restart"
-for script in postinst postrm; do
+for script in postinst prerm postrm; do
     sh -n "packaging/ubuntu/$script"
     install -Dm755 "packaging/ubuntu/$script" "$package/DEBIAN/$script"
 done

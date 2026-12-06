@@ -5,18 +5,6 @@ case "$1" in
     remove|purge) ;;
     *) exit 0 ;;
 esac
-marker=${DPKG_ROOT:-}/var/lib/panora-package-lifetime
-if [ -e "$marker" ] || [ -L "$marker" ]; then
-    if [ -L "$marker" ] || [ ! -f "$marker" ] || [ "$(stat -c '%u:%a:%h' -- "$marker")" != '0:644:1' ]; then
-        echo "Panora could not verify the package lifetime file before removal." >&2
-        exit 1
-    fi
-    exec 9< "$marker"
-    rm -- "$marker"
-    # All admitted package services finish saving state before releasing this lock.
-    flock --exclusive --timeout 30 9
-fi
-
 if [ -z "${DPKG_ROOT:-}" ] && [ / -ef /proc/1/root ] && [ -d /run/systemd/system ]; then
     deb-systemd-invoke --user daemon-reload
 fi

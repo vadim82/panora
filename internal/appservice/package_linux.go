@@ -47,10 +47,6 @@ func watchPackageMarker(ctx context.Context, path string, owner uint32) (context
 		return nil, nil, err
 	}
 	fd := int(marker.Fd())
-	if err := syscall.Flock(fd, syscall.LOCK_SH|syscall.LOCK_NB); err != nil {
-		marker.Close()
-		return nil, nil, err
-	}
 	inotify, err := syscall.InotifyInit1(syscall.IN_CLOEXEC | syscall.IN_NONBLOCK)
 	if err != nil {
 		marker.Close()
@@ -61,7 +57,7 @@ func watchPackageMarker(ctx context.Context, path string, owner uint32) (context
 		events.Close()
 		marker.Close()
 	}
-	// Pin the watch to the same inode as the lock, including during reinstall.
+	// Watch this inode rather than the path, including during reinstall.
 	_, err = syscall.InotifyAddWatch(inotify, "/proc/self/fd/"+strconv.Itoa(fd), syscall.IN_ATTRIB)
 	if err != nil {
 		closeFiles()
