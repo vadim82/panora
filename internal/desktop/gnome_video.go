@@ -1,7 +1,9 @@
 package desktop
 
 import (
+	"bufio"
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -34,8 +36,58 @@ func (b GNOMEBackend) LocalVideo(ctx context.Context) VideoCapability {
 	return VideoCapability{Available: err == nil && strings.TrimSpace(reply) == "(true,)"}
 }
 
+const gnomeVideoBusName = "io.github.vadim82.Panora.Video1"
+const gnomeVideoBusPath = "/io/github/vadim82/Panora/Video"
+
+// WatchGNOMEVideo reports renderer activation, including after a Shell reload
+// during lock or wake. The optional bus name has no activation service.
+func WatchGNOMEVideo(ctx context.Context, ready, changed func()) error {
+	child, cancel := context.WithCancel(ctx)
+	defer cancel()
+	cmd := exec.CommandContext(child, "gdbus", "monitor", "--session", "--dest", gnomeVideoBusName, "--object-path", gnomeVideoBusPath)
+	cmd.Env = append(os.Environ(), "LC_ALL=C")
+	cmd.Stderr = &commandOutput{limit: 4096, cancel: cancel}
+	cmd.WaitDelay = time.Second
+	pipe, err := cmd.StdoutPipe()
+	if err != nil {
+		return err
+	}
+	if err := cmd.Start(); err != nil {
+		return fmt.Errorf("start GNOME renderer observer: %w", err)
+	}
+	startup := time.AfterFunc(5*time.Second, cancel)
+	defer startup.Stop()
+	scanner := bufio.NewScanner(pipe)
+	scanner.Buffer(make([]byte, 256), 512)
+	declared := false
+	for scanner.Scan() {
+		line := scanner.Text()
+		owner := strings.HasPrefix(line, "The name "+gnomeVideoBusName+" is owned by :")
+		if !declared && (owner || line == "The name "+gnomeVideoBusName+" does not have an owner") {
+			startup.Stop()
+			declared = true
+			ready()
+		}
+		if owner || line == gnomeVideoBusPath+": "+gnomeVideoBusName+".Available ()" {
+			changed()
+		}
+	}
+	cancel()
+	err = cmd.Wait()
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	if scanner.Err() != nil {
+		return fmt.Errorf("read GNOME renderer events: %w", scanner.Err())
+	}
+	if err != nil {
+		return fmt.Errorf("GNOME renderer observer stopped: %w", err)
+	}
+	return errors.New("GNOME renderer observer stopped")
+}
+
 func gnomeVideoCall(ctx context.Context, files []*os.File, method string, arguments ...string) (string, error) {
-	args := []string{"call", "--session", "--dest", "org.gnome.Shell", "--object-path", "/io/github/vadim82/Panora/Video", "--method", "io.github.vadim82.Panora.Video1." + method}
+	args := []string{"call", "--session", "--dest", gnomeVideoBusName, "--object-path", gnomeVideoBusPath, "--method", gnomeVideoBusName + "." + method}
 	return runBackendCommandWithFiles(ctx, 256, files, "gdbus", append(args, arguments...)...)
 }
 

@@ -7,7 +7,9 @@ import St from 'gi://St';
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
+const busName = 'io.github.vadim82.Panora.Video1';
 const interfaceXML = `<node><interface name="io.github.vadim82.Panora.Video1">
+    <signal name="Available"/>
     <method name="Ready"><arg type="b" direction="out"/></method>
     <method name="Play"><arg name="clip" type="h" direction="in"/>
         <arg name="lease" type="h" direction="in"/><arg type="b" direction="out"/></method>
@@ -133,21 +135,35 @@ export default class PanoraVideo extends Extension {
             this.signals.push([object, object.connect(signal, callback)]);
         };
         const visibilityChanged = () => this.active?.readFrames();
+        const sessionReady = () => {
+            visibilityChanged();
+            if (this.renderers.size === 0 && this.dbus && this.Ready() && !this.hidden())
+                this.dbus.emit_signal('Available', null);
+        };
         connect(global.display, 'in-fullscreen-changed', visibilityChanged);
         connect(Main.overview, 'hidden', visibilityChanged);
-        connect(Main.sessionMode, 'updated', visibilityChanged);
+        connect(Main.sessionMode, 'updated', sessionReady);
         connect(Main.layoutManager, 'monitors-changed', () => {
-            for (const renderer of this.renderers)
-                renderer.stop();
+            const monitor = Main.layoutManager.primaryMonitor;
+            for (const renderer of this.renderers) {
+                if (Main.layoutManager.monitors.length > 1 || (monitor &&
+                    (renderer.actor.width !== monitor.width || renderer.actor.height !== monitor.height)))
+                    renderer.stop();
+                else if (monitor)
+                    renderer.actor.set_position(monitor.x, monitor.y);
+            }
+            sessionReady();
         });
         this.sleepSignal = Gio.DBus.system.signal_subscribe('org.freedesktop.login1',
             'org.freedesktop.login1.Manager', 'PrepareForSleep', '/org/freedesktop/login1',
             null, Gio.DBusSignalFlags.NONE, (_bus, _sender, _path, _iface, _name, parameters) => {
                 [this.sleeping] = parameters.deep_unpack();
-                visibilityChanged();
+                sessionReady();
             });
         this.dbus = Gio.DBusExportedObject.wrapJSObject(interfaceXML, this);
         this.dbus.export(Gio.DBus.session, objectPath);
+        this.nameID = Gio.bus_own_name_on_connection(Gio.DBus.session, busName,
+            Gio.BusNameOwnerFlags.NONE, null, null);
     }
 
     Ready() {
@@ -156,7 +172,7 @@ export default class PanoraVideo extends Extension {
     }
 
     hidden() {
-        return this.sleeping || Main.sessionMode.isLocked || Main.overview.visible ||
+        return !Main.layoutManager.primaryMonitor || this.sleeping || Main.sessionMode.isLocked || Main.overview.visible ||
             global.display.get_monitor_in_fullscreen(Main.layoutManager.primaryIndex);
     }
 
@@ -187,7 +203,9 @@ export default class PanoraVideo extends Extension {
     }
 
     disable() {
+        Gio.bus_unown_name(this.nameID);
         this.dbus.unexport();
+        this.dbus = null;
         Gio.DBus.system.signal_unsubscribe(this.sleepSignal);
         for (const [object, signal] of this.signals)
             object.disconnect(signal);

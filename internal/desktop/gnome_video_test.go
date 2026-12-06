@@ -58,3 +58,16 @@ esac`,
 		t.Fatalf("lease remains open on shutdown: %v", err)
 	}
 }
+
+func TestGNOMEVideoObserverReportsRendererRecovery(t *testing.T) {
+	fakeBackendCommands(t, map[string]string{
+		"gdbus": `printf '%s\n' 'The name io.github.vadim82.Panora.Video1 does not have an owner' \
+       'The name io.github.vadim82.Panora.Video1 is owned by :1.23' \
+       '/io/github/vadim82/Panora/Video: io.github.vadim82.Panora.Video1.Available ()'`,
+	})
+	var ready, changed int
+	err := WatchGNOMEVideo(t.Context(), func() { ready++ }, func() { changed++ })
+	if err == nil || ready != 1 || changed != 2 {
+		t.Fatalf("observer ready=%d changes=%d exit=%v", ready, changed, err)
+	}
+}

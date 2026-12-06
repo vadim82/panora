@@ -56,11 +56,6 @@ func Run(ctx context.Context, options playback.ServiceOptions, resolve playback.
 		return err
 	}
 	defer listener.Close()
-	if options.Request.GNOMEVideo != nil {
-		if err := service.RestoreGNOMEVideo(serviceCtx); err != nil {
-			fmt.Fprintf(errOut, "Restore GNOME video: %v\n", err)
-		}
-	}
 	if _, err := fmt.Fprintf(out, "Panora service listening on %s (interval: %s). Press Ctrl-C to stop.\n", socket, service.Status().Interval); err != nil {
 		return err
 	}
@@ -98,7 +93,11 @@ func Run(ctx context.Context, options playback.ServiceOptions, resolve playback.
 					}, changed)
 				}
 			}
-			runDesktopEvents(serviceCtx, watch, service.RefreshDesktop, service.SetDesktopWarning, errOut)
+			refresh := service.RefreshDesktop
+			if options.Request.GNOMEVideo != nil {
+				refresh = service.RestoreGNOMEVideo
+			}
+			runDesktopEvents(serviceCtx, watch, refresh, service.SetDesktopWarning, errOut)
 		} else if hooks.CoveragePause {
 			service.RunCoveragePause(serviceCtx)
 		}

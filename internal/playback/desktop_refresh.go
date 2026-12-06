@@ -31,7 +31,7 @@ func (s *Service) RefreshDesktop(ctx context.Context) error {
 	return s.refreshDesktop(ctx, false)
 }
 
-// RestoreGNOMEVideo restores a ready renderer from the accepted cache on startup.
+// RestoreGNOMEVideo restores a ready renderer from the accepted cache after renderer activation.
 func (s *Service) RestoreGNOMEVideo(ctx context.Context) error {
 	if !s.HasAcceptedLocalVideo() {
 		return nil

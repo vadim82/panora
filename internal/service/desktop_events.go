@@ -40,11 +40,11 @@ func runDesktopEvents(ctx context.Context, watch func(context.Context, func(), f
 		case update := <-updates:
 			reconnecting = !update.ready
 			if reconnecting {
-				warning("Desktop switching is temporarily unavailable. Panora is reconnecting its macOS Space observer.")
-				fmt.Fprintf(out, "Desktop Space observer stopped: %v; retrying in %s\n", update.err, update.delay)
+				warning("Desktop updates are temporarily unavailable. Panora is reconnecting its desktop observer.")
+				fmt.Fprintf(out, "Desktop observer stopped: %v; retrying in %s\n", update.err, update.delay)
 			} else {
 				warning("")
-				fmt.Fprintln(out, "Desktop Space observer reconnected.")
+				fmt.Fprintln(out, "Desktop observer reconnected.")
 				// Catch up with the latest accepted wallpaper if a switch was
 				// missed while the previous observer was unavailable.
 				catchingUp = true
@@ -55,10 +55,10 @@ func runDesktopEvents(ctx context.Context, watch func(context.Context, func(), f
 			// This distinguishes a silent observer from a completed refresh when
 			// investigating a wallpaper that did not visibly follow the Space.
 			if catchingUp {
-				fmt.Fprintln(out, "Refreshing the current wallpaper after the Space observer reconnected.")
+				fmt.Fprintln(out, "Refreshing the current wallpaper after the desktop observer reconnected.")
 				catchingUp = false
 			} else {
-				fmt.Fprintln(out, "Desktop Space change observed; refreshing the current wallpaper.")
+				fmt.Fprintln(out, "Desktop change observed; refreshing the current wallpaper.")
 			}
 			started := time.Now()
 			deadline := started.Add(30 * time.Second)
@@ -74,16 +74,16 @@ func runDesktopEvents(ctx context.Context, watch func(context.Context, func(), f
 				if !errors.As(err, &failure) || failure.Code != "busy" || time.Now().After(deadline) {
 					if err != nil && ctx.Err() == nil {
 						if !reconnecting {
-							warning("The wallpaper could not follow a desktop switch. Inspect the current image and service status, then use Next if needed.")
+							warning("The wallpaper could not be restored after a desktop change. Inspect the current image and service status, then use Next if needed.")
 						}
-						fmt.Fprintf(out, "Desktop Space refresh failed: %v\n", err)
+						fmt.Fprintf(out, "Desktop refresh failed: %v\n", err)
 					} else if err == nil {
 						if !reconnecting {
 							warning("")
 						}
 						// A refresh can be skipped when setup is incomplete or an
 						// application is uncertain. Completion never verifies pixels.
-						fmt.Fprintf(out, "Desktop Space refresh completed. Elapsed %s.\n", time.Since(started).Round(time.Millisecond))
+						fmt.Fprintf(out, "Desktop refresh completed. Elapsed %s.\n", time.Since(started).Round(time.Millisecond))
 					}
 					break
 				}
