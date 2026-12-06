@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Panora — Wallpaper rotator for Omarchy and macOS</title>
-  <meta name="description" content="Rotate still and animated wallpapers on Omarchy and Apple silicon Macs. Mix local folders, Wallhaven and Alpha Coders searches, and your Omarchy theme.">
+  <title>Panora — Wallpaper rotator for Omarchy, macOS, and Ubuntu GNOME</title>
+  <meta name="description" content="Rotate still wallpapers on Omarchy, Apple silicon Macs, and Ubuntu GNOME. Loop local video wallpapers on Omarchy and macOS.">
   <link rel="canonical" href="https://vadim82.github.io/panora/">
   <link rel="icon" href="assets/panora.png">
   <link rel="stylesheet" href="style.css">
@@ -23,10 +23,11 @@
     <section class="hero wrap" aria-labelledby="hero-title">
       <div class="hero-copy">
         <h1 id="hero-title">A fresh desktop, <em>on your schedule.</em></h1>
-        <p class="hero-summary">Panora rotates still and animated wallpapers on Omarchy and Apple silicon Macs. Mix local folders with saved Wallhaven and Alpha Coders searches.</p>
+        <p class="hero-summary">Panora rotates wallpapers on Omarchy, Apple silicon Macs, and Ubuntu GNOME. Mix local folders with saved Wallhaven and Alpha Coders searches.</p>
         <div class="actions">
           <a class="button primary" href="#install-omarchy">Install on Omarchy</a>
           <a class="button secondary" href="#install-macos">Install on macOS</a>
+          <a class="button secondary" href="#install-ubuntu">Install on Ubuntu</a>
         </div>
       </div>
       <figure class="hero-media">
@@ -47,11 +48,11 @@
     <section class="features wrap" id="features" aria-label="Panora features">
       <article>
         <h2>Bring your own sources</h2>
-        <p>Combine local folders, saved searches, and your active Omarchy theme in one rotation.</p>
+        <p>Combine local folders and saved searches. On Omarchy, you can also add wallpapers from your active theme.</p>
       </article>
       <article>
         <h2>Animate your desktop</h2>
-        <p>Loop silent MP4 wallpapers on both platforms. Set how much of the screen apps can cover before animation pauses.</p>
+        <p>Loop silent MP4 wallpapers on Omarchy and macOS. Set how much of the screen apps can cover before animation pauses.</p>
       </article>
       <article>
         <h2>Preview, skip, replay</h2>
@@ -66,7 +67,7 @@
         <a class="text-link" href="https://github.com/vadim82/panora/blob/main/docs/providers/README.md">Explore wallpaper sources</a>
       </div>
       <dl class="source-list">
-        <div><dt>Local folders</dt><dd>JPEG, PNG, static WebP, and silent H.264 MP4s</dd></div>
+        <div><dt>Local folders</dt><dd>JPEG, PNG, and static WebP. Silent H.264 MP4s on Omarchy and macOS.</dd></div>
         <div><dt>Wallhaven</dt><dd>Saved searches with tags, colors, and categories</dd></div>
         <div><dt>Alpha Coders</dt><dd>Saved tag searches with your own API key</dd></div>
         <div><dt>Omarchy theme</dt><dd>Still wallpapers from the active theme</dd></div>
@@ -75,7 +76,7 @@
 
     <section class="desktop-section" aria-labelledby="platforms-title">
       <div class="platforms wrap">
-        <h2 id="platforms-title">At home on both desktops.</h2>
+        <h2 id="platforms-title">Desktop previews</h2>
         <div class="platform-grid">
           <article>
             <h3>macOS</h3>
@@ -112,6 +113,7 @@
         <div class="platform-tabs" role="tablist" aria-label="Operating system" hidden>
           <button type="button" id="tab-omarchy" role="tab" aria-controls="install-omarchy" aria-selected="true">Omarchy</button>
           <button type="button" id="tab-macos" role="tab" aria-controls="install-macos" aria-selected="false" tabindex="-1">macOS</button>
+          <button type="button" id="tab-ubuntu" role="tab" aria-controls="install-ubuntu" aria-selected="false" tabindex="-1">Ubuntu</button>
         </div>
 
         <section id="install-omarchy" class="setup" aria-labelledby="setup-omarchy-title">
@@ -165,6 +167,25 @@ open "$(brew --prefix vadim82/panora/panora)/libexec/Panora.app"</code></pre>
               <p><a href="https://github.com/vadim82/panora/releases/latest">View the latest release</a></p>
             </section>
           </div>
+        </section>
+
+        <section id="install-ubuntu" class="setup" aria-labelledby="setup-ubuntu-title">
+          <div class="setup-intro">
+            <h3 id="setup-ubuntu-title">Ubuntu</h3>
+            <p>Ubuntu Desktop 26.04 LTS amd64 · GNOME Wayland</p>
+          </div>
+          <div class="setup-steps">
+            <section>
+              <h4>Add the signed APT repository</h4>
+              <p>Follow the <a href="https://github.com/vadim82/panora/blob/main/docs/ubuntu.md#install-with-apt">Ubuntu setup guide</a> to verify the signing key and add Panora’s repository once.</p>
+            </section>
+            <section>
+              <h4>Install and update</h4>
+              <pre><code>sudo apt update && sudo apt install panora</code></pre>
+              <p>Open <strong>Panora</strong> from <strong>Show Apps</strong> and choose a wallpaper folder. Future releases arrive through your regular APT upgrades.</p>
+            </section>
+          </div>
+          <p class="install-notes">For a manual install, <a href="https://github.com/vadim82/panora/blob/main/docs/ubuntu.md#install-a-downloaded-package">download and verify the .deb</a>.</p>
         </section>
       </div>
     </section>
