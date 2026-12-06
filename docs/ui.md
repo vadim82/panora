@@ -167,6 +167,11 @@ visible. The estimate reports unknown images and partial checks, and uses the
 existing catalog without exclusions. Save changed search criteria before checking
 the affected catalog. Saving or discarding the draft clears the estimate.
 
+Use the saved eligibility count to see what can enter rotation under the
+active rules. Use the draft estimate to see how a rule edit could change that
+pool before saving. Both checks read the local catalog. Remote originals may
+still fail validation when selected.
+
 **Show Wallhaven URL** gives you a browser URL you can copy. Panora applies
 local eligibility rules after discovery and validates originals when selecting
 wallpapers. Now names the affected provider and its failure, and the
