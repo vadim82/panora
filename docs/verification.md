@@ -37,6 +37,16 @@ saved settings and accepted history.
 | Rotation recovery | The stock renderer showed one overdue change followed by ordinary rotation after the packaged r150 service was paused and resumed as a process. Physical suspend and resume were observed with a fixture setter. Physical suspend with the installed service remains unverified. |
 | Fit and mixed sources | A single 5120 × 1440 virtual display was used to test mixed local and Wallhaven playback, request filtering, warm reuse and decoded image rules. |
 
+On Omarchy 4.5.0 in KVM, a CLI built with the changes in `9677d08bbf29`
+ran in the v0.14.0 packaged user service. The guest had a 1600 × 900 virtio
+output at scale 1 and an additional headless output at scale 1.25 rotated by
+90°. With Automatic presentation and enlargement off, frame samples on both
+outputs changed on manual Next and the following 10-second scheduled change.
+Removing and re-adding the headless output restored the accepted wallpaper's
+pixels on both outputs while paused, with the History cursor and length
+unchanged. Physical sleep and reconnect and macOS display changes require
+separate trials.
+
 ### Now preview angles
 
 The [canyon preview](../assets/screenshots/panora-now.png)

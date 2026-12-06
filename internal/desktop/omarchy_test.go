@@ -57,13 +57,32 @@ fi`, false, false},
 					t.Fatal(err)
 				}
 			}
-			if err := (OmarchyBackend{}).SetWallpaper(context.Background(), path, DisplayOptions{}); err == nil {
+			if err := (OmarchyBackend{}).SetWallpaper(context.Background(), path, DisplayOptions{Fit: "contain"}); err == nil {
 				t.Fatal("expected preparation failure")
 			}
 			if _, err := os.Stat(marker); !errors.Is(err, os.ErrNotExist) {
 				t.Fatalf("setter called or marker check failed: %v", err)
 			}
 		})
+	}
+}
+
+func TestOmarchyAutomaticUsesNativeCropWithMultipleDisplays(t *testing.T) {
+	marker := filepath.Join(t.TempDir(), "wallpaper")
+	t.Setenv("PANORA_TEST_MARKER", marker)
+	fakeBackendCommands(t, map[string]string{
+		"hyprctl": `printf '[{"name":"A","width":8,"height":4,"scale":1},{"name":"B","width":4,"height":8,"scale":2,"transform":1}]'`,
+		"omarchy": `printf '%s' "$4" > "$PANORA_TEST_MARKER"`,
+	})
+	path := "/source.png"
+	if err := (OmarchyBackend{}).SetWallpaper(t.Context(), path, DisplayOptions{Fit: "auto"}); err != nil {
+		t.Fatal(err)
+	}
+	if applied, err := os.ReadFile(marker); err != nil || string(applied) != path {
+		t.Fatalf("native setter received %q, want %q: %v", applied, path, err)
+	}
+	if err := (OmarchyBackend{}).SetWallpaper(t.Context(), path, DisplayOptions{Fit: "auto", Upscale: true}); !errors.Is(err, errOmarchyFitLayout) {
+		t.Fatalf("automatic enlargement without a Fit canvas: %v", err)
 	}
 }
 
