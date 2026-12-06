@@ -7,7 +7,7 @@ import { build } from 'vite';
 
 const [cli, native, output, menu] = process.argv.slice(2).map(path => resolve(path));
 if (!cli || !native || !output) {
-  throw new Error('Usage: node tools/bundled-notices.mjs CLI NATIVE OUTPUT [MENU]');
+  throw new Error('Usage: node tools/bundled-notices.mjs CLI NATIVE OUTPUT [DESKTOP_HELPER]');
 }
 
 const root = fileURLToPath(new URL('../', import.meta.url));
@@ -99,7 +99,10 @@ function collectGo(binary, args, target) {
 
 collectGo(cli, ['-C', '..'], './cmd/panora');
 collectGo(native, [], '.');
-if (menu) collectGo(menu, [], './cmd/menu-bar');
+if (menu) {
+  const target = process.platform === 'linux' ? './cmd/gnome-indicator' : './cmd/menu-bar';
+  collectGo(menu, [], target);
+}
 
 function packageDirectory(id) {
   const marker = '/node_modules/';

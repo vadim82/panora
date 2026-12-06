@@ -111,6 +111,11 @@ and install the .deb with APT in the guest.
 - Check that login startup is off on a fresh install. Enable it, start a new
   graphical login, and verify the service instance and retained playback state
   before opening the window.
+- With the app window closed, use the Ubuntu AppIndicators menu to go forward
+  and back, pause and resume rotation, and reopen the window. Check state and
+  one panel icon after a service restart and after login with startup enabled.
+  Disable the extension and check that the window and rotation still work, then
+  re-enable it and check that the icon returns.
 - Verify that upgrading restarts a running stock service and leaves a stopped
   one stopped. Remove and reinstall the package and check the saved settings,
   history and source folder. Record whether the virtual hardware supports

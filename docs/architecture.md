@@ -33,9 +33,9 @@ boundaries. [Provider commands](providers/README.md#running-a-provider) expose
 the same operations over JSON-RPC. Playback reads Omarchy theme state and
 delegates desktop command serialization and dispatch to the adapter.
 
-The [native client](../ui/README.md) is a separate Go module. It and the
-[Omarchy bar](../integrations/omarchy/README.md) are clients of the same
-service. The [frontend guide](frontend.md) covers request coordination and
+The [native client](../ui/README.md) is a separate Go module. It, the
+[Omarchy bar](../integrations/omarchy/README.md), and the
+[Ubuntu panel indicator](ubuntu.md#use-the-top-panel) use the same service. The [frontend guide](frontend.md) covers request coordination and
 embedded assets. The [socket reference](socket-api.md) covers revision checks,
 stable IDs, and read-only projections.
 
@@ -90,17 +90,18 @@ only timer.
 The Arch install script maintains a root-owned
 `/var/lib/panora-package-lifetime` file in the installation root. The CLI delegates
 package lifetime verification to `internal/appservice`. After verifying its
-unit and main process, the packaged service holds a shared lock on this inode
-and watches for unlink. Compatible upgrades reuse the inode. After a successful
+unit and main process, the packaged service watches this inode for unlink.
+Compatible upgrades reuse the inode. After a successful
 upgrade and Arch's user-manager reload, the package's post-transaction hook
 checks each live user manager for an active stock unit still using the replaced
 executable. It requests `try-restart` with conflicting jobs left in place.
 The hook preserves the login registration and skips offline roots.
 
-After removing the package files, pacman unlinks the marker and waits once
-for the shared locks to drain. Each service cancels its own startup or playback
-and releases its lock after cleanup. An admission concurrent with removal
-must acquire the lock and verify a live link after installing its watch.
+Before removing the package files, pacman unlinks the marker. Each service
+cancels its own startup or playback after receiving that notification.
+The removal helper waits through the relevant live user managers for stock
+units to stop. An admission concurrent with removal must verify a live link
+after installing its watch.
 
 ## Installed Ubuntu service lifecycle
 
@@ -110,6 +111,14 @@ The unit waits for GNOME Shell and both writable wallpaper slots before it
 reports readiness. Login enablement is per user and off by default. Debian
 maintainer scripts reload live user managers, refresh a running stock service
 on upgrade, and drain packaged playback when the package is removed.
+
+After publishing its private socket, the stock Ubuntu service supervises and
+joins a separate StatusNotifierItem helper. The helper claims a single session
+bus name and registers its connection’s item path with GNOME Shell’s
+AppIndicator watcher when available.
+It reads playback status through the private socket and sends explicit actions
+bound to the service instance that launched it. **Open Panora** starts the
+window in a separate application unit so it survives a playback restart.
 
 ## Desktop adapter commands
 
@@ -315,10 +324,12 @@ starts a new revision, while provider-wide limits survive edits and restart.
 Manual Next/Previous use the same gates. No manual refresh/retry/cancel endpoint
 is exposed; obsolete jobs cancel on configuration changes and shutdown joins work.
 
-Related retry gates commit together; failed persistence stops the service so
-restart cannot bypass learned limits. [Catalog storage](catalog.md#refresh-health)
-defines retry keys and persistence. [Status fields](socket-api.md#refresh-health-fields)
-define the bounded retry summaries.
+Related retry gates commit together. Provider deadlines and the catalog write
+budget are independent. Playback waits through temporary SQLite contention while
+it saves learned gates. A storage failure or exhausted write budget stops the
+service so it cannot keep operating with an unsaved limit.
+[Catalog storage](catalog.md#refresh-health) defines retry keys and persistence.
+[Status fields](socket-api.md#refresh-health-fields) define the bounded retry summaries.
 
 ## Storage and recovery
 

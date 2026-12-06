@@ -10,6 +10,8 @@ import (
 	"github.com/vadim82/panora/internal/source"
 )
 
+const retryStoreTimeout = 8 * time.Second
+
 type stageError struct {
 	stage string
 	err   error
@@ -120,7 +122,7 @@ func (s *Service) observeRetry(key catalog.RetryKey, stage string, err error) {
 		}
 		states = append(states, s.retryStateLocked(providerRetryKey(key.ProviderID, scope), failure, hint))
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), retryStoreTimeout)
 	defer cancel()
 	if err := s.store.SaveRetries(ctx, states); err != nil {
 		s.failRetryStore(err)
@@ -157,7 +159,7 @@ func (s *Service) deleteRetryLocked(key catalog.RetryKey) {
 	if _, ok := s.retries[key]; !ok {
 		return
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), retryStoreTimeout)
 	defer cancel()
 	if err := s.store.DeleteRetry(ctx, key); err != nil {
 		s.failRetryStore(err)

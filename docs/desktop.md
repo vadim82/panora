@@ -77,6 +77,10 @@ the accepted clip from cache when the renderer is ready.
 
 See [Ubuntu installation and startup](ubuntu.md#animated-wallpapers).
 
+The packaged service also supplies a [top-panel menu](ubuntu.md#use-the-top-panel)
+through Ubuntu’s AppIndicator extension. Its controls use the same playback
+service as the window and CLI.
+
 ## Noctalia
 
 On Niri with Noctalia, Panora requests a global image through Noctalia IPC.

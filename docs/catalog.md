@@ -202,6 +202,9 @@ image materialization failures keep their own identity. No raw errors, URLs,
 provider responses or credentials are stored. Attempts saturate at 16 and
 millisecond deadlines round up to avoid shortening a hint during persistence.
 Input and provider gates learned from one failure upsert in one transaction.
+If SQLite reports `SQLITE_BUSY`, Panora retries the whole write within a
+separate eight-second persistence budget. That budget also covers waiting for
+the catalog connection. Other storage failures stop the service immediately.
 Successful operations remove their own record and expired shared gates; an
 in-flight success cannot erase a newer deadline. An expired old-revision retry
 can be reclaimed. Provider quotas continue to apply across settings edits and

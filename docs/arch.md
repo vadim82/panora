@@ -85,10 +85,10 @@ Remove Panora with pacman.
 sudo pacman -R panora
 ```
 
-Removal asks each stock packaged service running this version to shut down and
-release its database and private socket. The transaction waits up to 30 seconds
-and prints a scriptlet error if it cannot verify shutdown. Pacman still
-removes the package in that case. Foreground services and custom units keep
+Removal asks each stock packaged service to shut down and release its database
+and private socket. The package waits for each user manager to stop its stock
+unit within the systemd timeout. Pacman prints a scriptlet error if it cannot
+verify shutdown and still removes the package. Foreground services and custom units keep
 their own lifecycle. The per-user **Start at login** choice
 remains saved. While the package is absent the activation link has no target.
 After reinstall, an enabled profile starts at the next graphical login.
@@ -110,7 +110,7 @@ interpreting readiness failures.
 | `/usr/bin/panora-ui` | Native client |
 | `/usr/lib/systemd/user/panora.service` | Graphical-session user service |
 | `/usr/share/libalpm/hooks/90-panora-restart.hook` | Post-transaction upgrade hook |
-| `/usr/lib/panora/package-restart` | Verified, conditional user service restart |
+| `/usr/lib/panora/package-restart` | Verified stock user service restart and shutdown |
 | `/usr/share/applications/io.github.vadim82.panora.desktop` | Launcher |
 | `/usr/share/licenses/panora/LICENSE` | Panora's MIT license |
 | `/usr/share/licenses/panora/THIRD-PARTY-NOTICES` | Bundled dependency license and notice texts |

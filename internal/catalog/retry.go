@@ -2,8 +2,12 @@ package catalog
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
+
+	"modernc.org/sqlite"
+	sqlite3 "modernc.org/sqlite/lib"
 )
 
 // Provider-wide keys use empty input/revision and image zero. Image-specific
@@ -46,9 +50,13 @@ func (s *Store) SaveRetry(ctx context.Context, state RetryState) error {
 // Related input and provider-wide limits commit together, so restart cannot
 // observe an input limit without its shared quota gate.
 func (s *Store) SaveRetries(ctx context.Context, states []RetryState) error {
+	return retryBusyWrite(ctx, func() error { return s.saveRetries(ctx, states) })
+}
+
+func (s *Store) saveRetries(ctx context.Context, states []RetryState) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
-		return err
+		return fmt.Errorf("begin provider retry transaction: %w", err)
 	}
 	defer tx.Rollback()
 	for _, state := range states {
@@ -57,10 +65,35 @@ func (s *Store) SaveRetries(ctx context.Context, states []RetryState) error {
 			return fmt.Errorf("save provider retry: %w", err)
 		}
 	}
-	return tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit provider retries: %w", err)
+	}
+	return nil
 }
 
 func (s *Store) DeleteRetry(ctx context.Context, key RetryKey) error {
-	_, err := s.db.ExecContext(ctx, `DELETE FROM provider_retries WHERE provider_id=? AND input_id=? AND settings_revision=? AND scope=? AND image_id=?`, key.ProviderID, key.InputID, key.Revision, key.Scope, key.ImageID)
-	return err
+	return retryBusyWrite(ctx, func() error {
+		_, err := s.db.ExecContext(ctx, `DELETE FROM provider_retries WHERE provider_id=? AND input_id=? AND settings_revision=? AND scope=? AND image_id=?`, key.ProviderID, key.InputID, key.Revision, key.Scope, key.ImageID)
+		if err != nil {
+			return fmt.Errorf("delete provider retry: %w", err)
+		}
+		return nil
+	})
+}
+
+// A busy transaction has rolled back before we try the same update again. Use
+// the caller's total budget across attempts, including waits for the connection.
+func retryBusyWrite(ctx context.Context, write func() error) error {
+	for {
+		err := write()
+		var sqliteErr *sqlite.Error
+		if !errors.As(err, &sqliteErr) || sqliteErr.Code()&0xff != sqlite3.SQLITE_BUSY {
+			return err
+		}
+		select {
+		case <-ctx.Done():
+			return fmt.Errorf("waiting for catalog retry write: %w", ctx.Err())
+		case <-time.After(50 * time.Millisecond):
+		}
+	}
 }

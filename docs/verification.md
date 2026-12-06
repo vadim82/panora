@@ -20,12 +20,46 @@ A Wallhaven retry persistence timeout under concurrent disk load stopped
 playback on one guest trial. Local rotation on that guest passed with the
 test search disabled. [Follow-up](https://github.com/vadim82/panora/issues/141)
 
+A follow-up used the same Ubuntu guest base with an NVMe-backed writable
+overlay. A guest-local Wallhaven endpoint withheld its TLS handshake while a
+separate SQLite connection held a write lock for 5.3 seconds, about 2.3 seconds
+past discovery's deadline. The reviewed package stopped on `SQLITE_BUSY`.
+The package built from
+[`b4c2761d147e`](https://github.com/vadim82/panora/commit/b4c2761d147e1e565eb4d48526590ba802ae87a0)
+stayed active, accepted a local Next after the lock cleared, and retained the
+same future retry deadline across a stock service restart. Timed local rotation
+then advanced history and displayed the new synthetic wallpaper in the guest
+framebuffer. Both GNOME appearance slots reported its URI.
+
 A separate Ubuntu 26.04.1 KVM guest with GNOME Shell 50.1 on Wayland installed
 `0.14.0-1` from a signed APT rehearsal repository. An upgrade to a private
 `0.14.1-1` build from the same [source revision](https://github.com/vadim82/panora/commit/00ff41307f2195dc5e67f1c00f8e66e88795dbdf)
 restarted the running stock service. A downgrade and second upgrade left the
 stopped service inactive. Both paths preserved login enablement, source files,
 saved settings and accepted history.
+
+### GNOME top panel
+
+A fresh APT install of `0.14.99+indicator.qa3-1` from
+[`def33e64561f`](https://github.com/vadim82/panora/commit/def33e64561f52cdeba4204b30964815a36e30be)
+ran in an Ubuntu Desktop 26.04.1 amd64 KVM guest with GNOME Shell 50.1 on
+Wayland, Ubuntu AppIndicators from `gnome-shell-ubuntu-extensions`
+`50.26.04.7ubuntu`, and one 1280×800 virtual display. Login startup was off
+at install. After launching Panora and closing the window, menu clicks
+resumed and paused rotation, applied two distinct wallpapers with Next,
+and restored the first with Previous. Guest frames and both GNOME wallpaper
+URI settings confirmed the changes. Open Panora brought up the window, and
+two consecutive service restarts each restored one indicator while keeping
+that window open.
+
+With Ubuntu AppIndicators disabled, timed rotation changed the guest wallpaper
+with the window closed, and the ordinary launcher still opened Panora.
+Re-enabling the extension restored one indicator in the same service instance.
+After enabling login startup, a logout stopped the service and its indicator.
+The next Wayland login restored one indicator with the window closed and kept
+the pause setting and history. APT removal drained the service and indicator
+while keeping the saved settings and catalog.
+[Guest frame after login](../assets/screenshots/panora-ubuntu-panel.png)
 
 ## Omarchy and Linux
 
