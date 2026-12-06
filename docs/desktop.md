@@ -54,7 +54,7 @@ boundaries and [status](status.md) for installed coverage.
 
 The shell keeps the globally cropped still when an output reconnects. That
 reconnect leaves Panora's History and rotation schedule in place. When moving
-from a single Monitor using centered Fit to multiple monitors, the next
+from one monitor using centered Fit to multiple monitors, the next
 Automatic wallpaper change uses the native crop for the new layout.
 
 ## GNOME on Ubuntu
