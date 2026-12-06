@@ -32,7 +32,8 @@ func TestPanelUsesReadOnlyStatusAndGuardsExplicitActions(t *testing.T) {
 	}
 	defer listener.Close()
 
-	var requests, posts, opens atomic.Int32
+	var requests, posts atomic.Int32
+	opens := make(chan string, 2)
 	var paused atomic.Bool
 	server := &http.Server{ReadHeaderTimeout: time.Second, Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		requests.Add(1)
@@ -51,8 +52,8 @@ func TestPanelUsesReadOnlyStatusAndGuardsExplicitActions(t *testing.T) {
 	defer server.Close()
 	go func() { _ = server.Serve(listener) }()
 
-	menu := newPlaybackMenu(ctx, bus, path, "reviewed", func(context.Context) error {
-		opens.Add(1)
+	menu := newPlaybackMenu(ctx, bus, path, "reviewed", func(_ context.Context, token string) error {
+		opens <- token
 		return nil
 	})
 	if err := exportIndicator(bus, menu); err != nil {
@@ -98,7 +99,7 @@ func TestPanelUsesReadOnlyStatusAndGuardsExplicitActions(t *testing.T) {
 		}
 		select {
 		case got := <-registrations:
-			if got != indicatorName {
+			if got != string(itemPath) {
 				t.Fatalf("registered name %q", got)
 			}
 		case <-ctx.Done():
@@ -136,9 +137,16 @@ func TestPanelUsesReadOnlyStatusAndGuardsExplicitActions(t *testing.T) {
 	clicked(watcher, rowNext, "hovered")
 	clicked(watcher, rowPrevious, "clicked")
 	clicked(watcher, rowResume, "clicked")
+	for sender, token := range map[*dbus.Conn]string{watcher: "on-click", unrelated: "ignore"} {
+		if err := sender.Object(indicatorName, itemPath).CallWithContext(ctx,
+			itemInterface+".ProvideXdgActivationToken", 0, token).Err; err != nil {
+			t.Fatal(err)
+		}
+	}
 	clicked(watcher, rowOpen, "clicked")
-	if posts.Load() != 0 || opens.Load() != 1 {
-		t.Fatalf("unexpected dispatch after read-only events: actions=%d opens=%d", posts.Load(), opens.Load())
+	clicked(watcher, rowOpen, "clicked")
+	if posts.Load() != 0 || len(opens) != 2 || <-opens != "on-click" || <-opens != "" {
+		t.Fatalf("unexpected dispatch or activation token after read-only events: actions=%d", posts.Load())
 	}
 	clicked(watcher, rowPause, "clicked")
 	clicked(watcher, rowPause, "clicked")

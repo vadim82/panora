@@ -1,6 +1,8 @@
 package main
 
 import (
+	"time"
+
 	"github.com/godbus/dbus/v5"
 	"github.com/godbus/dbus/v5/introspect"
 	"github.com/godbus/dbus/v5/prop"
@@ -10,6 +12,21 @@ const (
 	itemPath      = dbus.ObjectPath("/StatusNotifierItem")
 	itemInterface = "org.kde.StatusNotifierItem"
 )
+
+type activationToken struct {
+	value   string
+	owner   string
+	expires time.Time
+}
+
+type indicatorActivation struct{ menu *playbackMenu }
+
+func (item indicatorActivation) ProvideXdgActivationToken(sender dbus.Sender, value string) *dbus.Error {
+	if owner := item.menu.view.Load().owner; owner != "" && owner == string(sender) && len(value) <= 4096 {
+		item.menu.token.Store(&activationToken{value: value, owner: owner, expires: time.Now().Add(3 * time.Second)})
+	}
+	return nil
+}
 
 func exportIndicator(bus *dbus.Conn, menu *playbackMenu) error {
 	itemProperties := map[string]*prop.Prop{
@@ -22,7 +39,12 @@ func exportIndicator(bus *dbus.Conn, menu *playbackMenu) error {
 		"ItemIsMenu":         {Value: true},
 		"Menu":               {Value: menuPath},
 	}
-	if err := exportObject(bus, itemPath, introspect.Interface{Name: itemInterface}, itemProperties); err != nil {
+	activation := indicatorActivation{menu}
+	if err := bus.Export(activation, itemPath, itemInterface); err != nil {
+		return err
+	}
+	itemInfo := introspect.Interface{Name: itemInterface, Methods: introspect.Methods(activation)}
+	if err := exportObject(bus, itemPath, itemInfo, itemProperties); err != nil {
 		return err
 	}
 	if err := bus.Export(menu, menuPath, menuInterface); err != nil {

@@ -30,10 +30,11 @@ type playbackMenu struct {
 	bus      *dbus.Conn
 	socket   string
 	instance string
-	open     func(context.Context) error
+	open     func(context.Context, string) error
 	view     atomic.Pointer[menuView]
 	busy     atomic.Bool
 	opening  atomic.Bool
+	token    atomic.Pointer[activationToken]
 	refresh  chan struct{}
 }
 
@@ -48,7 +49,7 @@ type playbackState struct {
 	paused                 bool
 }
 
-func newPlaybackMenu(ctx context.Context, bus *dbus.Conn, socket, instance string, open func(context.Context) error) *playbackMenu {
+func newPlaybackMenu(ctx context.Context, bus *dbus.Conn, socket, instance string, open func(context.Context, string) error) *playbackMenu {
 	menu := &playbackMenu{ctx: ctx, bus: bus, socket: socket, instance: instance, open: open, refresh: make(chan struct{}, 1)}
 	menu.view.Store(&menuView{state: projectStatus(control.Status{}, instance, false)})
 	return menu
@@ -103,7 +104,7 @@ func (menu *playbackMenu) status() control.Status {
 }
 
 // Only the observer publishes views. D-Bus readers get a complete immutable
-// revision, and clicks recheck the current service before sending an action.
+// view, and clicks recheck the current service before sending an action.
 func (menu *playbackMenu) publish(owner string, status control.Status) {
 	view := menu.view.Load()
 	state := projectStatus(status, menu.instance, menu.busy.Load())
@@ -133,12 +134,17 @@ func (menu *playbackMenu) Event(sender dbus.Sender, id int32, event string, _ db
 	if event != "clicked" || view.owner == "" || string(sender) != view.owner || menu.ctx.Err() != nil {
 		return nil
 	}
+	token := menu.token.Swap(nil)
 	if id == rowOpen {
 		if !menu.opening.CompareAndSwap(false, true) {
 			return nil
 		}
 		defer menu.opening.Store(false)
-		if err := menu.open(menu.ctx); err != nil {
+		var activation string
+		if token != nil && token.owner == view.owner && time.Now().Before(token.expires) {
+			activation = token.value
+		}
+		if err := menu.open(menu.ctx, activation); err != nil {
 			return failed("Could not open the Panora window")
 		}
 		return nil

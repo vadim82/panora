@@ -112,8 +112,10 @@ func observe(ctx context.Context, bus *dbus.Conn, menu *playbackMenu) error {
 			menu.publish(owner, status)
 			if registered != owner {
 				registration, cancel := context.WithTimeout(ctx, 3*time.Second)
+				// GNOME keys a path registration by the sender's unique name.
+				// A restart can register before the previous item is retired.
 				err := bus.Object(owner, watcherPath).CallWithContext(registration,
-					watcherName+".RegisterStatusNotifierItem", dbus.FlagNoAutoStart, indicatorName).Err
+					watcherName+".RegisterStatusNotifierItem", dbus.FlagNoAutoStart, string(itemPath)).Err
 				cancel()
 				if err == nil {
 					registered = owner
@@ -142,12 +144,19 @@ func observe(ctx context.Context, bus *dbus.Conn, menu *playbackMenu) error {
 	}
 }
 
-func openPanora(ctx context.Context) error {
+func openPanora(ctx context.Context, activationToken string) error {
 	// The user manager launches the window outside panora.service, so stopping
 	// or restarting playback leaves a window opened from the panel intact.
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
-	return exec.CommandContext(ctx, "/usr/bin/systemd-run", "--user", "--quiet", "--collect",
-		"--slice=app.slice", "--property=Type=exec", "--property=PartOf=graphical-session.target",
-		"/usr/bin/panora-ui").Run()
+	args := []string{"--user", "--quiet", "--collect", "--slice=app.slice",
+		"--property=Type=exec", "--property=PartOf=graphical-session.target"}
+	if activationToken != "" {
+		args = append(args, "--setenv=XDG_ACTIVATION_TOKEN")
+	}
+	cmd := exec.CommandContext(ctx, "/usr/bin/systemd-run", append(args, "/usr/bin/panora-ui")...)
+	if activationToken != "" {
+		cmd.Env = append(cmd.Environ(), "XDG_ACTIVATION_TOKEN="+activationToken)
+	}
+	return cmd.Run()
 }
