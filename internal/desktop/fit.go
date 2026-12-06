@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"errors"
 	"fmt"
 	"image"
 	"image/color"
@@ -31,6 +32,8 @@ type fitTarget struct {
 	Scale  float64
 }
 
+var errOmarchyFitLayout = errors.New("centered Fit requires exactly one unrotated monitor")
+
 func omarchyFitTarget(ctx context.Context) (fitTarget, error) {
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
@@ -48,11 +51,14 @@ func parseFitTarget(data []byte) (fitTarget, error) {
 	}
 	for _, monitor := range geometry.Displays {
 		if monitor.Transform != 0 {
-			return fitTarget{}, fmt.Errorf("Omarchy Fit currently requires an unrotated monitor; use --fit crop for native global behavior")
+			return fitTarget{}, fmt.Errorf("%w; use --fit crop for native global behavior", errOmarchyFitLayout)
 		}
 	}
-	if len(geometry.Displays) != 1 {
-		return fitTarget{}, fmt.Errorf("Omarchy Fit requires exactly one active monitor (found %d); use --fit crop for native global behavior", len(geometry.Displays))
+	if len(geometry.Displays) == 0 {
+		return fitTarget{}, errors.New("Omarchy Fit requires exactly one active monitor (found 0); use --fit crop for native global behavior")
+	}
+	if len(geometry.Displays) > 1 {
+		return fitTarget{}, fmt.Errorf("%w (found %d monitors); use --fit crop for native global behavior", errOmarchyFitLayout, len(geometry.Displays))
 	}
 	monitor := geometry.Displays[0]
 	return fitTarget{Name: monitor.Name, Width: monitor.Width, Height: monitor.Height, Scale: monitor.Scale}, nil

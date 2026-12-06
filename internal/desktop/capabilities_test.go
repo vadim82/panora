@@ -55,7 +55,7 @@ func TestCapabilityInspectionOmarchyPresentationsAndGeometry(t *testing.T) {
 			if err != nil || got.Version != 1 || got.Backend != "omarchy" || got.State != tc.state || got.Geometry.State != tc.geometry || len(got.Geometry.Displays) != tc.displays || got.AssignmentScope != "all_monitors" || got.IndependentOutputs {
 				t.Fatalf("capabilities=%+v err=%v", got, err)
 			}
-			if len(got.Backends) != 1 || !got.Backends[0].Ready || len(got.Presentations) != 3 || got.Presentations[0].Available != tc.contain || got.Presentations[1].Upscale != tc.contain || !got.Presentations[2].Available || got.Presentations[2].Upscale {
+			if len(got.Backends) != 1 || !got.Backends[0].Ready || len(got.Presentations) != 3 || got.Presentations[0].Available != (tc.displays > 0) || got.Presentations[0].Upscale != tc.contain || got.Presentations[1].Available != tc.contain || !got.Presentations[2].Available || got.Presentations[2].Upscale {
 				t.Fatalf("readiness/presentation=%+v", got)
 			}
 		})
