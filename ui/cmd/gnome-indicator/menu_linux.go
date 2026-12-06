@@ -61,7 +61,7 @@ func projectStatus(status control.Status, instance string, applying bool) playba
 	state := playbackState{paused: status.Paused}
 	switch {
 	case applying || status.Busy:
-		state.label = "Wallpaper change in progress"
+		state.label = "Playback action in progress"
 	case status.SetupRequired:
 		state.label = "Add a wallpaper source in Panora"
 	case status.ConfigurationInvalid:

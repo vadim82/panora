@@ -85,6 +85,17 @@ func watcherOwner(ctx context.Context, bus *dbus.Conn) string {
 }
 
 func observe(ctx context.Context, bus *dbus.Conn, menu *playbackMenu) error {
+	watcherChanges := make(chan *dbus.Signal, 4)
+	bus.Signal(watcherChanges)
+	defer bus.RemoveSignal(watcherChanges)
+	match, cancel := context.WithTimeout(ctx, time.Second)
+	err := bus.AddMatchSignalContext(match, dbus.WithMatchSender("org.freedesktop.DBus"),
+		dbus.WithMatchInterface("org.freedesktop.DBus"), dbus.WithMatchMember("NameOwnerChanged"),
+		dbus.WithMatchArg(0, watcherName))
+	cancel()
+	if err != nil {
+		return fmt.Errorf("watch AppIndicator availability: %w", err)
+	}
 	ticker := time.NewTicker(2 * time.Second)
 	defer ticker.Stop()
 	var registered string
@@ -114,6 +125,17 @@ func observe(ctx context.Context, bus *dbus.Conn, menu *playbackMenu) error {
 			return nil
 		case <-bus.Context().Done():
 			return errors.New("the indicator lost its session bus")
+		case change, open := <-watcherChanges:
+			if !open {
+				return nil
+			}
+			// GNOME can disable and re-enable the extension on the same bus
+			// connection. A watcher can lose and regain the same unique owner.
+			if change.Name == "org.freedesktop.DBus.NameOwnerChanged" && len(change.Body) == 3 && change.Body[0] == watcherName {
+				if change.Body[1] == registered {
+					registered = ""
+				}
+			}
 		case <-ticker.C:
 		case <-menu.refresh:
 		}

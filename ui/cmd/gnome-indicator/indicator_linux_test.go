@@ -91,13 +91,8 @@ func TestPanelUsesReadOnlyStatusAndGuardsExplicitActions(t *testing.T) {
 		t.Fatal("the menu read the private socket without a watcher")
 	}
 
-	attach := func() *dbus.Conn {
+	register := func(watcher *dbus.Conn, registrations <-chan string) {
 		t.Helper()
-		watcher := connectTestBus(t, address)
-		registrations := make(chan string, 1)
-		if err := watcher.Export(fakeWatcher{registrations}, watcherPath, watcherName); err != nil {
-			t.Fatal(err)
-		}
 		if reply, err := watcher.RequestName(watcherName, dbus.NameFlagDoNotQueue); err != nil || reply != dbus.RequestNameReplyPrimaryOwner {
 			t.Fatalf("claim test watcher: %v, %v", reply, err)
 		}
@@ -109,9 +104,18 @@ func TestPanelUsesReadOnlyStatusAndGuardsExplicitActions(t *testing.T) {
 		case <-ctx.Done():
 			t.Fatal("the indicator never registered with the watcher")
 		}
-		return watcher
 	}
-	watcher := attach()
+	attach := func() (*dbus.Conn, <-chan string) {
+		t.Helper()
+		watcher := connectTestBus(t, address)
+		registrations := make(chan string, 1)
+		if err := watcher.Export(fakeWatcher{registrations}, watcherPath, watcherName); err != nil {
+			t.Fatal(err)
+		}
+		register(watcher, registrations)
+		return watcher, registrations
+	}
+	watcher, registrations := attach()
 	var item map[string]dbus.Variant
 	if err := watcher.Object(indicatorName, itemPath).CallWithContext(ctx, "org.freedesktop.DBus.Properties.GetAll", 0, itemInterface).Store(&item); err != nil {
 		t.Fatal(err)
@@ -142,8 +146,14 @@ func TestPanelUsesReadOnlyStatusAndGuardsExplicitActions(t *testing.T) {
 		t.Fatalf("expected one guarded pause call, got %d", posts.Load())
 	}
 
+	// The GNOME extension can relinquish its name and reclaim it on the same
+	// connection between status polls.
+	if reply, err := watcher.ReleaseName(watcherName); err != nil || reply != dbus.ReleaseNameReplyReleased {
+		t.Fatalf("release test watcher: %v, %v", reply, err)
+	}
+	register(watcher, registrations)
 	watcher.Close()
-	replacement := attach()
+	replacement, _ := attach()
 	var rows []menuRow
 	if err := replacement.Object(indicatorName, menuPath).CallWithContext(ctx, menuInterface+".GetGroupProperties", 0,
 		[]int32{rowState, rowPause, rowResume}, []string{"label", "visible"}).Store(&rows); err != nil {
