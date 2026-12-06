@@ -65,7 +65,9 @@ wallpaper settings are writable. It sets and reads back `picture-uri` and
 write uses the existing uncertain-apply recovery. Panora rejects unsupported
 [placement options](fit.md#gnome-and-noctalia) before saving a playback intent.
 
-See [Ubuntu installation and startup](ubuntu.md).
+The packaged service also supplies a [top-panel menu](ubuntu.md#use-the-top-panel)
+through Ubuntu’s AppIndicator extension. Its controls use the same playback
+service as the window and CLI.
 
 ## Noctalia
 

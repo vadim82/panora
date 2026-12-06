@@ -54,6 +54,17 @@ online search. Panora keeps rotating after you close the window. Turn on
 **Settings → Startup → Start Panora at login** to start rotation after future
 logins. This option is off on a fresh install.
 
+## Use the top panel
+
+While Panora’s packaged service is running, choose the Panora icon in the GNOME
+top panel to see the rotation state, go to the next or previous wallpaper,
+pause or resume rotation, or open the Panora window. The controls stay available
+after you close the window and return when the service restarts.
+
+The icon uses Ubuntu’s **Ubuntu AppIndicators** GNOME Shell extension. When the
+extension is disabled or unavailable, use the Panora launcher or CLI. Rotation
+continues while the service is running.
+
 ## Upgrade and remove
 
 Panora updates with your regular APT upgrades. A running stock service

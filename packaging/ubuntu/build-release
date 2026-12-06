@@ -27,12 +27,14 @@ export GOTOOLCHAIN=local
 stage=$(mktemp -d "$output/.ubuntu-build.XXXXXXXX")
 trap 'rm -rf -- "$stage"' EXIT
 package=$stage/package
-install -d -m755 "$package/DEBIAN" "$package/usr/bin"
+install -d -m755 "$package/DEBIAN" "$package/usr/bin" "$package/usr/lib/panora"
 
 CGO_ENABLED=0 go build -buildvcs=false -trimpath -mod=readonly -buildmode=pie \
     -o "$package/usr/bin/panora" ./cmd/panora
 (
     cd ui
+    CGO_ENABLED=0 go build -buildvcs=false -trimpath -mod=readonly -buildmode=pie \
+        -o "$package/usr/lib/panora/panora-indicator" ./cmd/gnome-indicator
     corepack pnpm install --frozen-lockfile --prod=false
     corepack pnpm build
     CGO_ENABLED=1 go build -buildvcs=false -trimpath -mod=readonly -buildmode=pie \
@@ -42,7 +44,8 @@ CGO_ENABLED=0 go build -buildvcs=false -trimpath -mod=readonly -buildmode=pie \
 )
 
 install -Dm644 LICENSE "$package/usr/share/doc/panora/copyright"
-node ui/tools/bundled-notices.mjs "$package/usr/bin/panora" "$package/usr/bin/panora-ui" "$stage/THIRD-PARTY-NOTICES"
+node ui/tools/bundled-notices.mjs "$package/usr/bin/panora" "$package/usr/bin/panora-ui" \
+    "$stage/THIRD-PARTY-NOTICES" "$package/usr/lib/panora/panora-indicator"
 install -Dm644 "$stage/THIRD-PARTY-NOTICES" "$package/usr/share/doc/panora/THIRD-PARTY-NOTICES"
 install -Dm644 packaging/arch/io.github.vadim82.panora.desktop \
     "$package/usr/share/applications/io.github.vadim82.panora.desktop"

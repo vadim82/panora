@@ -55,7 +55,7 @@ Set the rotation interval, preview neighboring wallpapers when available, and
 pause or skip whenever you want. Replay a wallpaper from **History**, or
 exclude it from future rotation and restore it later. Rotation keeps running
 when you close the window. Control it from the app, the CLI, the Omarchy bar,
-or the macOS menu bar. [User guide](docs/ui.md#everyday-use)
+the Ubuntu top panel, or the macOS menu bar. [User guide](docs/ui.md#everyday-use)
 
 ### Add image-provider plugins
 
