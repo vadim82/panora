@@ -139,7 +139,7 @@ for [clients](socket-api.md#desktop-capabilities).
 | Desktop | Integration |
 | --- | --- |
 | Omarchy | `omarchy theme bg set <path>` hands the file to the shell |
-| GNOME | GSettings applies and confirms a still in both appearance slots. An optional Shell 50 extension receives a validated video file descriptor and lifetime pipe over the session bus. It acknowledges the first decoded frame and removes its layer on pipe closure. |
+| GNOME | GSettings applies and confirms a still in both appearance slots. An optional Shell 50 extension receives a validated video file descriptor and lifetime pipe over the session bus. It acknowledges the first decoded frame and removes its layer on pipe closure. A read-only session-bus observer wakes playback to restore the accepted clip when the renderer becomes available again. |
 | Niri / Noctalia | `noctalia msg wallpaper-set <path>` requests a global image |
 | macOS | The [Swift helper](../tools/macos-wallpaper.swift) applies still images through AppKit and renders video with AVFoundation |
 

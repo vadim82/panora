@@ -61,6 +61,41 @@ the pause setting and history. APT removal drained the service and indicator
 while keeping the saved settings and catalog.
 [Guest frame after login](../assets/screenshots/panora-ubuntu-panel.png)
 
+### GNOME video playback
+
+An Ubuntu Desktop 26.04.1 amd64 KVM guest installed the package built from
+[`970b09247f86`](https://github.com/vadim82/panora/commit/970b09247f86573aee6427e62f461fb9e6ae8ddf).
+Its SHA-256 was `e21ffc45610dc2dbedb6932a179573b7dc38d9ab2a252524e8d6974e6478f07f`.
+GNOME Shell 50.1 ran on Wayland with one 1280 × 800 VirtIO display, software
+rendering (`kms_swrast`), four vCPUs, and FFmpeg 8.0.1.
+
+With the video extension disabled, rotation selected the green still. With
+it enabled, framebuffer captures showed a silent 1.6-second clip repeating
+red, blue and red. Eight additional still/video transitions passed. Stopping
+or killing the service removed the decoder and revealed the still. Restarting
+the service or re-enabling the extension restored the accepted clip. See the
+[guest framebuffer during motion playback](experiments/gnome-video-frame.png).
+
+The moving test pattern was a 1280 × 720, 30 fps H.264 MP4 rendered at
+864 × 540 and 20 fps. Guest process CPU is the percentage of one vCPU.
+RSS is the largest sample in each interval, in MiB.
+
+| Guest desktop | Sample | Shell CPU | FFmpeg CPU | Panora service CPU | Shell RSS | FFmpeg RSS |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Still | 10 s | 0.6% | — | 0.1% | 350 | — |
+| Video visible | 20 s | 46.4% | 14.0% | 0.0% | 423 | 76 |
+| Full-screen window over video | 10 s | 0.1% | 0.0% | 0.0% | 426 | 109 |
+| Video visible again | 10 s | 47.9% | 14.4% | 0.0% | 423 | 109 |
+
+After virtual deep suspend, QEMU wake and session unlock, GNOME’s own
+screenshots showed the moving pattern again. The same accepted entry, History
+length and rotation pause survived. QEMU’s emulated display capture remained
+black after wake. Physical display output and hardware decoding were untested.
+
+APT removal during playback drained the packaged service, indicator, renderer
+observer and decoder. The private socket and package lifetime file disappeared.
+The saved configuration retained its SHA-256.
+
 ## Omarchy and Linux
 
 | Area | Verified scope |

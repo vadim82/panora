@@ -72,8 +72,9 @@ per second. It suspends decoding behind a full-screen window, in Overview,
 while locked, and when the session prepares for sleep. GNOME does not expose
 the adjustable window coverage threshold. History and the rotation interval
 stay with the service. Switching to a still, disabling the extension or
-stopping the service removes the video layer. Starting the service can restore
-the accepted clip from cache when the renderer is ready.
+stopping the service removes the video layer. The service restores the accepted
+clip from cache when the renderer returns after startup, unlock or re-enabling
+the extension.
 
 See [Ubuntu installation and startup](ubuntu.md#animated-wallpapers).
 
