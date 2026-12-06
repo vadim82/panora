@@ -23,8 +23,12 @@ esac
 
 # Upgrades run after live managers reload. Removal runs with the unit file
 # still installed, after retiring the service's notification marker.
+manager_state=running
+if [[ $operation == stop ]]; then
+  manager_state=active,deactivating
+fi
 if ! managers=$(timeout -k 1s 5s systemctl --system --no-pager --no-ask-password \
-  list-units 'user@*.service' --state=running --no-legend --plain); then
+  list-units 'user@*.service' --state="$manager_state" --no-legend --plain); then
   echo "Panora could not list running user managers for package $operation." >&2
   exit 1
 fi
@@ -37,10 +41,8 @@ while read -r manager _; do
 
   if ! properties=$(timeout -k 1s 5s "${user_ctl[@]}" show --all \
     --property=Id,ActiveState,LoadState,FragmentPath,DropInPaths,NeedDaemonReload,ExecStart,MainPID "$unit" 2>/dev/null); then
-    if [[ $operation == stop ]] &&
-      timeout -k 1s 5s systemctl --system --quiet is-active "$manager"; then
-      echo "Panora could not inspect packaged service state for UID $user_id." >&2
-      result=1
+    if [[ $operation == stop ]]; then
+      echo "Panora could not inspect the user manager for UID $user_id." >&2
     fi
     continue
   fi
