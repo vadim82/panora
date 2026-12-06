@@ -659,7 +659,7 @@ func (s *Service) applyWithPreparation(ctx, preparation context.Context, backend
 		}
 	}
 	native, isOmarchy := backend.(desktop.OmarchyBackend)
-	if localfiles.IsMP4(choice.path) && !desktop.LocalVideo(backend).Available {
+	if localfiles.IsMP4(choice.path) && !desktop.LocalVideo(ctx, backend).Available {
 		return &Error{Code: "apply_failed", Message: "local video wallpaper is unavailable on the selected desktop"}
 	}
 	if isOmarchy && choice.identity.ProviderID == omarchyProvider &&

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/vadim82/panora/internal/desktop"
 	"github.com/vadim82/panora/internal/localfiles"
 )
 
@@ -26,7 +27,19 @@ func (s *Service) SetDesktopWarning(message string) {
 // RefreshDesktop reapplies the latest accepted image after a desktop event.
 // There is no selection, provider call, history navigation or timer reset.
 // The action lock prevents an older selection from overwriting a concurrent Next.
-func (s *Service) RefreshDesktop(ctx context.Context) (result error) {
+func (s *Service) RefreshDesktop(ctx context.Context) error {
+	return s.refreshDesktop(ctx, false)
+}
+
+// RestoreGNOMEVideo restores a ready renderer from the accepted cache after renderer activation.
+func (s *Service) RestoreGNOMEVideo(ctx context.Context) error {
+	if !s.HasAcceptedLocalVideo() {
+		return nil
+	}
+	return s.refreshDesktop(ctx, true)
+}
+
+func (s *Service) refreshDesktop(ctx context.Context, restoreVideo bool) (result error) {
 	if !s.actionMu.TryLock() {
 		return &Error{Code: "busy", Message: "playback is busy; desktop refresh is pending"}
 	}
@@ -55,8 +68,11 @@ func (s *Service) RefreshDesktop(ctx context.Context) (result error) {
 	if err != nil {
 		return &Error{Code: "desktop_refresh_failed", Message: fmt.Sprintf("could not refresh the desktop: %v", err)}
 	}
-	aware, ok := backend.(interface{ ReapplyOnSpaceChange() bool })
-	if !ok || !aware.ReapplyOnSpaceChange() {
+	if restoreVideo {
+		if _, ok := backend.(desktop.GNOMEBackend); !ok || !localfiles.IsMP4(s.state.CurrentPath()) || !desktop.LocalVideo(operation, backend).Available {
+			return nil
+		}
+	} else if aware, ok := backend.(interface{ ReapplyOnSpaceChange() bool }); !ok || !aware.ReapplyOnSpaceChange() {
 		return nil
 	}
 	s.stopLookaheadWork()

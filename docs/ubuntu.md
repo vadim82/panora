@@ -54,6 +54,27 @@ online search. Panora keeps rotating after you close the window. Turn on
 **Settings → Startup → Start Panora at login** to start rotation after future
 logins. This option is off on a fresh install.
 
+## Animated wallpapers
+
+The Ubuntu package includes **Panora Video Wallpapers**, an optional GNOME
+Shell 50 extension for Wayland with one monitor. Install the decoder:
+
+```sh
+sudo apt install ffmpeg
+```
+
+Sign out and back in after installing the package so GNOME discovers the
+extension. Enable it in **Extensions**, or run this in your GNOME session:
+
+```sh
+gnome-extensions enable video@panora.vadim82.github.io
+```
+
+Add a local folder containing silent H.264 MP4s, then use **Next** or **History**.
+When the extension or decoder is unavailable, rotation skips videos. Disabling
+the extension or stopping the service reveals the last GNOME still wallpaper.
+[Playback and display limits](desktop.md#gnome-on-ubuntu)
+
 ## Use the top panel
 
 While Panora’s packaged service is running, choose the Panora icon in the GNOME

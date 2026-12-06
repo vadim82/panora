@@ -120,3 +120,12 @@ and install the .deb with APT in the guest.
   one stopped. Remove and reinstall the package and check the saved settings,
   history and source folder. Record whether the virtual hardware supports
   suspend before reporting a wake result.
+- Verify still-only rotation before enabling the video extension. With FFmpeg
+  installed, enable the extension in a GNOME Shell 50 Wayland login, then
+  alternate a still and a short silent H.264 clip. Capture enough guest frames
+  to show the clip looping and the still returning after service stop or
+  extension disablement. Restart with a video accepted and compare History.
+- Sample decoder and GNOME Shell CPU and memory on a static background, while
+  playing a moving clip, and with a full-screen window covering it. Record the
+  monitor size, codec, source dimensions, sampling period and virtual graphics
+  driver. Check wake in the guest separately from physical power behavior.

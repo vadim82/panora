@@ -7,6 +7,8 @@ import (
 	"io"
 	"os"
 	"runtime"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -105,7 +107,12 @@ func newServeCommand(resolve func(context.Context) (desktop.WallpaperBackend, er
 					request.MacOSVideo = video
 					request.InspectLocalVideo = desktop.InspectMacOSVideo
 				}
-				adapters := desktop.Adapters{MacOSVideo: request.MacOSVideo}
+				if runtime.GOOS == "linux" && (gnomeSession || config.Desktop.Backend == "gnome" ||
+					slices.Contains(strings.Split(strings.ToLower(os.Getenv("XDG_CURRENT_DESKTOP")), ":"), "gnome")) {
+					hooks.WatchDesktop = desktop.WatchGNOMEVideo
+					request.GNOMEVideo = &desktop.GNOMEVideo{}
+				}
+				adapters := desktop.Adapters{MacOSVideo: request.MacOSVideo, GNOMEVideo: request.GNOMEVideo}
 				request.InspectCapabilities = adapters.InspectCapabilities
 				request.ResolveBackend = func(ctx context.Context, name string) (desktop.WallpaperBackend, error) {
 					selected, err := adapters.Select(ctx, name)

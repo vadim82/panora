@@ -25,14 +25,14 @@ Online discovery is opt-in.
 
 | Source | What you can add |
 | --- | --- |
-| [Local folders](docs/providers/local.md) | Your JPEG, PNG, and static WebP files, plus silent H.264 MP4s on macOS and Omarchy |
+| [Local folders](docs/providers/local.md) | Your JPEG, PNG, and static WebP files, plus silent H.264 MP4s on macOS, Omarchy, and Ubuntu with the optional GNOME extension |
 | [Wallhaven](docs/providers/wallhaven.md) | Saved searches with keywords, tags, categories, colors, and a thumbnail preview |
 | [Alpha Coders](docs/providers/alpha-coders.md) | Saved searches with tag autocomplete, a result check with thumbnails, and your personal API key |
 | [Omarchy theme](docs/providers/omarchy.md) | The active theme’s still backgrounds on Omarchy |
 | [Provider plugins](docs/providers/README.md#custom-provider-programs) | Additional collections from trusted installed providers |
 
-Panora loops local video wallpapers on macOS and Omarchy and shows still frames in Cover Flow and History.
-Animation pauses at 85% window coverage by default. Adjust it under
+Panora loops local video wallpapers and shows still frames in Cover Flow and History.
+On macOS and Omarchy, animation pauses at 85% window coverage by default. Adjust it under
 **Settings → Desktop integration**. [Local video support](docs/providers/local.md)
 
 By default, **Balance sources** gives each eligible provider an equal chance,

@@ -65,7 +65,7 @@ func TestDesktopEventsReportDeliveryFailureAndRecovery(t *testing.T) {
 	case <-time.After(2 * time.Second):
 		t.Fatal("observer did not join")
 	}
-	if calls != 2 || strings.Count(output.String(), "Desktop Space change observed;") != 2 || strings.Count(output.String(), "Desktop Space refresh completed.") != 1 || !strings.Contains(output.String(), "Desktop Space refresh failed: fake refresh failure") {
+	if calls != 2 || strings.Count(output.String(), "Desktop change observed;") != 2 || strings.Count(output.String(), "Desktop refresh completed.") != 1 || !strings.Contains(output.String(), "Desktop refresh failed: fake refresh failure") {
 		t.Fatalf("delivery/refresh evidence missing: calls=%d output=%s", calls, output.String())
 	}
 }
@@ -175,7 +175,7 @@ func TestDesktopEventsReconnectAfterReadinessTimeout(t *testing.T) {
 		}
 		cancel()
 		<-done
-		if !strings.Contains(output.String(), "retrying in 1s") || !strings.Contains(output.String(), "Desktop Space observer reconnected.") {
+		if !strings.Contains(output.String(), "retrying in 1s") || !strings.Contains(output.String(), "Desktop observer reconnected.") {
 			t.Fatalf("missing observer diagnostics: %s", output.String())
 		}
 	})

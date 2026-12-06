@@ -5,7 +5,7 @@ manages selection, cache, history and rotation.
 
 | Provider | Inputs |
 | --- | --- |
-| [Local files](local.md) | JPEG, PNG, static WebP, and silent H.264 MP4 on macOS and Omarchy |
+| [Local files](local.md) | JPEG, PNG, static WebP, and silent H.264 MP4 on macOS, Omarchy, and Ubuntu with the GNOME video extension |
 | [Wallhaven](wallhaven.md) | Named searches |
 | [Alpha Coders](alpha-coders.md) | Named searches using a personal API key |
 | [Omarchy theme](omarchy.md) | The active theme’s native still backgrounds |

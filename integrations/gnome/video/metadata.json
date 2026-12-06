@@ -1,0 +1,8 @@
+{
+  "uuid": "video@panora.vadim82.github.io",
+  "name": "Panora Video Wallpapers",
+  "description": "Displays silent local video wallpapers selected by the Panora service.",
+  "shell-version": ["50"],
+  "session-modes": ["user", "unlock-dialog"],
+  "url": "https://github.com/vadim82/panora"
+}

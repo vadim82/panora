@@ -16,7 +16,7 @@ import (
 
 type OmarchyBackend struct{}
 
-func (OmarchyBackend) LocalVideo() VideoCapability {
+func (OmarchyBackend) LocalVideo(context.Context) VideoCapability {
 	for _, name := range []string{"owe", "ffmpeg", "ffprobe"} {
 		if _, err := exec.LookPath(name); err != nil {
 			return VideoCapability{}

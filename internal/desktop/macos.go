@@ -27,7 +27,7 @@ func macOSGeometry(ctx context.Context) (Geometry, error) {
 
 type MacOSBackend struct{ video *MacOSVideo }
 
-func (b MacOSBackend) LocalVideo() VideoCapability {
+func (b MacOSBackend) LocalVideo(context.Context) VideoCapability {
 	available := b.video != nil && b.video.Available()
 	return VideoCapability{Available: available, CoveragePause: available}
 }

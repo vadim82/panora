@@ -93,7 +93,11 @@ func Run(ctx context.Context, options playback.ServiceOptions, resolve playback.
 					}, changed)
 				}
 			}
-			runDesktopEvents(serviceCtx, watch, service.RefreshDesktop, service.SetDesktopWarning, errOut)
+			refresh := service.RefreshDesktop
+			if options.Request.GNOMEVideo != nil {
+				refresh = service.RestoreGNOMEVideo
+			}
+			runDesktopEvents(serviceCtx, watch, refresh, service.SetDesktopWarning, errOut)
 		} else if hooks.CoveragePause {
 			service.RunCoveragePause(serviceCtx)
 		}

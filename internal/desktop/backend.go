@@ -20,9 +20,11 @@ type VideoCapability struct {
 
 // LocalVideo returns the adapter's read-only video capability. Adapters that
 // only support stills can omit the method.
-func LocalVideo(backend WallpaperBackend) VideoCapability {
-	if video, ok := backend.(interface{ LocalVideo() VideoCapability }); ok {
-		return video.LocalVideo()
+func LocalVideo(ctx context.Context, backend WallpaperBackend) VideoCapability {
+	if video, ok := backend.(interface {
+		LocalVideo(context.Context) VideoCapability
+	}); ok {
+		return video.LocalVideo(ctx)
 	}
 	return VideoCapability{}
 }
