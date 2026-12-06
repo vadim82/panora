@@ -289,7 +289,7 @@ printf '%s' "$4" > "$PANORA_TEST_RECEIVED"`,
 func TestOmarchyCacheLockCancellation(t *testing.T) {
 	setCurrentBackground(t, "")
 	cache := setTestCache(t, os.Getenv("HOME"))
-	fakeBackendCommands(t, map[string]string{"omarchy": "exit 9"})
+	fakeBackendCommands(t, map[string]string{"omarchy": "exit 9", "hyprctl": "printf '%s' '" + oneDisplay + "'"})
 	release, err := filelock.Try(filepath.Join(cache, "panora", "rendered", ".lock"))
 	if err != nil {
 		t.Fatal(err)

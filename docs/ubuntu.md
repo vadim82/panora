@@ -4,6 +4,11 @@ The Ubuntu package targets **Ubuntu Desktop 26.04 LTS, amd64, GNOME Wayland**.
 Panora applies still images through GNOME and uses the same wallpaper in light
 and dark appearance.
 
+Installed checks on Ubuntu 26.04.1 covered manual and timed rotation with
+the window closed, graphical login startup, virtual suspend and wake, and
+package upgrades and removal. See the [verification record](verification.md#ubuntu)
+for the tested revision and the Wallhaven timeout follow-up.
+
 ## Install with APT
 
 Add Panora’s signed repository once. Run these commands on Ubuntu 26.04

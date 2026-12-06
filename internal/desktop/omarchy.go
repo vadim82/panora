@@ -77,7 +77,18 @@ func (OmarchyBackend) SetWallpaperWithPreparation(ctx, preparation context.Conte
 	if err != nil {
 		return fmt.Errorf("find Omarchy executable: %w", err)
 	}
-	if options.Fit != "crop" && !localfiles.IsMP4(path) {
+	var target fitTarget
+	useFit := options.Fit != "crop" && !localfiles.IsMP4(path)
+	if useFit {
+		target, err = omarchyFitTarget(preparation)
+		if err != nil {
+			if options.Fit == "contain" || options.Upscale || !errors.Is(err, errOmarchyFitLayout) {
+				return err
+			}
+			useFit = false
+		}
+	}
+	if useFit {
 		dir, err := fitCacheDirectory()
 		if err != nil {
 			return err
@@ -89,10 +100,6 @@ func (OmarchyBackend) SetWallpaperWithPreparation(ctx, preparation context.Conte
 		defer release()
 		source := path
 		if err := pruneFitCache(preparation, dir, fitCacheMaxFiles, fitCacheMaxBytes, source); err != nil {
-			return err
-		}
-		target, err := omarchyFitTarget(preparation)
-		if err != nil {
 			return err
 		}
 		path, err = prepareContainedImage(preparation, path, target.Width, target.Height, options.Upscale)

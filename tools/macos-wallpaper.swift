@@ -368,9 +368,7 @@ if args == ["watch-spaces"] {
     app.setActivationPolicy(.prohibited)
     let workspace = NSWorkspace.shared
     var pending: DispatchWorkItem?
-    let observer = workspace.notificationCenter.addObserver(
-        forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: .main
-    ) { _ in
+    func notifyChange(_ note: Notification) {
         pending?.cancel()
         let event = DispatchWorkItem {
             FileHandle.standardOutput.write(Data("changed\n".utf8))
@@ -379,9 +377,17 @@ if args == ["watch-spaces"] {
         // Give nearby notifications a short window to coalesce before refresh.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.025, execute: event)
     }
+    let observers = [
+        workspace.notificationCenter.addObserver(forName: NSWorkspace.activeSpaceDidChangeNotification,
+                                                  object: nil, queue: .main, using: notifyChange),
+        workspace.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification,
+                                                  object: nil, queue: .main, using: notifyChange),
+        NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification,
+                                               object: nil, queue: .main, using: notifyChange),
+    ]
     // The reader bounds startup separately from the observer's service lifetime.
     FileHandle.standardOutput.write(Data("ready\n".utf8))
-    withExtendedLifetime(observer) { app.run() }
+    withExtendedLifetime(observers) { app.run() }
     exit(0)
 }
 let workspace = NSWorkspace.shared
