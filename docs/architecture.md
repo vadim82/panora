@@ -113,7 +113,8 @@ on upgrade, and drain packaged playback when the package is removed.
 
 After publishing its private socket, the stock Ubuntu service supervises and
 joins a separate StatusNotifierItem helper. The helper claims a single session
-bus name and registers with GNOME Shell’s AppIndicator watcher when available.
+bus name and registers its connection’s item path with GNOME Shell’s
+AppIndicator watcher when available.
 It reads playback status through the private socket and sends explicit actions
 bound to the service instance that launched it. **Open Panora** starts the
 window in a separate application unit so it survives a playback restart.

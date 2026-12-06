@@ -27,6 +27,29 @@ restarted the running stock service. A downgrade and second upgrade left the
 stopped service inactive. Both paths preserved login enablement, source files,
 saved settings and accepted history.
 
+### GNOME top panel
+
+A fresh APT install of `0.14.99+indicator.qa3-1` from
+[`def33e64561f`](https://github.com/vadim82/panora/commit/def33e64561f52cdeba4204b30964815a36e30be)
+ran in an Ubuntu Desktop 26.04.1 amd64 KVM guest with GNOME Shell 50.1 on
+Wayland, Ubuntu AppIndicators from `gnome-shell-ubuntu-extensions`
+`50.26.04.7ubuntu`, and one 1280×800 virtual display. Login startup was off
+at install. After launching Panora and closing the window, menu clicks
+resumed and paused rotation, applied two distinct wallpapers with Next,
+and restored the first with Previous. Guest frames and both GNOME wallpaper
+URI settings confirmed the changes. Open Panora brought up the window, and
+two consecutive service restarts each restored one indicator while keeping
+that window open.
+
+With Ubuntu AppIndicators disabled, timed rotation changed the guest wallpaper
+with the window closed, and the ordinary launcher still opened Panora.
+Re-enabling the extension restored one indicator in the same service instance.
+After enabling login startup, a logout stopped the service and its indicator.
+The next Wayland login restored one indicator with the window closed and kept
+the pause setting and history. APT removal drained the service and indicator
+while keeping the saved settings and catalog.
+[Guest frame after login](../assets/screenshots/panora-ubuntu-panel.png)
+
 ## Omarchy and Linux
 
 | Area | Verified scope |
