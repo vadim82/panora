@@ -5,7 +5,7 @@ Acquire-By-Hash: yes
 Architectures: amd64
 Codename: resolute
 Components: main
-Date: Sat, 05 Dec 2026 23:39:19 +0000
+Date: Sun, 06 Dec 2026 00:10:17 +0000
 Label: Panora
 Origin: Panora
 Suite: resolute
@@ -23,8 +23,8 @@ SHA512:
  c3578b058dad866b21543bc1fee069e73e935bec055caddac70173614151fef27b865de630e9edbee6c1e5d4dd08036899ed6931c5fb27bd6873449ca6a9bac7              759 main/binary-amd64/Packages.gz
 -----BEGIN PGP SIGNATURE-----
 
-iHUEARYKAB0WIQTEm9mxTTGSybwq8zV8pVssjHrVeQUCaxSgpwAKCRB8pVssjHrV
-eWDVAP9qyfltznv0gYBRIkBCFLf/l9UAtPQ1jiJm1d69O3q0iQEAtazbzKCyBw/D
-VIC8cjXciVdpUPz8VpINF4peGBl5ZAM=
-=Vsfi
+iHUEARYKAB0WIQTEm9mxTTGSybwq8zV8pVssjHrVeQUCaxSn6QAKCRB8pVssjHrV
+ebXBAP4zUAy6J7QII9TDG1TDmQQC/jmdry5qhjPIGUcIpSS+1AEAo3dhccvLde3J
+rw3C/zj2AotO8cKqkImhT/FQkdpUtw8=
+=y2BB
 -----END PGP SIGNATURE-----
