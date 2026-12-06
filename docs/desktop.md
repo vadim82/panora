@@ -11,7 +11,8 @@ recover it.
 Omarchy's shell owns wallpaper presentation. Panora uses the native background
 setter and leaves the selected theme palette intact. Centered Fit supports
 one unrotated monitor at a time, with black padding and optional enlargement.
-Native crop uses the shell's global placement. See [Fit](fit.md) for geometry
+Automatic uses the shell's global crop on detected multi-monitor and rotated
+layouts when enlargement is off. See [Fit](fit.md) for geometry
 and cache behavior.
 
 Silent local MP4s use Omarchy's native video placement and loop policy. The
@@ -51,6 +52,11 @@ shortcuts, bar restart/reconnect, theme retints and handoff, and attended
 suspend/resume. See [verification](verification.md) for fixture and hardware
 boundaries and [status](status.md) for installed coverage.
 
+The shell keeps the globally cropped still when an output reconnects. That
+reconnect leaves Panora's History and rotation schedule in place. When moving
+from one monitor using centered Fit to multiple monitors, the next
+Automatic wallpaper change uses the native crop for the new layout.
+
 ## GNOME on Ubuntu
 
 Panora checks for GNOME Shell on the session bus and checks whether both
@@ -87,8 +93,9 @@ interval. Videos also pause while the display sleeps. Playback occurs in the
 user's desktop session.
 
 The Swift companion submits the image to AppKit for each connected screen in
-its current Space. On a Space switch, the service reapplies the latest accepted
-cached image to the visited desktop without advancing history or rotation.
+its current Space. After a Space switch, wake, or display reconfiguration, the
+service reapplies the latest accepted cached image without advancing History
+or rotation.
 Panora checks the accepted cached file against its recorded hash before
 handing the same bytes to AppKit.
 This also works while paused. The helper groups switch notifications within

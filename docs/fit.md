@@ -19,7 +19,9 @@ Saved `desktop.fit` defaults to `auto`; `desktop.upscale` defaults to false.
 Flags override those settings for one invocation. On Omarchy and macOS,
 contain preserves the whole image. Automatic uses the same behavior except
 when playing a still from the Omarchy theme source with enlargement off.
-In that case Omarchy fills the display using its native crop.
+In that case Omarchy fills the display using its native crop. Automatic also
+uses native crop when more than one output is active or an output is rotated,
+with enlargement off.
 See [native placement on GNOME and Noctalia](#gnome-and-noctalia) for those
 adapters' settings.
 
@@ -63,9 +65,10 @@ and [desktop integration](desktop.md#macos) for current Spaces coverage.
 
 Omarchy queries `hyprctl monitors -j` with a three-second timeout. Fit requires
 exactly one enabled, unrotated monitor with valid dimensions and scale.
-Disabled outputs are ignored. Multiple outputs, rotated/flipped outputs, missing
-Hyprland IPC, and malformed responses fail before wallpaper application. Explicit
-crop retains Omarchy's native global scope and needs no monitor query.
+Disabled outputs are ignored. Explicit Fit rejects multiple outputs and
+rotated or flipped outputs before wallpaper application. Automatic and Fit
+both require a valid monitor query. Explicit Crop uses Omarchy's native global
+scope without querying monitor geometry.
 
 The canvas uses the monitor's native pixel dimensions.
 JPEG, PNG, and static WebP headers and full decoding are checked; both the source and canvas are
@@ -82,10 +85,10 @@ display change, request another wallpaper: Panora does not reapply automatically
 ## Capability inspection
 
 Clients can read [desktop capabilities](socket-api.md#desktop-capabilities) through the
-running service before offering presentation controls. On Omarchy, auto/contain
-and their enlargement option are available only for one valid unrotated monitor;
-native global crop remains available with multiple, rotated or unavailable
-geometry. Disabled outputs are ignored. The snapshot reports detected dimensions,
+running service before offering presentation controls. On Omarchy, centered Fit
+and enlargement are available for one valid unrotated monitor. Automatic is
+available with valid geometry and uses native crop on other layouts. Explicit
+Crop remains available when geometry is unavailable. The snapshot reports detected dimensions,
 scale and transform, but topology may change after inspection; application still
 rechecks the actual target before using a prepared image.
 

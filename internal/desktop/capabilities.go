@@ -127,7 +127,12 @@ func inspectCapabilities(ctx context.Context, name string, options []Selection, 
 		if !contain {
 			reason = "centered containment requires one unrotated monitor with valid geometry"
 		}
-		result.Presentations = []PresentationCapability{{Fit: "auto", Available: contain, Upscale: contain, Reason: reason}, {Fit: "contain", Available: contain, Upscale: contain, Reason: reason}, {Fit: "crop", Available: true}}
+		automatic := len(result.Geometry.Displays) != 0
+		autoReason := ""
+		if !automatic {
+			autoReason = "automatic presentation requires valid display geometry"
+		}
+		result.Presentations = []PresentationCapability{{Fit: "auto", Available: automatic, Upscale: contain, Reason: autoReason}, {Fit: "contain", Available: contain, Upscale: contain, Reason: reason}, {Fit: "crop", Available: true}}
 	case "noctalia":
 		result.Geometry = unsupportedGeometry("Noctalia display geometry is not exposed by this adapter")
 		result.Presentations = []PresentationCapability{{Fit: "auto", Available: true}, {Fit: "contain", Reason: "presentation is controlled by Noctalia settings"}, {Fit: "crop", Reason: "presentation is controlled by Noctalia settings"}}
@@ -145,7 +150,7 @@ func inspectCapabilities(ctx context.Context, name string, options []Selection, 
 		}
 		result.Presentations = []PresentationCapability{{Fit: "auto", Available: true, Upscale: true}, {Fit: "contain", Available: true, Upscale: true}, {Fit: "crop", Available: true}}
 	}
-	if result.Geometry.State != "known" || selected.Name == "omarchy" && !result.Presentations[0].Available {
+	if result.Geometry.State != "known" || selected.Name == "omarchy" && !result.Presentations[1].Available {
 		result.State = "partial"
 	}
 	if err := ctx.Err(); err != nil {
