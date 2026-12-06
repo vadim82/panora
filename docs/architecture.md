@@ -90,17 +90,18 @@ only timer.
 The Arch install script maintains a root-owned
 `/var/lib/panora-package-lifetime` file in the installation root. The CLI delegates
 package lifetime verification to `internal/appservice`. After verifying its
-unit and main process, the packaged service holds a shared lock on this inode
-and watches for unlink. Compatible upgrades reuse the inode. After a successful
+unit and main process, the packaged service watches this inode for unlink.
+Compatible upgrades reuse the inode. After a successful
 upgrade and Arch's user-manager reload, the package's post-transaction hook
 checks each live user manager for an active stock unit still using the replaced
 executable. It requests `try-restart` with conflicting jobs left in place.
 The hook preserves the login registration and skips offline roots.
 
-After removing the package files, pacman unlinks the marker and waits once
-for the shared locks to drain. Each service cancels its own startup or playback
-and releases its lock after cleanup. An admission concurrent with removal
-must acquire the lock and verify a live link after installing its watch.
+Before removing the package files, pacman unlinks the marker. Each service
+cancels its own startup or playback after receiving that notification.
+The removal helper waits through the relevant live user managers for stock
+units to stop. An admission concurrent with removal must verify a live link
+after installing its watch.
 
 ## Installed Ubuntu service lifecycle
 

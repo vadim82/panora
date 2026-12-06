@@ -110,7 +110,7 @@ interpreting readiness failures.
 | `/usr/bin/panora-ui` | Native client |
 | `/usr/lib/systemd/user/panora.service` | Graphical-session user service |
 | `/usr/share/libalpm/hooks/90-panora-restart.hook` | Post-transaction upgrade hook |
-| `/usr/lib/panora/package-restart` | Verified, conditional user service restart |
+| `/usr/lib/panora/package-restart` | Verified stock user service restart and shutdown |
 | `/usr/share/applications/io.github.vadim82.panora.desktop` | Launcher |
 | `/usr/share/licenses/panora/LICENSE` | Panora's MIT license |
 | `/usr/share/licenses/panora/THIRD-PARTY-NOTICES` | Bundled dependency license and notice texts |

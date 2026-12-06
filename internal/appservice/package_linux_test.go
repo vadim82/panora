@@ -10,7 +10,7 @@ import (
 	"time"
 )
 
-func TestPackageRemovalJoinsManagedAdmissions(t *testing.T) {
+func TestPackageRemovalNotifiesManagedAdmissions(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "installed")
 	transaction, err := os.Create(path)
 	if err != nil {
@@ -21,6 +21,9 @@ func TestPackageRemovalJoinsManagedAdmissions(t *testing.T) {
 		t.Fatal(err)
 	}
 	uid := uint32(os.Geteuid())
+	if err := syscall.Flock(int(transaction.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+		t.Fatal(err)
+	}
 	ctx, release, err := watchPackageMarker(t.Context(), path, uid)
 	if err != nil {
 		t.Fatal(err)
@@ -64,15 +67,8 @@ func TestPackageRemovalJoinsManagedAdmissions(t *testing.T) {
 		t.Fatal("running service did not observe unlink")
 	}
 	group.Wait()
-	if err := syscall.Flock(int(transaction.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); !errors.Is(err, syscall.EWOULDBLOCK) {
-		t.Fatalf("removal failed to wait for cleanup: %v", err)
-	}
 	if _, _, err := watchPackageMarker(t.Context(), path, uid); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("new admission after unlink: %v", err)
-	}
-	finish()
-	if err := syscall.Flock(int(transaction.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
-		t.Fatalf("clean service still blocked removal: %v", err)
 	}
 }
 

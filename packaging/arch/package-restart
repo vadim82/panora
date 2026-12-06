@@ -11,15 +11,21 @@ unit=panora.service
 fragment=/usr/lib/systemd/user/$unit
 executable=/usr/bin/panora
 session_flag=${1:---omarchy-session}
+operation=${2:-restart}
 case "$session_flag" in
   --omarchy-session|--gnome-session) ;;
   *) exit 2 ;;
 esac
+case "$operation" in
+  restart|stop) ;;
+  *) exit 2 ;;
+esac
 
-# The package's installation hooks have already reloaded the live managers.
+# Upgrades run after live managers reload. Removal runs with the unit file
+# still installed, after retiring the service's notification marker.
 if ! managers=$(timeout -k 1s 5s systemctl --system --no-pager --no-ask-password \
   list-units 'user@*.service' --state=running --no-legend --plain); then
-  echo 'Panora upgrade installed, but running user managers could not be listed. In your graphical session, run: systemctl --user try-restart panora.service' >&2
+  echo "Panora could not list running user managers for package $operation." >&2
   exit 1
 fi
 
@@ -31,6 +37,11 @@ while read -r manager _; do
 
   if ! properties=$(timeout -k 1s 5s "${user_ctl[@]}" show --all \
     --property=Id,ActiveState,LoadState,FragmentPath,DropInPaths,NeedDaemonReload,ExecStart,MainPID "$unit" 2>/dev/null); then
+    if [[ $operation == stop ]] &&
+      timeout -k 1s 5s systemctl --system --quiet is-active "$manager"; then
+      echo "Panora could not inspect packaged service state for UID $user_id." >&2
+      result=1
+    fi
     continue
   fi
   declare -A stock=()
@@ -40,18 +51,37 @@ while read -r manager _; do
     esac
   done <<< "$properties"
 
-  if [[ ${stock[Id]-} != "$unit" || ${stock[ActiveState]-} != active || ${stock[LoadState]-} != loaded ||
+  if [[ ${stock[Id]-} != "$unit" || ${stock[LoadState]-} != loaded ||
     ${stock[FragmentPath]-} != "$fragment" || ${stock[DropInPaths]-unknown} != '' ||
-    ${stock[NeedDaemonReload]-} != no ||
     ${stock[ExecStart]-} != "{ path=$executable ; argv[]=$executable serve --pause-for-setup $session_flag ; "* ]]; then
+    continue
+  fi
+
+  pid=${stock[MainPID]-}
+  if [[ $operation == stop ]]; then
+    # The marker has been retired. New admissions fail even if a start races
+    # this check. Join the verified stock unit through its live user manager.
+    case "${stock[ActiveState]-}" in
+      active|activating|deactivating) ;;
+      *) continue ;;
+    esac
+    if [[ $pid != 0 ]] && ! [[ $pid =~ ^[1-9][0-9]*$ &&
+      $(stat -c %u -- "/proc/$pid" 2>/dev/null) == "$user_id" && / -ef /proc/$pid/root &&
+      ( /proc/$pid/exe -ef $executable || $(readlink -- "/proc/$pid/exe" 2>/dev/null) == "$executable (deleted)" ) ]]; then
+      continue
+    fi
+    if ! timeout -k 1s 35s "${user_ctl[@]}" stop "$unit"; then
+      echo "Panora could not confirm packaged service shutdown for UID $user_id." >&2
+      result=1
+    fi
     continue
   fi
 
   # An already-replaced process points at the current file. A process from a
   # manual binary or another root reports a different path. Only the old
   # package executable, unlinked by pacman, is eligible for restart.
-  pid=${stock[MainPID]-}
-  [[ $pid =~ ^[1-9][0-9]*$ && $(stat -c %u -- "/proc/$pid" 2>/dev/null) == "$user_id" &&
+  [[ ${stock[ActiveState]-} == active && ${stock[NeedDaemonReload]-} == no &&
+    $pid =~ ^[1-9][0-9]*$ && $(stat -c %u -- "/proc/$pid" 2>/dev/null) == "$user_id" &&
     $(readlink -- "/proc/$pid/exe" 2>/dev/null) == "$executable (deleted)" ]] || continue
 
   # A concurrent Stop takes precedence over this refresh. try-restart also
