@@ -59,7 +59,17 @@ wallpaper settings are writable. It sets and reads back `picture-uri` and
 write uses the existing uncertain-apply recovery. Panora rejects unsupported
 [placement options](fit.md#gnome-and-noctalia) before saving a playback intent.
 
-See [Ubuntu installation and startup](ubuntu.md).
+With the optional GNOME Shell 50 extension enabled, a single Wayland monitor
+can also display a looping silent H.264 MP4. The renderer crops to fill and
+scales its picture to the display from a maximum of 960 × 540 at 20 frames
+per second. It suspends decoding behind a full-screen window, in Overview,
+while locked, and when the session prepares for sleep. GNOME does not expose
+the adjustable window coverage threshold. History and the rotation interval
+stay with the service. Switching to a still, disabling the extension or
+stopping the service removes the video layer. Starting the service can restore
+the accepted clip from cache when the renderer is ready.
+
+See [Ubuntu installation and startup](ubuntu.md#animated-wallpapers).
 
 ## Noctalia
 

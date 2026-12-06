@@ -22,6 +22,7 @@ type Request struct {
 	ResolveBackend      func(context.Context, string) (desktop.WallpaperBackend, error)
 	InspectLocalVideo   func(context.Context, string, int) (image.Point, []byte, error)
 	MacOSVideo          *desktop.MacOSVideo
+	GNOMEVideo          *desktop.GNOMEVideo
 }
 
 type Resolver func(context.Context) (desktop.WallpaperBackend, error)

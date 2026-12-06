@@ -92,7 +92,7 @@ func inspectCapabilities(ctx context.Context, name string, options []Selection, 
 		if err != nil {
 			check.Failure = capabilityFailure("backend_unavailable", "desktop backend is unavailable", err)
 		} else {
-			check.Video = LocalVideo(option.Backend)
+			check.Video = LocalVideo(ctx, option.Backend)
 			ready = append(ready, option)
 		}
 		result.Backends = append(result.Backends, check)

@@ -19,6 +19,7 @@ type Selection struct {
 // Adapters supplies desktop integrations with any service-owned renderer.
 type Adapters struct {
 	MacOSVideo *MacOSVideo
+	GNOMEVideo *GNOMEVideo
 }
 
 func Select(ctx context.Context, name string) (Selection, error) {
@@ -65,7 +66,7 @@ func (adapters Adapters) backends() []Selection {
 		},
 		{
 			Name:      "gnome",
-			Backend:   GNOMEBackend{},
+			Backend:   GNOMEBackend{video: adapters.GNOMEVideo},
 			Fit:       "controlled by GNOME settings",
 			Readiness: "GNOME Shell and writable light/dark wallpaper settings",
 			Scope:     "all monitors",

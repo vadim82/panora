@@ -8,13 +8,15 @@ import (
 	"runtime"
 	"strings"
 	"time"
+
+	"github.com/vadim82/panora/internal/localfiles"
 )
 
 const gnomeBackgroundSchema = "org.gnome.desktop.background"
 
 var gnomeWallpaperKeys = [...]string{"picture-uri", "picture-uri-dark"}
 
-type GNOMEBackend struct{}
+type GNOMEBackend struct{ video *GNOMEVideo }
 
 // Probe checks for the running GNOME Shell and writable wallpaper settings.
 func (GNOMEBackend) Probe(ctx context.Context) error {
@@ -62,6 +64,12 @@ func (backend GNOMEBackend) SetWallpaper(ctx context.Context, path string, optio
 	if !filepath.IsAbs(path) {
 		return fmt.Errorf("GNOME wallpaper path must be absolute")
 	}
+	if localfiles.IsMP4(path) {
+		if backend.video == nil {
+			return fmt.Errorf("GNOME video wallpaper requires the running Panora service")
+		}
+		return backend.video.play(ctx, path)
+	}
 	uri := (&url.URL{Scheme: "file", Path: path}).String()
 	// Supply a GVariant string literal so whitespace and special characters in
 	// an escaped file URI retain their exact value through the CLI.
@@ -81,6 +89,9 @@ func (backend GNOMEBackend) SetWallpaper(ctx context.Context, path string, optio
 		if strings.TrimSpace(current) != value {
 			return fmt.Errorf("GNOME did not retain wallpaper setting %s", key)
 		}
+	}
+	if backend.video != nil {
+		backend.video.Close()
 	}
 	return nil
 }

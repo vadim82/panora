@@ -87,6 +87,9 @@ func (s *Service) Stop() {
 		<-lookaheadDone
 	}
 	s.actionMu.Lock()
+	if s.request.GNOMEVideo != nil {
+		s.request.GNOMEVideo.Close()
+	}
 	if s.request.MacOSVideo != nil {
 		s.request.MacOSVideo.Close()
 	}

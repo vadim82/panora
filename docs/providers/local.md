@@ -1,10 +1,11 @@
 # Local files
 
-Local folders support JPEG, PNG and static WebP. On macOS and Omarchy, they also
+Local folders support JPEG, PNG and static WebP. On macOS, Omarchy, and Ubuntu with the
+[GNOME video extension](../ubuntu.md#animated-wallpapers), they also
 support MP4s with one H.264 video track and no audio. Panora checks the video
 against the folder’s resolution and aspect-ratio rules. Videos loop on the
 desktop and show a still frame in Cover Flow and History. macOS uses
-AVFoundation for inspection and frame extraction. The Arch package uses FFmpeg.
+AVFoundation for inspection and frame extraction. Linux uses FFmpeg.
 
 ## Settings
 

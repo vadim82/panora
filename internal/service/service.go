@@ -56,6 +56,11 @@ func Run(ctx context.Context, options playback.ServiceOptions, resolve playback.
 		return err
 	}
 	defer listener.Close()
+	if options.Request.GNOMEVideo != nil {
+		if err := service.RestoreGNOMEVideo(serviceCtx); err != nil {
+			fmt.Fprintf(errOut, "Restore GNOME video: %v\n", err)
+		}
+	}
 	if _, err := fmt.Fprintf(out, "Panora service listening on %s (interval: %s). Press Ctrl-C to stop.\n", socket, service.Status().Interval); err != nil {
 		return err
 	}

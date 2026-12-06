@@ -104,7 +104,10 @@ func newServeCommand(resolve func(context.Context) (desktop.WallpaperBackend, er
 					request.MacOSVideo = video
 					request.InspectLocalVideo = desktop.InspectMacOSVideo
 				}
-				adapters := desktop.Adapters{MacOSVideo: request.MacOSVideo}
+				if runtime.GOOS == "linux" {
+					request.GNOMEVideo = &desktop.GNOMEVideo{}
+				}
+				adapters := desktop.Adapters{MacOSVideo: request.MacOSVideo, GNOMEVideo: request.GNOMEVideo}
 				request.InspectCapabilities = adapters.InspectCapabilities
 				request.ResolveBackend = func(ctx context.Context, name string) (desktop.WallpaperBackend, error) {
 					selected, err := adapters.Select(ctx, name)

@@ -18,7 +18,7 @@ type videoTestBackend struct {
 	available bool
 }
 
-func (b *videoTestBackend) LocalVideo() desktop.VideoCapability {
+func (b *videoTestBackend) LocalVideo(context.Context) desktop.VideoCapability {
 	return desktop.VideoCapability{Available: b.available}
 }
 

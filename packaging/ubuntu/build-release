@@ -53,6 +53,10 @@ for size in 16 24 32 48 64 128 256 512; do
         "$package/usr/share/icons/hicolor/${size}x${size}/apps/panora.png"
 done
 install -Dm644 "$icons/masters/canyon-passage.svg" "$package/usr/share/icons/hicolor/scalable/apps/panora.svg"
+extension="$package/usr/share/gnome-shell/extensions/video@panora.vadim82.github.io"
+for file in metadata.json extension.js; do
+    install -Dm644 "integrations/gnome/video/$file" "$extension/$file"
+done
 install -Dm644 packaging/ubuntu/panora.service "$package/usr/lib/systemd/user/panora.service"
 install -Dm755 packaging/arch/package-restart "$package/usr/lib/panora/package-restart"
 for script in postinst postrm; do
@@ -82,6 +86,7 @@ Architecture: amd64
 Maintainer: $maintainer
 Installed-Size: $installed_size
 Depends: ${linked_deps#shlibs:Depends=}, ca-certificates, dconf-gsettings-backend, gsettings-desktop-schemas, init-system-helpers (>= 1.69), libglib2.0-bin, systemd, util-linux, xdg-utils
+Suggests: ffmpeg
 Homepage: https://github.com/vadim82/panora
 Description: Desktop wallpaper rotation for GNOME
  Panora rotates local images and saved online searches and provides a desktop

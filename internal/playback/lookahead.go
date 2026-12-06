@@ -32,7 +32,7 @@ func (s *Service) selectionContext() selectionContext {
 			// Probe once per selection and only when it encounters a video.
 			if !checked {
 				backend, err := s.resolveBackend(ctx, name)
-				available = err == nil && desktop.LocalVideo(backend).Available
+				available = err == nil && desktop.LocalVideo(ctx, backend).Available
 				checked = ctx.Err() == nil
 			}
 			return available
