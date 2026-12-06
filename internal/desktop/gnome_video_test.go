@@ -9,7 +9,8 @@ import (
 
 func TestGNOMEVideoReadinessAndLease(t *testing.T) {
 	fakeBackendCommands(t, map[string]string{
-		"gdbus": `case "$8" in
+		"gdbus": `test "$4" = org.gnome.Shell || exit 1
+case "$8" in
   io.github.vadim82.Panora.Video1.Ready) printf '(%s,)\n' "$TEST_READY" ;;
   io.github.vadim82.Panora.Video1.Play)
     test "$9" = 3 && test "${10}" = 4 && test -p /dev/fd/4 || exit 1

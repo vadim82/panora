@@ -87,7 +87,9 @@ func WatchGNOMEVideo(ctx context.Context, ready, changed func()) error {
 }
 
 func gnomeVideoCall(ctx context.Context, files []*os.File, method string, arguments ...string) (string, error) {
-	args := []string{"call", "--session", "--dest", gnomeVideoBusName, "--object-path", gnomeVideoBusPath, "--method", gnomeVideoBusName + "." + method}
+	// Only the running Shell receives the clip descriptor. The optional name
+	// signals renderer lifecycle and may be unowned between sessions.
+	args := []string{"call", "--session", "--dest", "org.gnome.Shell", "--object-path", gnomeVideoBusPath, "--method", gnomeVideoBusName + "." + method}
 	return runBackendCommandWithFiles(ctx, 256, files, "gdbus", append(args, arguments...)...)
 }
 
