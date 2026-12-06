@@ -77,9 +77,11 @@ class Renderer {
                 }
                 if (this.cancel.is_cancelled())
                     break;
-                const frame = this.input.read_bytes(this.frameSize, this.cancel);
-                this.content.set_bytes(this.context, frame, Cogl.PixelFormat.RGB_888,
+                // Upload before consuming the buffered frame. Uint8Array storage is
+                // visible to the JS memory manager at the actual frame size.
+                this.content.set_data(this.context, this.input.peek_buffer(), Cogl.PixelFormat.RGB_888,
                     this.width, this.height, this.width * 3);
+                this.input.skip(this.frameSize, this.cancel);
                 if (this.invocation) {
                     Main.layoutManager._backgroundGroup.add_child(this.actor);
                     this.extension.present(this);

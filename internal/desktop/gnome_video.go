@@ -8,6 +8,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/vadim82/panora/internal/localfiles"
 )
 
 // GNOMEVideo holds the write end of the active renderer's lifetime pipe.
@@ -40,7 +42,7 @@ func gnomeVideoCall(ctx context.Context, files []*os.File, method string, argume
 func (v *GNOMEVideo) play(ctx context.Context, path string) error {
 	v.mu.Lock()
 	defer v.mu.Unlock()
-	clip, err := os.Open(path)
+	clip, err := localfiles.OpenRegular(path)
 	if err != nil {
 		return fmt.Errorf("open validated GNOME video: %w", err)
 	}
