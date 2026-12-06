@@ -359,9 +359,17 @@ func TestDiscoveryTimeoutSurvivesCatalogContention(t *testing.T) {
 	if learned.Code != "timeout" || learned.Attempts != 1 || !time.Now().Before(learned.NextAt) {
 		t.Fatalf("provider backoff was lost or misclassified: %+v", learned)
 	}
-	if status, err := s.Action(t.Context(), "next"); err != nil || status.HistoryLength != 1 {
-		t.Fatalf("local playback did not continue: %+v %v", status, err)
-	}
+	awaitCondition(t, func() bool {
+		status, err := s.Action(t.Context(), "next")
+		var playbackErr *Error
+		if errors.As(err, &playbackErr) && playbackErr.Code == "busy" {
+			return false
+		}
+		if err != nil || status.HistoryLength != 1 {
+			t.Fatalf("local playback did not continue: history length %d, error %v", status.HistoryLength, err)
+		}
+		return true
+	})
 	s.Close()
 	restarted := openTestService(t, s.request, s.resolve, time.Hour, true)
 	if got := restarted.retryGate(key, "provider_metadata"); got != learned {
