@@ -57,7 +57,7 @@ logins. This option is off on a fresh install.
 ## Animated wallpapers
 
 The Ubuntu package includes **Panora Video Wallpapers**, an optional GNOME
-Shell 50 extension for Wayland with one monitor. Install the decoder:
+Shell 50 extension for Wayland. Install the decoder:
 
 ```sh
 sudo apt install ffmpeg
@@ -71,6 +71,8 @@ gnome-extensions enable video@panora.vadim82.github.io
 ```
 
 Add a local folder containing silent H.264 MP4s, then use **Next** or **History**.
+For a higher resolution and frame rate, open the extension's preferences and
+enable **Higher quality**. The same clip plays on each active output.
 When the extension or decoder is unavailable, rotation skips videos. Disabling
 the extension or stopping the service reveals the last GNOME still wallpaper.
 [Playback and display limits](desktop.md#gnome-on-ubuntu)
@@ -118,7 +120,7 @@ writable light and dark wallpaper settings.
 Use an Ubuntu 26.04 amd64 build environment with the Go, Node, and Corepack
 versions pinned by the repository. Install `build-essential`, `git`,
 `pkg-config`, `libgtk-3-dev`, `libwebkit2gtk-4.1-dev`,
-`desktop-file-utils`, and `dpkg-dev`.
+`desktop-file-utils`, `dpkg-dev`, and `libglib2.0-bin`.
 
 ```sh
 packaging/ubuntu/build-release 0.0.0 "$PWD/build/ubuntu-release"

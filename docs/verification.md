@@ -96,6 +96,16 @@ APT removal during playback drained the packaged service, indicator, renderer
 observer and decoder. The private socket and package lifetime file disappeared.
 The saved configuration retained its SHA-256.
 
+### GNOME display matching and video profiles
+
+In an Ubuntu Desktop 26.04.1 KVM guest with GNOME Shell 50.1 and FFmpeg 8.0.1,
+Match monitor accepted a 1280 × 800 still and skipped a 1600 × 900 source on
+one 1280 × 800 virtual display. In a separate headless session with 1280 × 800
+landscape and 800 × 1280 portrait virtual outputs, the capability query
+reported both dimensions and ambiguous geometry for Match monitor. With an
+unrestricted source, compositor screenshots showed the same moving pattern
+cropped to fill each output while one decoder ran.
+
 ## Omarchy and Linux
 
 | Area | Verified scope |

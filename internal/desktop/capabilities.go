@@ -137,7 +137,13 @@ func inspectCapabilities(ctx context.Context, name string, options []Selection, 
 		result.Geometry = unsupportedGeometry("Noctalia display geometry is not exposed by this adapter")
 		result.Presentations = []PresentationCapability{{Fit: "auto", Available: true}, {Fit: "contain", Reason: "presentation is controlled by Noctalia settings"}, {Fit: "crop", Reason: "presentation is controlled by Noctalia settings"}}
 	case "gnome":
-		result.Geometry = unsupportedGeometry("GNOME display geometry is not exposed by this adapter")
+		queryCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
+		detected, err := gnomeGeometry(queryCtx)
+		cancel()
+		result.Geometry = detected
+		if err != nil {
+			result.Geometry = Geometry{State: "unavailable", Displays: []DisplayGeometry{}, Failure: capabilityFailure("geometry_unavailable", "could not detect GNOME display geometry", err)}
+		}
 		result.Presentations = []PresentationCapability{{Fit: "auto", Available: true}, {Fit: "contain", Reason: "presentation is controlled by GNOME settings"}, {Fit: "crop", Reason: "presentation is controlled by GNOME settings"}}
 	case "macos":
 		result.AssignmentScope = "all_connected_screens_current_spaces"
@@ -190,12 +196,23 @@ func parseHyprlandGeometry(data []byte) (Geometry, error) {
 	if err := json.Unmarshal(data, &monitors); err != nil {
 		return Geometry{}, fmt.Errorf("decode display geometry: %w", err)
 	}
-	geometry := Geometry{State: "known", Displays: []DisplayGeometry{}}
-	seen := map[string]bool{}
+	displays := []DisplayGeometry{}
 	for _, monitor := range monitors {
 		if monitor.Disabled {
 			continue
 		}
+		displays = append(displays, monitor.DisplayGeometry)
+	}
+	return activeDisplayGeometry(displays)
+}
+
+func activeDisplayGeometry(displays []DisplayGeometry) (Geometry, error) {
+	if len(displays) > 32 {
+		return Geometry{}, fmt.Errorf("display count exceeds 32")
+	}
+	geometry := Geometry{State: "known", Displays: displays}
+	seen := map[string]bool{}
+	for _, monitor := range displays {
 		if monitor.Name == "" || len(monitor.Name) > 256 || seen[monitor.Name] || monitor.Scale <= 0 || math.IsNaN(monitor.Scale) || math.IsInf(monitor.Scale, 0) || monitor.Transform < 0 || monitor.Transform > 7 {
 			return Geometry{}, fmt.Errorf("invalid display name, scale or transform")
 		}
@@ -203,10 +220,6 @@ func parseHyprlandGeometry(data []byte) (Geometry, error) {
 			return Geometry{}, err
 		}
 		seen[monitor.Name] = true
-		geometry.Displays = append(geometry.Displays, monitor.DisplayGeometry)
-		if len(geometry.Displays) > 32 {
-			return Geometry{}, fmt.Errorf("display count exceeds 32")
-		}
 	}
 	switch len(geometry.Displays) {
 	case 0:

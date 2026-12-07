@@ -353,8 +353,10 @@ the full AppKit frame converted to backing pixels with
 menu-bar/Dock areas stay included. These are the current backing-store dimensions,
 which can differ from physical panel pixels in scaled modes. They are already
 oriented; the reported scale is informational and is not multiplied again.
-Rebuild an older macOS helper to enable geometry queries. See
-[adapter limits](fit.md#gnome-and-noctalia) for GNOME and Noctalia.
+Rebuild an older macOS helper to enable geometry queries. On Ubuntu GNOME,
+Panora reads the current physical pixel mode of the active, unrotated output
+through Mutter. Fractional scale affects the desktop layout and leaves the
+matching ratio unchanged. Noctalia does not expose display geometry to Panora.
 
 **Similar to my screen** in the Wallhaven search picker saves
 `ratio = "monitor-similar"`. It uses the same display geometry and accepts an
