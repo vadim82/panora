@@ -81,6 +81,11 @@ reports failure, the previous selection, pause setting and history stay in
 place. A later quality change can retry the accepted clip. A missing reply
 pauses rotation for uncertain-apply recovery.
 
+If the decoder stops unexpectedly after accepting a clip, **Now** and
+`panora status` report that GNOME stopped playing the current video. History,
+pause and the next rotation time stay in place. Choose **Display again** in
+History to retry the clip or **Next** to select another wallpaper.
+
 GNOME keeps its saved still underneath the video layer. Cache cleanup preserves
 the files named in the light and dark wallpaper settings, including after a
 service restart. Accepting a new still replaces both settings and makes the

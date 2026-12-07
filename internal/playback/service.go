@@ -188,6 +188,9 @@ func (s *Service) Status() Status {
 		status.NextAt = nil
 	}
 	status.Warnings = append([]string(nil), status.Warnings...)
+	if video := s.request.GNOMEVideo; video != nil && status.Current != nil && video.Failed(status.Current.Path) {
+		status.Warnings = append(status.Warnings, "GNOME stopped playing the current video. Replay it from History to try again, or choose Next.")
+	}
 	if s.desktopWarning != "" {
 		status.Warnings = append(status.Warnings, s.desktopWarning)
 	}

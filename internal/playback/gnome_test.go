@@ -178,3 +178,78 @@ esac`,
 		t.Fatalf("rejected navigation lost the earlier uncertain intent: %v %+v", err, saved())
 	}
 }
+
+func TestGNOMEAcceptedDecoderLossPreservesPlayback(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("GNOME session probe requires Linux")
+	}
+	bin := t.TempDir()
+	t.Setenv("PATH", bin)
+	for name, body := range map[string]string{
+		"gsettings": "echo true",
+		"ffmpeg":    "exit 1", "ffprobe": "exit 1",
+		"gdbus": `case "$8" in
+  org.freedesktop.DBus.NameHasOwner|io.github.vadim82.Panora.Video1.Ready) ;;
+  io.github.vadim82.Panora.Video1.Play) printf %s "$TEST_FAILURE" >&4 ;;
+  *) exit 1 ;;
+esac
+echo '(true,)'`,
+	} {
+		if err := os.WriteFile(filepath.Join(bin, name), []byte("#!/bin/sh\n"+body+"\n"), 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	video := &desktop.GNOMEVideo{}
+	selection, err := (desktop.Adapters{GNOMEVideo: video}).Select(t.Context(), "gnome")
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := t.TempDir()
+	fixtureFile(t, filepath.Join(root, "clip.mp4"), []byte("test video"))
+	poster := filepath.Join(t.TempDir(), "poster.png")
+	writeScanImage(t, poster, 2, 2)
+	service := openTestService(t, Request{
+		ConfigPath: writeNextConfig(t, root), StatePath: filepath.Join(t.TempDir(), "state.db"),
+		CachePath: t.TempDir(), Source: local.Provider{}, GNOMEVideo: video,
+		InspectLocalVideo: func(context.Context, string, int) (image.Point, []byte, error) {
+			data, err := os.ReadFile(poster)
+			return image.Pt(2, 2), data, err
+		},
+	}, func(context.Context) (desktop.WallpaperBackend, error) { return selection.Backend, nil }, time.Hour, true)
+	t.Setenv("TEST_FAILURE", "")
+	act(t, service, "next")
+	for _, mode := range []string{"pause", "resume"} {
+		before := act(t, service, mode)
+		saved, err := LoadState(service.request.StatePath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Setenv("TEST_FAILURE", "F")
+		if err := service.RestoreGNOMEVideo(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		deadline := time.Now().Add(2 * time.Second)
+		for !video.Failed(before.Current.Path) && time.Now().Before(deadline) {
+			time.Sleep(time.Millisecond)
+		}
+		after := service.Status()
+		if !strings.Contains(strings.Join(after.Warnings, " "), "GNOME stopped playing the current video") {
+			t.Fatalf("missing decoder diagnostic: %+v", after.Warnings)
+		}
+		if after.HistoryLength != before.HistoryLength || after.HistoryCursor != before.HistoryCursor ||
+			!reflect.DeepEqual(after.Current, before.Current) || !reflect.DeepEqual(after.NextAt, before.NextAt) ||
+			after.Paused != before.Paused || after.Uncertain || after.LastError != nil {
+			t.Fatalf("decoder loss changed accepted playback: before=%+v after=%+v", before, after)
+		}
+		if actual, err := LoadState(service.request.StatePath); err != nil || !reflect.DeepEqual(actual, saved) {
+			t.Fatalf("decoder loss changed saved state: %+v, %v", actual, err)
+		}
+		t.Setenv("TEST_FAILURE", "")
+		if err := service.RestoreGNOMEVideo(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		if !reflect.DeepEqual(service.Status().Warnings, before.Warnings) {
+			t.Fatal("successful replacement did not clear the decoder diagnostic")
+		}
+	}
+}

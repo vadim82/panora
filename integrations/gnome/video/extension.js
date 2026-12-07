@@ -49,6 +49,11 @@ class Renderer {
         } finally {
             launcher.close();
         }
+        // A hidden desktop stops consuming frames. Observe process exit there too.
+        this.decoder.wait_async(this.cancel, (decoder, result) => {
+            try { decoder.wait_finish(result); } catch { /* Canceled or unavailable. */ }
+            this.decoderFailed();
+        });
         this.input = new Gio.DataInputStream({base_stream: this.decoder.get_stdout_pipe(),
             buffer_size: width * height * 3 + 64});
         this.context = global.stage.context.get_backend().get_cogl_context();
@@ -123,7 +128,7 @@ class Renderer {
                 }
             }
         } catch {
-            this.stop();
+            this.decoderFailed();
         } finally {
             this.reading = false;
             if (this.cancel.is_cancelled())
@@ -140,6 +145,21 @@ class Renderer {
             this.invocation.return_value(new GLib.Variant('(b)', [accepted]));
             this.invocation = null;
         }
+    }
+
+    decoderFailed() {
+        if (this.cancel.is_cancelled())
+            return;
+        if (this.extension.active === this) {
+            // Only the service that owns this accepted Play receives the marker.
+            // Older services pass a read-only pipe and still use EOF to stop us.
+            const output = new GioUnix.OutputStream({fd: this.lease.get_fd(), close_fd: false});
+            try {
+                if (output.can_poll())
+                    output.write_nonblocking(Uint8Array.of(0x46), null); // 'F'
+            } catch { /* The service has closed its end or uses a read-only pipe. */ }
+        }
+        this.stop();
     }
 
     stop() {
