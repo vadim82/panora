@@ -1,7 +1,9 @@
 package playback
 
 import (
+	"context"
 	"errors"
+	"image"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -11,6 +13,7 @@ import (
 	"time"
 
 	"github.com/vadim82/panora/internal/desktop"
+	"github.com/vadim82/panora/internal/sources/local"
 )
 
 func TestGNOMEPlaybackDispatchBoundary(t *testing.T) {
