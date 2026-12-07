@@ -117,7 +117,9 @@ and install the .deb with APT in the guest.
   Disable the extension and check that the window and rotation still work, then
   re-enable it and check that the icon returns.
 - Verify that upgrading restarts a running stock service and leaves a stopped
-  one stopped. Remove and reinstall the package and check the saved settings,
+  one stopped. Repeat with `policy-rc.d` denying `panora.service restart` and
+  confirm APT succeeds while the active service retains its PID and playback
+  state. Remove and reinstall the package and check the saved settings,
   history and source folder. Record whether the virtual hardware supports
   suspend before reporting a wake result.
 - Verify still-only rotation before enabling the video extension. With FFmpeg

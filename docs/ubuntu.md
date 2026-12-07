@@ -91,7 +91,10 @@ continues while the service is running.
 ## Upgrade and remove
 
 Panora updates with your regular APT upgrades. A running stock service
-restarts with the updated executable. Panora keeps your sources, preferences,
+restarts with the updated executable when the administrator's `policy-rc.d`
+allows it or no policy is installed. If policy denies the restart or cannot
+give an allow decision, the upgrade completes and the current service keeps
+running until it stops or restarts. Panora keeps your sources, preferences,
 history, and login setting. For direct downloads, verify and install each new
 .deb the same way.
 

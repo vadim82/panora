@@ -18,6 +18,22 @@ fi
 if [ -z "${DPKG_ROOT:-}" ] && [ / -ef /proc/1/root ] && [ -d /run/systemd/system ]; then
     deb-systemd-invoke --user daemon-reload
     if [ "$1" = configure ] && [ -n "${2:-}" ]; then
+        # deb-systemd-invoke cannot limit a restart to the verified stock
+        # users running the replaced binary. Check its policy hook before
+        # invoking our own guarded restart.
+        policy=/usr/sbin/policy-rc.d
+        if [ -x "$policy" ]; then
+            status=0
+            timeout -k 1s 5s "$policy" panora.service restart || status=$?
+            case "$status" in
+                0|104) ;;
+                101) exit 0 ;;
+                *)
+                    echo "Panora upgrade installed, but restart policy returned $status. Skipping the service restart." >&2
+                    exit 0
+                    ;;
+            esac
+        fi
         /usr/lib/panora/package-restart --gnome-session
     fi
 fi
