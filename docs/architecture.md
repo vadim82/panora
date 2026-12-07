@@ -352,8 +352,9 @@ state is reported without reset or import. The
 Local copies and public HTTPS downloads share one staging and validation path.
 The desktop receives a cached filename. Content hashes let different providers
 reuse shared bytes. [Catalog and cache reconciliation](catalog.md#file-publication-and-reconciliation)
-describes reuse and eviction. If protected current and pending files leave
-insufficient capacity, the new change fails.
+describes reuse and eviction. Playback protects current and pending files, and
+the GNOME adapter supplies the saved light and dark backing paths before
+eviction. If these files leave insufficient capacity, the new change fails.
 
 HTTPS destinations must use port 443 and public addresses. DNS answers are checked
 and pinned. Redirects are bounded and rechecked, and proxies are disabled.

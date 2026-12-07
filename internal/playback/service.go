@@ -111,7 +111,11 @@ func newService(ctx context.Context, options ServiceOptions, resolve Resolver, c
 			return nil, err
 		}
 	}
-	imageCache, err := cache.New(cache.Options{Dir: request.CachePath, MaxImages: config.Cache.MaxImages, MaxBytes: config.Cache.MaxBytes, InspectVideo: request.InspectLocalVideo})
+	cacheOptions := cache.Options{Dir: request.CachePath, MaxImages: config.Cache.MaxImages, MaxBytes: config.Cache.MaxBytes, InspectVideo: request.InspectLocalVideo}
+	if request.GNOMEVideo != nil {
+		cacheOptions.DesktopPaths = desktop.GNOMEBackgroundPaths
+	}
+	imageCache, err := cache.New(cacheOptions)
 	if err != nil {
 		return nil, err
 	}

@@ -167,7 +167,9 @@ measured from the managed playback directory, not the number of `image_content`
 rows. Shared content is counted once; cache eviction leaves image/content
 associations, validated dimensions, history and exclusions available for origin
 resolution and rematerialization. Budget application and eviction are serialized
-with active reads/publication. Protected current/pending files survive a reduction
+with active reads/publication. On GNOME, eviction and usage also consult the
+light and dark background URIs, which persist independently of playback history.
+Those backing files and the current and pending selections survive a reduction
 even if they exceed the new budget; [cache status](socket-api.md#cache-status) reports
 that pressure explicitly. No schema change is needed for budget edits.
 

@@ -149,9 +149,11 @@ Usage state is `within_budget`, `over_budget` (cleanup incomplete),
 Counters are usable only when state is not `unknown`. Unknown/unrelated files,
 originals and Omarchy's separate rendered cache are not counted.
 
-The request shares playback mutation ownership while capturing current/pending
-protection. Busy playback returns HTTP 409. Inspection has a cooperative
-five-second deadline; filesystem operations can outlast cancellation.
+The request shares playback mutation ownership while capturing current and pending
+protection. On GNOME, protected usage also counts managed files referenced by
+the saved light and dark background settings. Busy playback returns HTTP 409.
+Inspection has a cooperative five-second deadline. Filesystem operations can
+outlast cancellation.
 Panora applies a saved cache budget and removes eligible older copies to meet
 a lower limit. Check `last_apply_error` if application is incomplete.
 `cache_cleanup_failed` means the saved budget is active and eviction is incomplete.

@@ -76,7 +76,10 @@ the adjustable window coverage threshold. History and the rotation interval
 stay with the service. Switching to a still, disabling the extension or
 stopping the service removes the video layer. The service restores the accepted
 clip from cache when the renderer returns after startup, unlock or re-enabling
-the extension.
+the extension. GNOME keeps its saved still underneath the video layer. Cache
+cleanup preserves the files named in the light and dark wallpaper settings,
+including after a service restart. Accepting a new still replaces both settings
+and makes the previous backing file eligible for eviction.
 
 See [Ubuntu installation and startup](ubuntu.md#animated-wallpapers).
 

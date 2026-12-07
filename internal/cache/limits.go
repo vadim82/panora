@@ -51,7 +51,11 @@ func (c *Cache) Usage(ctx context.Context, protected ...string) (Snapshot, error
 	if err := ctx.Err(); err != nil {
 		return snapshot, err
 	}
-	snapshot.Usage, err = usage(entries, snapshot.Limits, protected)
+	keep, err := c.protectedPaths(ctx, protected)
+	if err != nil {
+		return snapshot, err
+	}
+	snapshot.Usage, err = usage(entries, snapshot.Limits, keep)
 	return snapshot, err
 }
 
@@ -83,11 +87,14 @@ func (c *Cache) UpdateLimits(ctx context.Context, maxImages int, maxBytes int64,
 	if err := ctx.Err(); err != nil {
 		return snapshot, err
 	}
-	snapshot.Usage, err = usage(entries, snapshot.Limits, protected)
+	keep, err := c.protectedPaths(ctx, protected)
 	if err != nil {
 		return snapshot, err
 	}
-	keep := protectedPaths(protected)
+	snapshot.Usage, err = usage(entries, snapshot.Limits, keep)
+	if err != nil {
+		return snapshot, err
+	}
 	for _, entry := range entries {
 		if snapshot.Usage.Images <= maxImages && snapshot.Usage.Bytes <= maxBytes {
 			break
@@ -108,19 +115,27 @@ func (c *Cache) UpdateLimits(ctx context.Context, maxImages int, maxBytes int64,
 	return snapshot, nil
 }
 
-func protectedPaths(paths []string) map[string]bool {
+func (c *Cache) protectedPaths(ctx context.Context, paths []string) (map[string]bool, error) {
 	keep := make(map[string]bool, len(paths))
 	for _, path := range paths {
 		if path != "" {
 			keep[filepath.Clean(path)] = true
 		}
 	}
-	return keep
+	if c.options.DesktopPaths != nil {
+		retained, err := c.options.DesktopPaths(ctx)
+		if err != nil {
+			return nil, fmt.Errorf("read desktop cache protection: %w", err)
+		}
+		for _, path := range retained {
+			keep[filepath.Clean(path)] = true
+		}
+	}
+	return keep, nil
 }
 
-func usage(entries []diskEntry, limits Limits, protected []string) (Usage, error) {
+func usage(entries []diskEntry, limits Limits, keep map[string]bool) (Usage, error) {
 	result := Usage{}
-	keep := protectedPaths(protected)
 	for _, entry := range entries {
 		if entry.size < 0 || entry.size > math.MaxInt64-result.Bytes {
 			return Usage{State: "unknown"}, fmt.Errorf("cache usage exceeds numeric range")

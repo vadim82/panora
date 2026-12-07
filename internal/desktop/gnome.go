@@ -55,6 +55,31 @@ func (GNOMEBackend) ValidateDisplayOptions(options DisplayOptions) error {
 	return nil
 }
 
+// GNOMEBackgroundPaths reads the light and dark stills retained underneath
+// the video layer. The two slots can differ after an interrupted apply.
+func GNOMEBackgroundPaths(ctx context.Context) ([]string, error) {
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	var paths []string
+	for _, key := range gnomeWallpaperKeys {
+		value, err := runBackendCommand(ctx, "gsettings", "get", gnomeBackgroundSchema, key)
+		if err != nil {
+			return nil, fmt.Errorf("read GNOME background %s: %w", key, err)
+		}
+		// Panora writes percent-escaped file URIs. Other wallpaper sources
+		// (including empty strings) do not identify managed cache files.
+		value = strings.TrimSpace(value)
+		if len(value) < 2 || (value[0] != '\'' && value[0] != '"') || value[len(value)-1] != value[0] {
+			return nil, fmt.Errorf("unexpected GNOME background value for %s", key)
+		}
+		uri, err := url.Parse(value[1 : len(value)-1])
+		if err == nil && uri.Scheme == "file" && (uri.Host == "" || uri.Host == "localhost") && filepath.IsAbs(uri.Path) {
+			paths = append(paths, uri.Path)
+		}
+	}
+	return paths, nil
+}
+
 // SetWallpaper updates both appearance slots and confirms the stored values
 // before acknowledging the apply. Playback keeps an uncertain intent on error.
 func (backend GNOMEBackend) SetWallpaper(ctx context.Context, path string, options DisplayOptions) error {

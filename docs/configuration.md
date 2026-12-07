@@ -282,9 +282,10 @@ you supply new overrides.
 
 Both cache budgets must be positive. Saving either budget in Settings applies
 it immediately and evicts eligible older copies. The current and pending
-images and any active cache reads stay protected. Shared content counts once
-per file. History, original images, and the separate Omarchy Fit cache are
-outside this cleanup.
+images and any active cache reads stay protected. On GNOME, the stills in the
+light and dark wallpaper settings also stay protected while a video plays or
+the extension is disabled. Shared content counts once per file. History,
+original images, and the separate Omarchy Fit cache are outside this cleanup.
 
 Protected files can exceed the saved budget. Increase the budget if Panora
 cannot prepare the next image. Settings shows usage and cleanup failures.
