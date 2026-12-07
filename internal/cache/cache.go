@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -83,7 +84,16 @@ func (c *Cache) Reuse(ctx context.Context, result Result, protected ...string) (
 	if result.Width < 1 || result.Height < 1 || result.Width > MaxPixels/result.Height {
 		return Result{}, fmt.Errorf("invalid cached image dimensions")
 	}
-	f, n, err := c.openVerifiedCacheFile(ctx, result.Path, result.Hash)
+	result.Path = filepath.Clean(result.Path)
+	alreadyProtected := slices.ContainsFunc(protected, func(path string) bool {
+		return filepath.Clean(path) == result.Path
+	})
+	limit := min(c.options.MaxBytes, MaxImageBytes)
+	if alreadyProtected {
+		// The service already retains this selection even after a budget shrink.
+		limit = MaxImageBytes
+	}
+	f, n, err := c.openVerifiedCacheFile(ctx, result.Path, result.Hash, limit)
 	if err != nil {
 		return Result{}, err
 	}
@@ -108,7 +118,6 @@ func (c *Cache) Reuse(ctx context.Context, result Result, protected ...string) (
 			result.Width, result.Height = pixels.Bounds().Dx(), pixels.Bounds().Dy()
 		}
 	}
-	result.Path = filepath.Clean(result.Path)
 	entries, err := c.entries()
 	if err != nil {
 		return Result{}, err
@@ -116,7 +125,7 @@ func (c *Cache) Reuse(ctx context.Context, result Result, protected ...string) (
 	if err := ctx.Err(); err != nil {
 		return Result{}, err
 	}
-	if err := c.makeRoom(ctx, entries, result, protected); err != nil {
+	if err := c.makeRoom(ctx, entries, result, protected); err != nil && !(alreadyProtected && errors.Is(err, ErrCapacity)) {
 		return Result{}, err
 	}
 	now := time.Now()
@@ -131,7 +140,7 @@ func (c *Cache) Reuse(ctx context.Context, result Result, protected ...string) (
 func (c *Cache) VerifyAccepted(ctx context.Context, path, expectedHash string) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	f, _, err := c.openVerifiedCacheFile(ctx, path, expectedHash)
+	f, _, err := c.openVerifiedCacheFile(ctx, path, expectedHash, MaxImageBytes)
 	if err != nil {
 		return err
 	}
@@ -140,7 +149,7 @@ func (c *Cache) VerifyAccepted(ctx context.Context, path, expectedHash string) e
 
 // openVerifiedCacheFile is called with the cache lock held. The caller owns the
 // returned descriptor on success.
-func (c *Cache) openVerifiedCacheFile(ctx context.Context, path, expectedHash string) (*os.File, int64, error) {
+func (c *Cache) openVerifiedCacheFile(ctx context.Context, path, expectedHash string, limit int64) (*os.File, int64, error) {
 	if c.release == nil {
 		return nil, 0, fmt.Errorf("playback cache is closed")
 	}
@@ -165,7 +174,6 @@ func (c *Cache) openVerifiedCacheFile(ctx context.Context, path, expectedHash st
 	if err != nil {
 		return nil, 0, err
 	}
-	limit := min(c.options.MaxBytes, MaxImageBytes)
 	h := sha256.New()
 	n, err := io.Copy(h, io.LimitReader(contextReader{ctx, f}, limit+1))
 	if err != nil {

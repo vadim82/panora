@@ -132,6 +132,23 @@ esac`,
 	checkBacking(first.Path)
 	service = open()
 	checkPressure(service)
+	if _, err := service.UpdateConfiguration(t.Context(), UpdateConfigurationRequest{
+		Revision: settings(t, service).Revision, CacheMaxBytes: configValue(int64(1)),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := service.RestoreGNOMEVideo(t.Context()); err != nil {
+		t.Fatalf("restore the accepted clip while over budget: %v", err)
+	}
+	if status, err := service.ReplayHistory(t.Context(), clip.ID); err != nil || status.Current == nil || status.Current.ID != clip.ID {
+		t.Fatalf("replay the same clip while over budget: %+v, %v", status, err)
+	}
+	checkPressure(service)
+	if _, err := service.UpdateConfiguration(t.Context(), UpdateConfigurationRequest{
+		Revision: settings(t, service).Revision, CacheMaxBytes: configValue(int64(cache.DefaultMaxBytes)),
+	}); err != nil {
+		t.Fatal(err)
+	}
 	setLimit(service, 2)
 	if _, err := service.cache.Materialize(t.Context(), content, clip.Path); !errors.Is(err, cache.ErrCapacity) {
 		t.Fatalf("materialization should preserve the backing still under pressure: %v", err)
