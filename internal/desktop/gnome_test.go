@@ -78,8 +78,13 @@ esac`,
 		}
 	}
 	t.Setenv("PANORA_GNOME_SET_FAILURE", "picture-uri-dark")
-	if err := backend.SetWallpaper(t.Context(), path, DisplayOptions{}); err == nil || !strings.Contains(err.Error(), "set GNOME wallpaper setting picture-uri-dark") {
+	other := "/wallpapers/another.png"
+	if err := backend.SetWallpaper(t.Context(), other, DisplayOptions{}); err == nil || !strings.Contains(err.Error(), "set GNOME wallpaper setting picture-uri-dark") {
 		t.Fatalf("acknowledged a partial write: %v", err)
+	}
+	paths, err := GNOMEBackgroundPaths(t.Context())
+	if err != nil || len(paths) != 2 || paths[0] != other || paths[1] != path {
+		t.Fatalf("partial write left unexpected light/dark paths: %q, %v", paths, err)
 	}
 	t.Setenv("PANORA_GNOME_SET_FAILURE", "")
 	t.Setenv("PANORA_GNOME_UNCONFIRMED", "picture-uri")

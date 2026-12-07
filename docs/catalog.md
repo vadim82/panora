@@ -135,9 +135,9 @@ Pruning removes an entry without reusing its handle. Image references are the
 stable integer `images.id` within this database, independent of cache filenames.
 They survive history pruning because canonical image identity rows are retained.
 
-An unconfirmed dispatch retains its intent and pauses playback. A definite
-pre-dispatch rejection from the Omarchy theme guard restores the prior state,
-including any earlier pending intent. If accepted history cannot be saved, the
+An unconfirmed dispatch retains its intent and pauses playback. An explicit GNOME
+video rejection or a pre-dispatch rejection from the Omarchy theme guard
+restores the prior state, including any earlier pending intent. If accepted history cannot be saved, the
 service stops with intent intact. Pause persists in SQLite. Interval and cache
 budgets remain TOML configuration.
 
@@ -167,7 +167,9 @@ measured from the managed playback directory, not the number of `image_content`
 rows. Shared content is counted once; cache eviction leaves image/content
 associations, validated dimensions, history and exclusions available for origin
 resolution and rematerialization. Budget application and eviction are serialized
-with active reads/publication. Protected current/pending files survive a reduction
+with active reads/publication. On GNOME, eviction and usage also consult the
+light and dark background URIs, which persist independently of playback history.
+Those backing files and the current and pending selections survive a reduction
 even if they exceed the new budget; [cache status](socket-api.md#cache-status) reports
 that pressure explicitly. No schema change is needed for budget edits.
 

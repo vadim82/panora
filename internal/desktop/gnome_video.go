@@ -9,16 +9,20 @@ import (
 	"os/exec"
 	"strings"
 	"sync"
+	"sync/atomic"
+	"syscall"
 	"time"
 
 	"github.com/vadim82/panora/internal/localfiles"
 )
 
-// GNOMEVideo holds the write end of the active renderer's lifetime pipe.
+// GNOMEVideo holds the service end of the accepted renderer's lifetime socket.
 // Closing it (including on process exit) reveals GNOME's saved background.
 type GNOMEVideo struct {
-	mu    sync.Mutex
-	lease *os.File
+	mu         sync.Mutex
+	lease      *os.File
+	observed   chan struct{}
+	failedPath atomic.Pointer[string]
 }
 
 func (b GNOMEBackend) LocalVideo(ctx context.Context) VideoCapability {
@@ -93,6 +97,9 @@ func gnomeVideoCall(ctx context.Context, files []*os.File, method string, argume
 	return runBackendCommandWithFiles(ctx, 256, files, "gdbus", append(args, arguments...)...)
 }
 
+// ErrGNOMEVideoRejected means the renderer confirmed that it kept the previous wallpaper.
+var ErrGNOMEVideoRejected = errors.New("GNOME video renderer rejected the replacement before presenting its first frame")
+
 func (v *GNOMEVideo) play(ctx context.Context, path string) error {
 	v.mu.Lock()
 	defer v.mu.Unlock()
@@ -101,9 +108,9 @@ func (v *GNOMEVideo) play(ctx context.Context, path string) error {
 		return fmt.Errorf("open validated GNOME video: %w", err)
 	}
 	defer clip.Close()
-	lease, owner, err := os.Pipe()
+	lease, owner, err := gnomeVideoLease()
 	if err != nil {
-		return fmt.Errorf("open GNOME video lifetime pipe: %w", err)
+		return fmt.Errorf("open GNOME video lifetime socket: %w", err)
 	}
 	defer lease.Close()
 	ctx, cancel := context.WithTimeout(ctx, 4*time.Second)
@@ -115,20 +122,66 @@ func (v *GNOMEVideo) play(ctx context.Context, path string) error {
 		if err != nil {
 			return fmt.Errorf("start GNOME video renderer: %w", err)
 		}
-		return fmt.Errorf("GNOME renderer did not accept a video frame")
+		if strings.TrimSpace(reply) == "(false,)" {
+			return ErrGNOMEVideoRejected
+		}
+		return errors.New("missing or invalid GNOME video renderer acknowledgement")
 	}
-	if v.lease != nil {
-		v.lease.Close()
-	}
+	v.closeLease()
 	v.lease = owner
+	observed := make(chan struct{})
+	v.observed = observed
+	go func() {
+		defer close(observed)
+		// The lease is private to this Play call. An early failure byte stays
+		// queued until acceptance. EOF alone also occurs on intentional stops.
+		var marker [1]byte
+		if n, _ := owner.Read(marker[:]); n == 1 && marker[0] == 'F' {
+			v.failedPath.Store(&path)
+		}
+	}()
 	return nil
 }
 
 func (v *GNOMEVideo) Close() {
 	v.mu.Lock()
 	defer v.mu.Unlock()
+	v.closeLease()
+}
+
+func (v *GNOMEVideo) closeLease() {
 	if v.lease != nil {
 		v.lease.Close()
+		<-v.observed
 		v.lease = nil
+		v.failedPath.Store(nil)
 	}
+}
+
+// Failed reports an unexpected frame or decoder loss for the current lease.
+func (v *GNOMEVideo) Failed(path string) bool {
+	failed := v.failedPath.Load()
+	return failed != nil && *failed == path
+}
+
+func gnomeVideoLease() (renderer, owner *os.File, err error) {
+	// Keep both ends out of unrelated processes, including on systems where
+	// socketpair does not accept SOCK_CLOEXEC.
+	syscall.ForkLock.RLock()
+	fds, err := syscall.Socketpair(syscall.AF_UNIX, syscall.SOCK_STREAM, 0)
+	if err == nil {
+		syscall.CloseOnExec(fds[0])
+		syscall.CloseOnExec(fds[1])
+	}
+	syscall.ForkLock.RUnlock()
+	if err != nil {
+		return nil, nil, err
+	}
+	// A pollable service endpoint lets Close interrupt and join a pending read.
+	if err := syscall.SetNonblock(fds[1], true); err != nil {
+		syscall.Close(fds[0])
+		syscall.Close(fds[1])
+		return nil, nil, err
+	}
+	return os.NewFile(uintptr(fds[0]), "GNOME renderer lease"), os.NewFile(uintptr(fds[1]), "GNOME service lease"), nil
 }

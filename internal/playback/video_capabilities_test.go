@@ -22,7 +22,8 @@ func (b *videoTestBackend) LocalVideo(context.Context) desktop.VideoCapability {
 	return desktop.VideoCapability{Available: b.available}
 }
 
-func TestPlaybackUsesAdapterVideoCapability(t *testing.T) {
+func openVideoTestService(t *testing.T, backend desktop.WallpaperBackend) *Service {
+	t.Helper()
 	root := t.TempDir()
 	clip := filepath.Join(root, "loop.mp4")
 	if err := os.WriteFile(clip, []byte("test video"), 0600); err != nil {
@@ -30,8 +31,7 @@ func TestPlaybackUsesAdapterVideoCapability(t *testing.T) {
 	}
 	poster := filepath.Join(t.TempDir(), "poster.png")
 	writeScanImage(t, poster, 2, 2)
-	backend := &videoTestBackend{available: true}
-	service := openTestService(t, Request{
+	return openTestService(t, Request{
 		ConfigPath: writeNextConfig(t, root),
 		StatePath:  filepath.Join(t.TempDir(), "state.db"),
 		CachePath:  t.TempDir(),
@@ -43,6 +43,11 @@ func TestPlaybackUsesAdapterVideoCapability(t *testing.T) {
 	}, func(context.Context) (desktop.WallpaperBackend, error) {
 		return backend, nil
 	}, time.Hour, true)
+}
+
+func TestPlaybackUsesAdapterVideoCapability(t *testing.T) {
+	backend := &videoTestBackend{available: true}
+	service := openVideoTestService(t, backend)
 	refreshForTest(t, service)
 	config, _, err := LoadConfig(service.request.ConfigPath)
 	if err != nil {

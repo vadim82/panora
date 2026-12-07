@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -35,6 +36,8 @@ const (
 type Options struct {
 	// InspectVideo validates a private MP4 and returns its dimensions and PNG poster.
 	InspectVideo func(context.Context, string, int) (image.Point, []byte, error)
+	// DesktopPaths reads files retained by the desktop in addition to playback.
+	DesktopPaths func(context.Context) ([]string, error)
 	Dir          string
 	MaxImages    int
 	MaxBytes     int64
@@ -81,7 +84,16 @@ func (c *Cache) Reuse(ctx context.Context, result Result, protected ...string) (
 	if result.Width < 1 || result.Height < 1 || result.Width > MaxPixels/result.Height {
 		return Result{}, fmt.Errorf("invalid cached image dimensions")
 	}
-	f, n, err := c.openVerifiedCacheFile(ctx, result.Path, result.Hash)
+	result.Path = filepath.Clean(result.Path)
+	alreadyProtected := slices.ContainsFunc(protected, func(path string) bool {
+		return filepath.Clean(path) == result.Path
+	})
+	limit := min(c.options.MaxBytes, MaxImageBytes)
+	if alreadyProtected {
+		// The service already retains this selection even after a budget shrink.
+		limit = MaxImageBytes
+	}
+	f, n, err := c.openVerifiedCacheFile(ctx, result.Path, result.Hash, limit)
 	if err != nil {
 		return Result{}, err
 	}
@@ -106,7 +118,6 @@ func (c *Cache) Reuse(ctx context.Context, result Result, protected ...string) (
 			result.Width, result.Height = pixels.Bounds().Dx(), pixels.Bounds().Dy()
 		}
 	}
-	result.Path = filepath.Clean(result.Path)
 	entries, err := c.entries()
 	if err != nil {
 		return Result{}, err
@@ -114,7 +125,7 @@ func (c *Cache) Reuse(ctx context.Context, result Result, protected ...string) (
 	if err := ctx.Err(); err != nil {
 		return Result{}, err
 	}
-	if err := c.makeRoom(entries, result, protected); err != nil {
+	if err := c.makeRoom(ctx, entries, result, protected); err != nil && !(alreadyProtected && errors.Is(err, ErrCapacity)) {
 		return Result{}, err
 	}
 	now := time.Now()
@@ -129,7 +140,7 @@ func (c *Cache) Reuse(ctx context.Context, result Result, protected ...string) (
 func (c *Cache) VerifyAccepted(ctx context.Context, path, expectedHash string) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	f, _, err := c.openVerifiedCacheFile(ctx, path, expectedHash)
+	f, _, err := c.openVerifiedCacheFile(ctx, path, expectedHash, MaxImageBytes)
 	if err != nil {
 		return err
 	}
@@ -138,7 +149,7 @@ func (c *Cache) VerifyAccepted(ctx context.Context, path, expectedHash string) e
 
 // openVerifiedCacheFile is called with the cache lock held. The caller owns the
 // returned descriptor on success.
-func (c *Cache) openVerifiedCacheFile(ctx context.Context, path, expectedHash string) (*os.File, int64, error) {
+func (c *Cache) openVerifiedCacheFile(ctx context.Context, path, expectedHash string, limit int64) (*os.File, int64, error) {
 	if c.release == nil {
 		return nil, 0, fmt.Errorf("playback cache is closed")
 	}
@@ -163,7 +174,6 @@ func (c *Cache) openVerifiedCacheFile(ctx context.Context, path, expectedHash st
 	if err != nil {
 		return nil, 0, err
 	}
-	limit := min(c.options.MaxBytes, MaxImageBytes)
 	h := sha256.New()
 	n, err := io.Copy(h, io.LimitReader(contextReader{ctx, f}, limit+1))
 	if err != nil {
@@ -348,8 +358,11 @@ func (c *Cache) materialize(ctx context.Context, content source.Content, video b
 		return Result{}, err
 	}
 	for _, entry := range entries {
-		if entry.path == result.Path && entry.size == n && matchesHash(ctx, result.Path, digest, limit) {
-			if err := c.makeRoom(entries, result, protected); err != nil {
+		if entry.path != result.Path {
+			continue
+		}
+		if entry.size == n && matchesHash(ctx, result.Path, digest, limit) {
+			if err := c.makeRoom(ctx, entries, result, protected); err != nil {
 				return Result{}, err
 			}
 			now := time.Now()
@@ -358,6 +371,13 @@ func (c *Cache) materialize(ctx context.Context, content source.Content, video b
 			}
 			c.rememberPoster(result, poster)
 			return result, nil
+		}
+		keep, err := c.protectedPaths(ctx, protected)
+		if err != nil {
+			return Result{}, err
+		}
+		if keep[result.Path] {
+			return Result{}, fmt.Errorf("protected cached image is corrupt")
 		}
 	}
 	if err := ctx.Err(); err != nil {
@@ -368,7 +388,7 @@ func (c *Cache) materialize(ctx context.Context, content source.Content, video b
 			return Result{}, fmt.Errorf("protected cached image is corrupt")
 		}
 	}
-	if err := c.makeRoom(entries, result, protected); err != nil {
+	if err := c.makeRoom(ctx, entries, result, protected); err != nil {
 		return Result{}, err
 	}
 	if err := f.Sync(); err != nil {
@@ -503,11 +523,7 @@ func (c *Cache) entries() ([]diskEntry, error) {
 // ErrCapacity indicates that an image cannot fit without evicting a protected path.
 var ErrCapacity = errors.New("protected playback images leave insufficient cache capacity")
 
-func (c *Cache) makeRoom(entries []diskEntry, result Result, protected []string) error {
-	keep := map[string]bool{}
-	for _, path := range protected {
-		keep[filepath.Clean(path)] = true
-	}
+func (c *Cache) makeRoom(ctx context.Context, entries []diskEntry, result Result, protected []string) error {
 	var total int64
 	count := len(entries)
 	for _, entry := range entries {
@@ -519,6 +535,13 @@ func (c *Cache) makeRoom(entries []diskEntry, result Result, protected []string)
 			total -= entry.size
 			count--
 		}
+	}
+	if count+1 <= c.options.MaxImages && total+result.Bytes <= c.options.MaxBytes {
+		return nil
+	}
+	keep, err := c.protectedPaths(ctx, protected)
+	if err != nil {
+		return err
 	}
 	var victims []string
 	for _, entry := range entries {

@@ -139,7 +139,7 @@ for [clients](socket-api.md#desktop-capabilities).
 | Desktop | Integration |
 | --- | --- |
 | Omarchy | `omarchy theme bg set <path>` hands the file to the shell |
-| GNOME | GSettings applies and confirms a still in both appearance slots. A read-only Mutter query supplies active output geometry for source rules. An optional Shell 50 extension receives a validated video file descriptor and lifetime pipe over the session bus. It acknowledges the first decoded frame and removes its layers on pipe closure. One decoder and image upload serve independently cropped layers on all active outputs. A session-bus observer wakes playback to restore the accepted clip when the renderer becomes available again or its quality setting changes. |
+| GNOME | GSettings applies and confirms a still in both appearance slots. A read-only Mutter query supplies active output geometry for source rules. An optional Shell 50 extension receives a validated video file descriptor and private lifetime socket over the session bus. It acknowledges the first decoded frame and removes its layers on lease closure. An unexpected decoder or frame failure after acceptance sends one failure byte back on that lease. The service exposes a warning for the accepted clip until it replaces or closes the lease. One decoder and image upload serve independently cropped layers on all active outputs. A session-bus observer wakes playback to restore the accepted clip when the renderer becomes available again or its quality setting changes. |
 | Niri / Noctalia | `noctalia msg wallpaper-set <path>` requests a global image |
 | macOS | The [Swift helper](../tools/macos-wallpaper.swift) applies still images through AppKit and renders video with AVFoundation |
 
@@ -341,8 +341,9 @@ Provider calls, file copies and desktop operations run outside SQL transactions.
 
 An unconfirmed dispatch preserves its pending intent and pauses rotation.
 A successful explicit Next or Previous resolves uncertainty before Resume.
-When Omarchy rejects a stale theme before dispatch, playback restores the
-previous state, including any earlier uncertain intent. An accepted apply whose
+When Omarchy rejects a stale theme before dispatch or the GNOME video renderer
+explicitly rejects a replacement, playback restores the previous state,
+including any earlier uncertain intent. An accepted apply whose
 history cannot be committed stops the service with intent intact. Legacy JSON
 state is reported without reset or import. The
 [storage ADRs](adrs/README.md) record the design decisions.
@@ -352,8 +353,9 @@ state is reported without reset or import. The
 Local copies and public HTTPS downloads share one staging and validation path.
 The desktop receives a cached filename. Content hashes let different providers
 reuse shared bytes. [Catalog and cache reconciliation](catalog.md#file-publication-and-reconciliation)
-describes reuse and eviction. If protected current and pending files leave
-insufficient capacity, the new change fails.
+describes reuse and eviction. Playback protects current and pending files, and
+the GNOME adapter supplies the saved light and dark backing paths before
+eviction. If these files leave insufficient capacity, the new change fails.
 
 HTTPS destinations must use port 443 and public addresses. DNS answers are checked
 and pinned. Redirects are bounded and rechecked, and proxies are disabled.

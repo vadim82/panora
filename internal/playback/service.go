@@ -111,7 +111,11 @@ func newService(ctx context.Context, options ServiceOptions, resolve Resolver, c
 			return nil, err
 		}
 	}
-	imageCache, err := cache.New(cache.Options{Dir: request.CachePath, MaxImages: config.Cache.MaxImages, MaxBytes: config.Cache.MaxBytes, InspectVideo: request.InspectLocalVideo})
+	cacheOptions := cache.Options{Dir: request.CachePath, MaxImages: config.Cache.MaxImages, MaxBytes: config.Cache.MaxBytes, InspectVideo: request.InspectLocalVideo}
+	if request.GNOMEVideo != nil {
+		cacheOptions.DesktopPaths = desktop.GNOMEBackgroundPaths
+	}
+	imageCache, err := cache.New(cacheOptions)
 	if err != nil {
 		return nil, err
 	}
@@ -184,6 +188,9 @@ func (s *Service) Status() Status {
 		status.NextAt = nil
 	}
 	status.Warnings = append([]string(nil), status.Warnings...)
+	if video := s.request.GNOMEVideo; video != nil && status.Current != nil && video.Failed(status.Current.Path) {
+		status.Warnings = append(status.Warnings, "GNOME stopped playing the current video. Replay it from History to try again, or choose Next.")
+	}
 	if s.desktopWarning != "" {
 		status.Warnings = append(status.Warnings, s.desktopWarning)
 	}
@@ -684,15 +691,21 @@ func (s *Service) applyWithPreparation(ctx, preparation context.Context, backend
 			}
 			return &Error{Code: "apply_failed", Message: fmt.Sprintf("could not prepare wallpaper for dispatch: %v", err)}
 		}
-		if errors.Is(err, desktop.ErrOmarchyThemeChanged) {
-			// No dispatch occurred. Restore any uncertainty left by an earlier
-			// request, since this attempt did not resolve it.
+		if errors.Is(err, desktop.ErrOmarchyThemeChanged) || errors.Is(err, desktop.ErrGNOMEVideoRejected) {
+			// The desktop kept the previous wallpaper. Restore even a pending
+			// intent left by an earlier request, since this attempt did not resolve it.
 			if saveErr := s.saveState(prior); saveErr != nil {
 				s.stopAfterSaveFailure(saveErr)
 				return &Error{Code: "state_save_failed", Message: saveErr.Error()}
 			}
 			s.state = prior
-			return staleThemeError()
+			if errors.Is(err, desktop.ErrOmarchyThemeChanged) {
+				return staleThemeError()
+			}
+			if reapply {
+				return &Error{Code: "desktop_refresh_failed", Message: err.Error()}
+			}
+			return &Error{Code: "apply_failed", Message: err.Error()}
 		}
 		// Even an error or timeout can follow a desktop change. Preserve the intent
 		// and require an explicit action, rather than replaying it automatically.
