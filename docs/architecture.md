@@ -341,8 +341,9 @@ Provider calls, file copies and desktop operations run outside SQL transactions.
 
 An unconfirmed dispatch preserves its pending intent and pauses rotation.
 A successful explicit Next or Previous resolves uncertainty before Resume.
-When Omarchy rejects a stale theme before dispatch, playback restores the
-previous state, including any earlier uncertain intent. An accepted apply whose
+When Omarchy rejects a stale theme before dispatch or the GNOME video renderer
+explicitly rejects a replacement, playback restores the previous state,
+including any earlier uncertain intent. An accepted apply whose
 history cannot be committed stops the service with intent intact. Legacy JSON
 state is reported without reset or import. The
 [storage ADRs](adrs/README.md) record the design decisions.

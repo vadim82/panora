@@ -135,9 +135,9 @@ Pruning removes an entry without reusing its handle. Image references are the
 stable integer `images.id` within this database, independent of cache filenames.
 They survive history pruning because canonical image identity rows are retained.
 
-An unconfirmed dispatch retains its intent and pauses playback. A definite
-pre-dispatch rejection from the Omarchy theme guard restores the prior state,
-including any earlier pending intent. If accepted history cannot be saved, the
+An unconfirmed dispatch retains its intent and pauses playback. An explicit GNOME
+video rejection or a pre-dispatch rejection from the Omarchy theme guard
+restores the prior state, including any earlier pending intent. If accepted history cannot be saved, the
 service stops with intent intact. Pause persists in SQLite. Interval and cache
 budgets remain TOML configuration.
 

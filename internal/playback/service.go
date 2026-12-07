@@ -688,15 +688,21 @@ func (s *Service) applyWithPreparation(ctx, preparation context.Context, backend
 			}
 			return &Error{Code: "apply_failed", Message: fmt.Sprintf("could not prepare wallpaper for dispatch: %v", err)}
 		}
-		if errors.Is(err, desktop.ErrOmarchyThemeChanged) {
-			// No dispatch occurred. Restore any uncertainty left by an earlier
-			// request, since this attempt did not resolve it.
+		if errors.Is(err, desktop.ErrOmarchyThemeChanged) || errors.Is(err, desktop.ErrGNOMEVideoRejected) {
+			// The desktop kept the previous wallpaper. Restore even a pending
+			// intent left by an earlier request, since this attempt did not resolve it.
 			if saveErr := s.saveState(prior); saveErr != nil {
 				s.stopAfterSaveFailure(saveErr)
 				return &Error{Code: "state_save_failed", Message: saveErr.Error()}
 			}
 			s.state = prior
-			return staleThemeError()
+			if errors.Is(err, desktop.ErrOmarchyThemeChanged) {
+				return staleThemeError()
+			}
+			if reapply {
+				return &Error{Code: "desktop_refresh_failed", Message: err.Error()}
+			}
+			return &Error{Code: "apply_failed", Message: err.Error()}
 		}
 		// Even an error or timeout can follow a desktop change. Preserve the intent
 		// and require an explicit action, rather than replaying it automatically.

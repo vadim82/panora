@@ -93,6 +93,9 @@ func gnomeVideoCall(ctx context.Context, files []*os.File, method string, argume
 	return runBackendCommandWithFiles(ctx, 256, files, "gdbus", append(args, arguments...)...)
 }
 
+// ErrGNOMEVideoRejected means the renderer confirmed that it kept the previous wallpaper.
+var ErrGNOMEVideoRejected = errors.New("GNOME video renderer rejected the replacement before presenting its first frame")
+
 func (v *GNOMEVideo) play(ctx context.Context, path string) error {
 	v.mu.Lock()
 	defer v.mu.Unlock()
@@ -115,7 +118,10 @@ func (v *GNOMEVideo) play(ctx context.Context, path string) error {
 		if err != nil {
 			return fmt.Errorf("start GNOME video renderer: %w", err)
 		}
-		return fmt.Errorf("GNOME renderer did not accept a video frame")
+		if strings.TrimSpace(reply) == "(false,)" {
+			return ErrGNOMEVideoRejected
+		}
+		return errors.New("missing or invalid GNOME video renderer acknowledgement")
 	}
 	if v.lease != nil {
 		v.lease.Close()

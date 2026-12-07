@@ -106,6 +106,15 @@ reported both dimensions and ambiguous geometry for Match monitor. With an
 unrestricted source, compositor screenshots showed the same moving pattern
 cropped to fill each output while one decoder ran.
 
+A headless Linux test with FFmpeg 9.1 measured decoder startup on a silent
+160 × 90 H.264 slideshow with one source frame every six seconds. The previous
+real-time input command produced zero bytes within five seconds under either
+profile. With the presentation clock in the renderer, the complete first PPM
+frame arrived in 50 ms at 960 × 540 and 141 ms at 1280 × 720. These timings
+cover the subprocess and pipe read through a complete frame. The
+[decoder regression test](../integrations/gnome/video/frames.test.js) uses
+the extension's command and its three-second first-frame deadline.
+
 ## Omarchy and Linux
 
 | Area | Verified scope |

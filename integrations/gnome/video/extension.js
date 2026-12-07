@@ -6,7 +6,7 @@ import GLib from 'gi://GLib';
 import St from 'gi://St';
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
-import {readFrameHeader, cropFrame, videoProfile} from './frames.js';
+import {decoderCommand, readFrameHeader, cropFrame, videoProfile} from './frames.js';
 
 const busName = 'io.github.vadim82.Panora.Video1';
 const interfaceXML = `<node><interface name="io.github.vadim82.Panora.Video1">
@@ -39,18 +39,13 @@ class Renderer {
         });
 
         this.profile = videoProfile(this.extension.settings.get_boolean('higher-quality'));
-        const {width, height, fps} = this.profile;
-        const filter = `fps=${fps},scale=${width}:${height}:force_original_aspect_ratio=decrease:force_divisible_by=2:reset_sar=1`;
+        const {width, height} = this.profile;
         const launcher = new Gio.SubprocessLauncher({
             flags: Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_SILENCE,
         });
         try {
             launcher.take_fd(files.get(clip), 3);
-            this.decoder = launcher.spawnv(['/usr/bin/ffmpeg', '-nostdin', '-v', 'error', '-xerror',
-                '-max_alloc', '33554432', '-protocol_whitelist', 'file', '-f', 'mov', '-enable_drefs', '0',
-                '-threads', '2', '-stream_loop', '-1', '-re', '-i', '/proc/self/fd/3',
-                '-map', '0:v:0', '-an', '-filter_threads', '1', '-vf', filter,
-                '-threads', '1', '-c:v', 'ppm', '-pix_fmt', 'rgb24', '-f', 'image2pipe', 'pipe:1']);
+            this.decoder = launcher.spawnv(decoderCommand(this.profile));
         } finally {
             launcher.close();
         }
@@ -84,13 +79,14 @@ class Renderer {
     }
 
     async readFrames() {
-        if (this.reading || this.cancel.is_cancelled())
+        if (this.reading || this.frameTimer || this.cancel.is_cancelled())
             return;
         this.reading = true;
         try {
             // A full output pipe stalls the decoder when the Shell stops consuming
             // frames. Its first frame is required even for a covered desktop.
-            while (this.invocation || !this.extension.hidden()) {
+            if (this.invocation || !this.extension.hidden()) {
+                const started = GLib.get_monotonic_time();
                 let frame = readFrameHeader(this.input.peek_buffer(), this.profile);
                 while (!frame) {
                     await this.fillTo(this.input.get_available() + 1);
@@ -98,7 +94,7 @@ class Renderer {
                 }
                 await this.fillTo(frame.end);
                 if (this.cancel.is_cancelled())
-                    break;
+                    return;
                 const resized = this.width !== frame.width || this.height !== frame.height;
                 this.width = frame.width;
                 this.height = frame.height;
@@ -115,6 +111,15 @@ class Renderer {
                         throw new Error('No active GNOME outputs');
                     this.extension.present(this);
                     this.reply(true);
+                }
+                if (!this.extension.hidden()) {
+                    const elapsed = (GLib.get_monotonic_time() - started) / 1000;
+                    const delay = Math.max(1, Math.ceil(1000 / this.profile.fps - elapsed));
+                    this.frameTimer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, delay, () => {
+                        this.frameTimer = 0;
+                        this.readFrames();
+                        return GLib.SOURCE_REMOVE;
+                    });
                 }
             }
         } catch {
@@ -141,6 +146,10 @@ class Renderer {
         if (this.cancel.is_cancelled())
             return;
         this.cancel.cancel();
+        if (this.frameTimer) {
+            GLib.source_remove(this.frameTimer);
+            this.frameTimer = 0;
+        }
         this.reply(false);
         this.decoder?.force_exit();
         if (!this.reading)
