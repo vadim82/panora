@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<schemalist>
+  <schema id="io.github.vadim82.panora.video" path="/io/github/vadim82/panora/video/">
+    <key name="higher-quality" type="b">
+      <default>false</default>
+      <summary>Use the higher-quality video profile</summary>
+    </key>
+  </schema>
+</schemalist>

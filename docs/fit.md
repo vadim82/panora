@@ -43,8 +43,9 @@ for service preferences.
 
 The desktop controls placement and Panora assigns one image globally. Use
 `desktop.fit = "auto"` and `desktop.upscale = false` (or
-`--fit auto --upscale=false`). Both adapters report geometry as unsupported,
-so choose image rules that do not depend on the monitor's shape.
+`--fit auto --upscale=false`). On Ubuntu GNOME, Panora can read Mutter's
+display geometry for [Match monitor](configuration.md#match-monitor).
+Noctalia does not expose display geometry to Panora.
 
 ## macOS
 

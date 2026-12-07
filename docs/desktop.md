@@ -65,10 +65,12 @@ wallpaper settings are writable. It sets and reads back `picture-uri` and
 write uses the existing uncertain-apply recovery. Panora rejects unsupported
 [placement options](fit.md#gnome-and-noctalia) before saving a playback intent.
 
-With the optional GNOME Shell 50 extension enabled, a single Wayland monitor
-can also display a looping silent H.264 MP4. The renderer crops to fill and
-scales its picture to the display from a maximum of 960 × 540 at 20 frames
-per second. It suspends decoding behind a full-screen window, in Overview,
+With the optional GNOME Shell 50 extension enabled, Wayland outputs share a
+looping silent H.264 MP4. The renderer decodes one stream and crops the frame
+independently to each output. The default caps decoding at 960 × 540 and
+20 frames per second. **Higher quality** in the extension preferences caps
+the stream at 1280 × 720 and 30 frames per second. The renderer suspends
+decoding when fullscreen windows cover every output, in Overview,
 while locked, and when the session prepares for sleep. GNOME does not expose
 the adjustable window coverage threshold. History and the rotation interval
 stay with the service. Switching to a still, disabling the extension or

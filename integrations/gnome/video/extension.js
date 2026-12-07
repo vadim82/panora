@@ -6,6 +6,7 @@ import GLib from 'gi://GLib';
 import St from 'gi://St';
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+import {readFrameHeader, cropFrame, videoProfile} from './frames.js';
 
 const busName = 'io.github.vadim82.Panora.Video1';
 const interfaceXML = `<node><interface name="io.github.vadim82.Panora.Video1">
@@ -21,6 +22,7 @@ class Renderer {
         this.extension = extension;
         this.invocation = invocation;
         this.cancel = new Gio.Cancellable();
+        this.actors = [];
     }
 
     start(files, clip, lease) {
@@ -36,13 +38,9 @@ class Renderer {
             this.stop();
         });
 
-        const monitor = Main.layoutManager.primaryMonitor;
-        const scale = Math.min(1, 960 / monitor.width, 540 / monitor.height);
-        this.width = Math.max(2, 2 * Math.floor(monitor.width * scale / 2));
-        this.height = Math.max(2, 2 * Math.floor(monitor.height * scale / 2));
-        this.frameSize = this.width * this.height * 3;
-        const size = `${this.width}:${this.height}`;
-        const filter = `fps=20,scale=${size}:force_original_aspect_ratio=increase,crop=${size},setsar=1`;
+        this.profile = videoProfile(this.extension.settings.get_boolean('higher-quality'));
+        const {width, height, fps} = this.profile;
+        const filter = `fps=${fps},scale=${width}:${height}:force_original_aspect_ratio=decrease:force_divisible_by=2:reset_sar=1`;
         const launcher = new Gio.SubprocessLauncher({
             flags: Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_SILENCE,
         });
@@ -52,17 +50,37 @@ class Renderer {
                 '-max_alloc', '33554432', '-protocol_whitelist', 'file', '-f', 'mov', '-enable_drefs', '0',
                 '-threads', '2', '-stream_loop', '-1', '-re', '-i', '/proc/self/fd/3',
                 '-map', '0:v:0', '-an', '-filter_threads', '1', '-vf', filter,
-                '-threads', '1', '-pix_fmt', 'rgb24', '-f', 'rawvideo', 'pipe:1']);
+                '-threads', '1', '-c:v', 'ppm', '-pix_fmt', 'rgb24', '-f', 'image2pipe', 'pipe:1']);
         } finally {
             launcher.close();
         }
         this.input = new Gio.DataInputStream({base_stream: this.decoder.get_stdout_pipe(),
-            buffer_size: this.frameSize});
-        this.content = St.ImageContent.new_with_preferred_size(this.width, this.height);
-        this.actor = new Clutter.Actor({x: monitor.x, y: monitor.y, width: monitor.width,
-            height: monitor.height, content: this.content, reactive: false});
+            buffer_size: width * height * 3 + 64});
         this.context = global.stage.context.get_backend().get_cogl_context();
         this.readFrames();
+    }
+
+    syncOutputs() {
+        for (const actor of this.actors)
+            actor.destroy();
+        this.actors = [];
+        if (!this.content)
+            return;
+        for (const {x, y, width, height} of Main.layoutManager.monitors) {
+            const output = new Clutter.Actor({x, y, width, height, clip_to_allocation: true, reactive: false});
+            const frame = cropFrame(this.width, this.height, width, height);
+            output.add_child(new Clutter.Actor({...frame, content: this.content,
+                content_gravity: Clutter.ContentGravity.RESIZE_FILL, reactive: false}));
+            Main.layoutManager._backgroundGroup.add_child(output);
+            this.actors.push(output);
+        }
+    }
+
+    async fillTo(length) {
+        while (this.input.get_available() < length) {
+            if (!await this.input.fill_async(-1, GLib.PRIORITY_DEFAULT, this.cancel))
+                throw new Error('Decoder stream ended');
+        }
     }
 
     async readFrames() {
@@ -73,19 +91,28 @@ class Renderer {
             // A full output pipe stalls the decoder when the Shell stops consuming
             // frames. Its first frame is required even for a covered desktop.
             while (this.invocation || !this.extension.hidden()) {
-                while (this.input.get_available() < this.frameSize) {
-                    if (!await this.input.fill_async(-1, GLib.PRIORITY_DEFAULT, this.cancel))
-                        throw new Error('Decoder stream ended');
+                let frame = readFrameHeader(this.input.peek_buffer(), this.profile);
+                while (!frame) {
+                    await this.fillTo(this.input.get_available() + 1);
+                    frame = readFrameHeader(this.input.peek_buffer(), this.profile);
                 }
+                await this.fillTo(frame.end);
                 if (this.cancel.is_cancelled())
                     break;
-                // Upload before consuming the buffered frame. Uint8Array storage is
-                // visible to the JS memory manager at the actual frame size.
-                this.content.set_data(this.context, this.input.peek_buffer(), Cogl.PixelFormat.RGB_888,
-                    this.width, this.height, this.width * 3);
-                this.input.skip(this.frameSize, this.cancel);
+                const resized = this.width !== frame.width || this.height !== frame.height;
+                this.width = frame.width;
+                this.height = frame.height;
+                if (resized)
+                    this.content = St.ImageContent.new_with_preferred_size(this.width, this.height);
+                // Upload once and share the content across independently cropped actors.
+                this.content.set_data(this.context, this.input.peek_buffer().subarray(frame.offset, frame.end),
+                    Cogl.PixelFormat.RGB_888, this.width, this.height, this.width * 3);
+                this.input.skip(frame.end, this.cancel);
+                if (resized)
+                    this.syncOutputs();
                 if (this.invocation) {
-                    Main.layoutManager._backgroundGroup.add_child(this.actor);
+                    if (this.actors.length === 0)
+                        throw new Error('No active GNOME outputs');
                     this.extension.present(this);
                     this.reply(true);
                 }
@@ -120,7 +147,9 @@ class Renderer {
             this.input?.close(null);
         if (this.lease && !this.lease.has_pending() && !this.lease.is_closed())
             this.lease.close(null);
-        this.actor?.destroy();
+        for (const actor of this.actors)
+            actor.destroy();
+        this.actors = [];
         this.extension.forget(this);
     }
 }
@@ -130,6 +159,7 @@ export default class PanoraVideo extends Extension {
         this.renderers = new Set();
         this.active = null;
         this.sleeping = false;
+        this.settings = this.getSettings();
         this.signals = [];
         const connect = (object, signal, callback) => {
             this.signals.push([object, object.connect(signal, callback)]);
@@ -140,19 +170,19 @@ export default class PanoraVideo extends Extension {
             if (this.renderers.size === 0 && this.dbus && this.Ready() && !this.hidden())
                 this.dbus.emit_signal('Available', null);
         };
-        connect(global.display, 'in-fullscreen-changed', visibilityChanged);
-        connect(Main.overview, 'hidden', visibilityChanged);
+        connect(global.display, 'in-fullscreen-changed', sessionReady);
+        connect(Main.overview, 'hidden', sessionReady);
         connect(Main.sessionMode, 'updated', sessionReady);
         connect(Main.layoutManager, 'monitors-changed', () => {
-            const monitor = Main.layoutManager.primaryMonitor;
-            for (const renderer of this.renderers) {
-                if (Main.layoutManager.monitors.length > 1 || (monitor &&
-                    (renderer.actor.width !== monitor.width || renderer.actor.height !== monitor.height)))
-                    renderer.stop();
-                else if (monitor)
-                    renderer.actor.set_position(monitor.x, monitor.y);
-            }
+            for (const renderer of this.renderers)
+                renderer.syncOutputs();
             sessionReady();
+        });
+        connect(this.settings, 'changed::higher-quality', () => {
+            // The service reapplies its accepted clip. Keep the old frame
+            // visible until the replacement acknowledges its first frame.
+            if (this.renderers.size > 0 && this.Ready())
+                this.dbus.emit_signal('Available', null);
         });
         this.sleepSignal = Gio.DBus.system.signal_subscribe('org.freedesktop.login1',
             'org.freedesktop.login1.Manager', 'PrepareForSleep', '/org/freedesktop/login1',
@@ -167,13 +197,13 @@ export default class PanoraVideo extends Extension {
     }
 
     Ready() {
-        return GLib.getenv('XDG_SESSION_TYPE') === 'wayland' && Main.layoutManager.monitors.length === 1 &&
+        return GLib.getenv('XDG_SESSION_TYPE') === 'wayland' && Main.layoutManager.monitors.length > 0 &&
             GLib.file_test('/usr/bin/ffmpeg', GLib.FileTest.IS_EXECUTABLE);
     }
 
     hidden() {
-        return !Main.layoutManager.primaryMonitor || this.sleeping || Main.sessionMode.isLocked || Main.overview.visible ||
-            global.display.get_monitor_in_fullscreen(Main.layoutManager.primaryIndex);
+        return this.sleeping || Main.sessionMode.isLocked || Main.overview.visible ||
+            Main.layoutManager.monitors.every(({index}) => global.display.get_monitor_in_fullscreen(index));
     }
 
     PlayAsync([clip, lease], invocation, files) {
@@ -209,6 +239,7 @@ export default class PanoraVideo extends Extension {
         Gio.DBus.system.signal_unsubscribe(this.sleepSignal);
         for (const [object, signal] of this.signals)
             object.disconnect(signal);
+        this.settings = null;
         for (const renderer of this.renderers)
             renderer.stop();
     }

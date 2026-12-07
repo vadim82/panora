@@ -125,7 +125,14 @@ and install the .deb with APT in the guest.
   alternate a still and a short silent H.264 clip. Capture enough guest frames
   to show the clip looping and the still returning after service stop or
   extension disablement. Restart with a video accepted and compare History.
+- On one unrotated output, compare Match monitor with a matching still and one
+  with a different aspect ratio. With two active displays, check that monitor
+  rules report ambiguous geometry and an unrestricted video fills both outputs.
+  Use different display shapes to check centered cropping. Toggle **Higher
+  quality** in extension preferences and verify the active clip and History are
+  preserved.
 - Sample decoder and GNOME Shell CPU and memory on a static background, while
-  playing a moving clip, and with a full-screen window covering it. Record the
-  monitor size, codec, source dimensions, sampling period and virtual graphics
-  driver. Check wake in the guest separately from physical power behavior.
+  playing a moving clip, and with full-screen windows covering every output.
+  Record the quality profile, monitor sizes, codec, source dimensions,
+  sampling period and virtual graphics driver. Check wake in the guest
+  separately from physical power behavior.

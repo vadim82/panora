@@ -21,6 +21,8 @@ func TestGNOMEWallpaper(t *testing.T) {
 	fakeBackendCommands(t, map[string]string{
 		"gdbus": `test "$*" = "call --session --dest org.freedesktop.DBus --object-path /org/freedesktop/DBus --method org.freedesktop.DBus.NameHasOwner org.gnome.Shell" || exit 2
 printf '(%s,)\n' "$PANORA_GNOME_OWNER"`,
+		"busctl": `test "$*" = "--user --auto-start=no --json=short call org.gnome.Mutter.DisplayConfig /org/gnome/Mutter/DisplayConfig org.gnome.Mutter.DisplayConfig GetCurrentState" || exit 2
+printf '%s' '` + gnomeDisplayState + `'`,
 		"gsettings": `test "$2" = "org.gnome.desktop.background" || exit 2
 case "$1" in
   writable)
@@ -44,7 +46,8 @@ esac`,
 		t.Fatalf("probe wrote settings: %v, %v", entries, err)
 	}
 	capabilities, err := InspectCapabilities(t.Context(), "gnome")
-	if err != nil || capabilities.Backend != "gnome" || capabilities.Geometry.State != "unsupported" ||
+	if err != nil || capabilities.Backend != "gnome" || capabilities.Geometry.State != "known" ||
+		len(capabilities.Geometry.Displays) != 1 || capabilities.Geometry.Displays[0] != (DisplayGeometry{Name: "DP-1", Width: 2560, Height: 1440, Scale: 1.25}) ||
 		capabilities.IndependentOutputs || len(capabilities.Presentations) != 3 ||
 		!capabilities.Presentations[0].Available || capabilities.Presentations[1].Available || capabilities.Presentations[2].Available {
 		t.Fatalf("unexpected GNOME capabilities: %+v, %v", capabilities, err)
@@ -82,5 +85,18 @@ esac`,
 	t.Setenv("PANORA_GNOME_UNCONFIRMED", "picture-uri")
 	if err := backend.SetWallpaper(t.Context(), path, DisplayOptions{}); err == nil || !strings.Contains(err.Error(), "did not retain wallpaper setting picture-uri") {
 		t.Fatalf("acknowledged an unconfirmed write: %v", err)
+	}
+}
+
+const gnomeDisplayState = `{"type":"ua((ssss)a(siiddada{sv})a{sv})a(iiduba(ssss)a{sv})a{sv}","data":[3,
+[[["DP-1","vendor","monitor","1"],[["preferred",1920,1080,60,1,[1],{"is-preferred":{"type":"b","data":true}}],["active",2560,1440,60,1,[1,1.25],{"is-current":{"type":"b","data":true}}]],{}],
+ [["DP-2","vendor","monitor","2"],[["active",1920,1080,60,1,[1],{"is-current":{"type":"b","data":true}}]],{}]],
+[[0,0,1.25,0,true,[["DP-1","vendor","monitor","1"]],{}]],{}]}`
+
+func TestGNOMEMirroredDisplaysAreAmbiguous(t *testing.T) {
+	reply := strings.Replace(gnomeDisplayState, `true,[["DP-1","vendor","monitor","1"]]`, `true,[["DP-1","vendor","monitor","1"],["DP-2","vendor","monitor","2"]]`, 1)
+	geometry, err := parseGNOMEGeometry([]byte(reply))
+	if err != nil || geometry.State != "ambiguous" || len(geometry.Displays) != 2 {
+		t.Fatalf("mirrored geometry: %+v, %v", geometry, err)
 	}
 }

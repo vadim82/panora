@@ -3,6 +3,7 @@
   "name": "Panora Video Wallpapers",
   "description": "Displays silent local video wallpapers selected by the Panora service.",
   "shell-version": ["50"],
+  "settings-schema": "io.github.vadim82.panora.video",
   "session-modes": ["user", "unlock-dialog"],
   "url": "https://github.com/vadim82/panora"
 }
