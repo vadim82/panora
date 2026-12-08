@@ -31,7 +31,6 @@ class HomebrewUpdateTests(unittest.TestCase):
         self.head = self.commit()
         self.git("checkout", "main")
         self.git("remote", "add", "origin", ".")
-        self.git("update-ref", "refs/pull/42/head", self.head)
         self.pr = {
             "number": 42,
             "state": "open",
@@ -151,10 +150,15 @@ class HomebrewUpdateTests(unittest.TestCase):
         with open(updater.FORMULA, "ab") as formula:
             formula.write(b"# Extra change\n")
         altered = self.commit()
-        self.git("update-ref", "refs/pull/42/head", altered)
         self.pr["head"]["sha"] = altered
         self.git("checkout", "main")
         with self.assertRaisesRegex(ValueError, "The diff differs from the generated tag and revision update"):
+            self.run_update()
+        self.assertIsNone(self.merge)
+
+    def test_fetched_branch_must_match_the_pr_head(self):
+        self.pr["head"]["sha"] = self.base
+        with self.assertRaisesRegex(ValueError, "The PR head changed during inspection"):
             self.run_update()
         self.assertIsNone(self.merge)
 

@@ -97,24 +97,37 @@ func TestOmarchySessionMissingEnvironment(t *testing.T) {
 	}
 }
 
+func systemdNotificationFixture(t *testing.T) func() {
+	t.Helper()
+	path := filepath.Join(filepath.Dir(shortSocket(t)), "notify.sock")
+	notify, err := net.ListenUnixgram("unixgram", &net.UnixAddr{Name: path, Net: "unixgram"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = notify.Close() })
+	t.Setenv("NOTIFY_SOCKET", path)
+	return func() {
+		t.Helper()
+		if err := notify.SetReadDeadline(time.Now().Add(5 * time.Second)); err != nil {
+			t.Fatal(err)
+		}
+		var message [128]byte
+		n, _, err := notify.ReadFromUnix(message[:])
+		if err != nil || string(message[:n]) != "READY=1" {
+			t.Fatalf("notification: %q, %v", message[:n], err)
+		}
+	}
+}
+
 func TestSystemdStartupNotification(t *testing.T) {
 	readyFile := omarchySessionFixture(t)
 	if err := os.WriteFile(readyFile, nil, 0600); err != nil {
 		t.Fatal(err)
 	}
 	options, socket := serviceFixture(t)
-	path := filepath.Join(t.TempDir(), "notify.sock")
-	notify, err := net.ListenUnixgram("unixgram", &net.UnixAddr{Name: path, Net: "unixgram"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer notify.Close()
-	t.Setenv("NOTIFY_SOCKET", path)
+	awaitReady := systemdNotificationFixture(t)
 	if err := announceSystemdReady(t.Context(), socket); err == nil {
 		t.Fatal("readiness announced with no control API")
-	}
-	if err := notify.SetReadDeadline(time.Now().Add(5 * time.Second)); err != nil {
-		t.Fatal(err)
 	}
 	command := newServeCommand(func(context.Context) (desktop.WallpaperBackend, error) { return &fakeWallpaperBackend{}, nil })
 	command.SetOut(io.Discard)
@@ -135,11 +148,7 @@ func TestSystemdStartupNotification(t *testing.T) {
 			t.Error("managed service did not stop")
 		}
 	})
-	var message [128]byte
-	n, _, err := notify.ReadFromUnix(message[:])
-	if err != nil || string(message[:n]) != "READY=1" {
-		t.Fatalf("notification: %q, %v", message[:n], err)
-	}
+	awaitReady()
 	if status, err := control.Request(t.Context(), socket, ""); err != nil || status.InstanceID == "" {
 		t.Fatalf("control API after READY: %+v, %v", status, err)
 	}
@@ -152,7 +161,6 @@ func TestOmarchyFirstRunStartsWithTheActiveTheme(t *testing.T) {
 	}
 	options, socket := serviceFixture(t)
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	t.Setenv("NOTIFY_SOCKET", "")
 	t.Setenv("PANORA_ARCH_UNIT", "")
 	introReady := filepath.Join(os.Getenv("XDG_RUNTIME_DIR"), "intro-ready")
 	t.Setenv("PANORA_TEST_INTRO_READY", introReady)
@@ -169,8 +177,9 @@ esac
 	if err != nil {
 		t.Fatal(err)
 	}
-	launch := func(t *testing.T) context.CancelFunc {
+	launch := func(t *testing.T) {
 		t.Helper()
+		awaitReady := systemdNotificationFixture(t)
 		command := newServeCommand(func(context.Context) (desktop.WallpaperBackend, error) { return &fakeWallpaperBackend{}, nil })
 		command.SetOut(io.Discard)
 		command.SetErr(io.Discard)
@@ -189,7 +198,9 @@ esac
 				t.Error("managed service did not stop")
 			}
 		})
-		return cancel
+		// The HTTP listener can answer a status request before the managed
+		// readiness hook finishes its own request to the private API.
+		awaitReady()
 	}
 	await := func(t *testing.T, ready func(control.Status) bool) control.Status {
 		t.Helper()
