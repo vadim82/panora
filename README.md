@@ -32,7 +32,8 @@ Online discovery is opt-in.
 | [Provider plugins](docs/providers/README.md#custom-provider-programs) | Additional collections from trusted installed providers |
 
 Panora loops local video wallpapers and shows still frames in Cover Flow and History.
-On macOS and Omarchy, animation pauses at 85% window coverage by default. Adjust it under
+On macOS, Omarchy, and Ubuntu with the current video extension, animation pauses
+when windows cover 85% of each display by default. Adjust the threshold under
 **Settings → Desktop integration**. [Local video support](docs/providers/local.md)
 
 By default, **Balance sources** gives each eligible provider an equal chance,

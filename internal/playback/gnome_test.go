@@ -192,8 +192,8 @@ func TestGNOMEAcceptedDecoderLossPreservesPlayback(t *testing.T) {
 		"gsettings": "echo true",
 		"ffmpeg":    "exit 1", "ffprobe": "exit 1",
 		"gdbus": `case "$8" in
-  org.freedesktop.DBus.NameHasOwner|io.github.vadim82.Panora.Video1.Ready) ;;
-  io.github.vadim82.Panora.Video1.Play) printf %s "$TEST_FAILURE" >&4 ;;
+  *.NameHasOwner|*.CoverageReady) ;;
+  *.PlayWithCoverage) [ "${11}" = "$TEST_THRESHOLD" ] || exit 1; printf %s "$TEST_FAILURE" >&4 ;;
   *) exit 1 ;;
 esac
 echo '(true,)'`,
@@ -220,6 +220,7 @@ echo '(true,)'`,
 		},
 	}, func(context.Context) (desktop.WallpaperBackend, error) { return selection.Backend, nil }, time.Hour, true)
 	t.Setenv("TEST_FAILURE", "")
+	t.Setenv("TEST_THRESHOLD", "85")
 	act(t, service, "next")
 	for _, mode := range []string{"pause", "resume"} {
 		before := act(t, service, mode)
@@ -227,6 +228,14 @@ echo '(true,)'`,
 		if err != nil {
 			t.Fatal(err)
 		}
+		// A live preference edit must preserve the accepted playback state and
+		// deadline checked below. Each later restore uses the edited threshold.
+		if _, err := service.UpdateConfiguration(t.Context(), UpdateConfigurationRequest{
+			Revision: settings(t, service).Revision, CoveragePausePercent: configValue(0),
+		}); err != nil {
+			t.Fatal(err)
+		}
+		t.Setenv("TEST_THRESHOLD", "0")
 		t.Setenv("TEST_FAILURE", "F")
 		if err := service.RestoreGNOMEVideo(t.Context()); err != nil {
 			t.Fatal(err)

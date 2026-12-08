@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -21,6 +22,8 @@ import (
 type GNOMEVideo struct {
 	mu         sync.Mutex
 	lease      *os.File
+	controlled bool // The accepted PlayWithCoverage lease accepts threshold bytes.
+	threshold  int
 	observed   chan struct{}
 	failedPath atomic.Pointer[string]
 }
@@ -36,8 +39,18 @@ func (b GNOMEBackend) LocalVideo(ctx context.Context) VideoCapability {
 	}
 	probe, cancel := context.WithTimeout(ctx, time.Second)
 	defer cancel()
+	if gnomeCoverageReady(probe) {
+		return VideoCapability{Available: true, CoveragePause: true}
+	}
 	reply, err := gnomeVideoCall(probe, nil, "Ready")
 	return VideoCapability{Available: err == nil && strings.TrimSpace(reply) == "(true,)"}
+}
+
+// A positive response negotiates the extended Play method. A legacy renderer
+// still supports Ready and Play but treats any data on its lease as a stop.
+func gnomeCoverageReady(ctx context.Context) bool {
+	reply, err := gnomeVideoCall(ctx, nil, "CoverageReady")
+	return err == nil && strings.TrimSpace(reply) == "(true,)"
 }
 
 const gnomeVideoBusName = "io.github.vadim82.Panora.Video1"
@@ -116,7 +129,13 @@ func (v *GNOMEVideo) play(ctx context.Context, path string) error {
 	ctx, cancel := context.WithTimeout(ctx, 4*time.Second)
 	defer cancel()
 	// gdbus transfers typed handle arguments from its inherited descriptor table.
-	reply, err := gnomeVideoCall(ctx, []*os.File{clip, lease}, "Play", "3", "4")
+	controlled := gnomeCoverageReady(ctx)
+	method, arguments := "Play", []string{"3", "4"}
+	if controlled {
+		method = "PlayWithCoverage"
+		arguments = append(arguments, strconv.Itoa(v.threshold))
+	}
+	reply, err := gnomeVideoCall(ctx, []*os.File{clip, lease}, method, arguments...)
 	if err != nil || strings.TrimSpace(reply) != "(true,)" {
 		owner.Close()
 		if err != nil {
@@ -128,7 +147,7 @@ func (v *GNOMEVideo) play(ctx context.Context, path string) error {
 		return errors.New("missing or invalid GNOME video renderer acknowledgement")
 	}
 	v.closeLease()
-	v.lease = owner
+	v.lease, v.controlled = owner, controlled
 	observed := make(chan struct{})
 	v.observed = observed
 	go func() {
@@ -141,6 +160,20 @@ func (v *GNOMEVideo) play(ctx context.Context, path string) error {
 		}
 	}()
 	return nil
+}
+
+// SetCoverage applies the published preference to the current and next clip.
+func (v *GNOMEVideo) SetCoverage(threshold int) {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	if v.threshold == threshold {
+		return
+	}
+	v.threshold = threshold
+	if v.lease != nil && v.controlled {
+		_ = v.lease.SetWriteDeadline(time.Now().Add(100 * time.Millisecond))
+		_, _ = v.lease.Write([]byte{byte(threshold)})
+	}
 }
 
 func (v *GNOMEVideo) Close() {

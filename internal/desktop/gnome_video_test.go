@@ -4,7 +4,9 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"syscall"
 	"testing"
+	"time"
 )
 
 func TestGNOMEVideoReadinessAndLease(t *testing.T) {
@@ -89,6 +91,71 @@ esac`,
 	backend.video.Close()
 	if _, err := second.Stat(); !errors.Is(err, os.ErrClosed) {
 		t.Fatalf("lease remains open on shutdown: %v", err)
+	}
+}
+
+func TestGNOMECoverageNegotiationAndAcceptedLease(t *testing.T) {
+	fakeBackendCommands(t, map[string]string{
+		"ffmpeg": "exit 0", "ffprobe": "exit 0",
+		"gdbus": `case "$8" in
+  *.CoverageReady) [ "$TEST_COMPATIBLE" = yes ] || exit 1 ;;
+  *.Ready) ;;
+  *.PlayWithCoverage)
+    [ "$9" = 3 ] && [ "${10}" = 4 ] && [ "${11}" = 85 ] || exit 1
+    # Read one update on the accepted lease and confirm it arrived.
+    ( /bin/dd bs=1 count=1 <&4 >"$TEST_BYTE" 2>/dev/null && printf F >&4 ) >/dev/null 2>&1 & ;;
+  *.Play)
+    # Legacy Play interprets any byte as a stop. Record everything until EOF.
+    /bin/cat <&4 >"$TEST_LEGACY" 2>/dev/null & ;;
+  *) exit 1 ;;
+esac
+echo '(true,)'`,
+	})
+	path := filepath.Join(t.TempDir(), "clip.mp4")
+	if err := os.WriteFile(path, []byte("fixture"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	v := &GNOMEVideo{}
+	t.Cleanup(v.Close)
+	backend := GNOMEBackend{video: v}
+	v.SetCoverage(85)
+	t.Setenv("TEST_BYTE", filepath.Join(t.TempDir(), "update"))
+	t.Setenv("TEST_COMPATIBLE", "yes")
+	if cap := backend.LocalVideo(t.Context()); !cap.Available || !cap.CoveragePause {
+		t.Fatalf("compatible renderer: %+v", cap)
+	}
+	if err := v.play(t.Context(), path); err != nil {
+		t.Fatal(err)
+	}
+	v.SetCoverage(0)
+	select {
+	case <-v.observed:
+	case <-time.After(2 * time.Second):
+		t.Fatal("renderer did not receive the updated threshold")
+	}
+	if data, err := os.ReadFile(os.Getenv("TEST_BYTE")); err != nil || string(data) != "\x00" || !v.Failed(path) {
+		t.Fatalf("duplex coverage lease: threshold %v, err %v, failure %v", data, err, v.Failed(path))
+	}
+	t.Setenv("TEST_COMPATIBLE", "no")
+	t.Setenv("TEST_LEGACY", filepath.Join(t.TempDir(), "legacy"))
+	if cap := backend.LocalVideo(t.Context()); !cap.Available || cap.CoveragePause {
+		t.Fatalf("legacy renderer: %+v", cap)
+	}
+	if err := v.play(t.Context(), path); err != nil {
+		t.Fatal(err)
+	}
+	v.SetCoverage(75)
+	if err := syscall.Shutdown(int(v.lease.Fd()), syscall.SHUT_WR); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-v.observed:
+	case <-time.After(2 * time.Second):
+		t.Fatal("legacy renderer did not observe EOF")
+	}
+	v.Close()
+	if data, err := os.ReadFile(os.Getenv("TEST_LEGACY")); err != nil || len(data) != 0 {
+		t.Fatalf("legacy lease received threshold bytes: %v, err %v", data, err)
 	}
 }
 

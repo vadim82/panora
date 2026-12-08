@@ -9,9 +9,7 @@ func (s *Service) applyRuntimePreferences(config Config, request UpdateConfigura
 		s.statusMu.Lock()
 		s.effectiveSettings.CoveragePausePercent = config.Desktop.coveragePausePercent()
 		s.statusMu.Unlock()
-		if s.request.MacOSVideo != nil {
-			s.request.MacOSVideo.SetCoverage(config.Desktop.coveragePausePercent())
-		}
+		s.setVideoCoverage(config.Desktop.coveragePausePercent())
 	}
 	if request.Interval != nil {
 		interval, _ := time.ParseDuration(config.Playback.Interval) // Already validated.
@@ -26,4 +24,13 @@ func (s *Service) applyRuntimePreferences(config Config, request UpdateConfigura
 		}
 	}
 	s.applyCachePreferences(config, request)
+}
+
+func (s *Service) setVideoCoverage(threshold int) {
+	if s.request.MacOSVideo != nil {
+		s.request.MacOSVideo.SetCoverage(threshold)
+	}
+	if s.request.GNOMEVideo != nil {
+		s.request.GNOMEVideo.SetCoverage(threshold)
+	}
 }

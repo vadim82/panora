@@ -60,7 +60,7 @@ for size in 16 24 32 48 64 128 256 512; do
 done
 install -Dm644 "$icons/masters/canyon-passage.svg" "$package/usr/share/icons/hicolor/scalable/apps/panora.svg"
 extension="$package/usr/share/gnome-shell/extensions/video@panora.vadim82.github.io"
-for file in metadata.json extension.js frames.js prefs.js schemas/io.github.vadim82.panora.video.gschema.xml; do
+for file in metadata.json extension.js coverage.js frames.js prefs.js schemas/io.github.vadim82.panora.video.gschema.xml; do
     install -Dm644 "integrations/gnome/video/$file" "$extension/$file"
 done
 glib-compile-schemas --strict "$extension/schemas"
