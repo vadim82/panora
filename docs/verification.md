@@ -442,3 +442,20 @@ busy for a visible preview on the baseline. With staging separated from the
 publication lock, both cold and warm reads finished while the download was
 still blocked. A separate lookahead test held the second choice in its
 provider and verified that the first preview was already readable.
+
+### Rotated Linux video fixture
+
+The [portrait MP4 fixture](../testdata/video/portrait.mp4) contains four
+320 × 180 H.264 frames, with red on the left and blue on the right. Its
+sample aspect ratio is 3:4 and its track display matrix rotates the frames
+90° counterclockwise. In square pixels the video is 180 × 240, blue above
+red. The playback regression checks Match monitor against portrait and
+landscape displays and inspects the PNG served to Cover Flow and History.
+The GNOME decoder regression checks the upright colors in its RGB output
+and permits one pixel of rounding to an even frame width.
+
+A [second rotated fixture](../testdata/video/fractional-wide.mp4) uses the same
+coded pixels with an 81:256 sample aspect ratio. Its exact display shape is
+16:9 and its rounded resolution is 180 × 101. The playback test exercises
+strict Match monitor and restarts against a version 6 catalog to check
+read-only neighbor eligibility before replay upgrades the retained dimensions.

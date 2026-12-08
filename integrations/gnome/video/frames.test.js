@@ -66,3 +66,25 @@ test('a slow slideshow decodes its first complete frame before the acknowledgeme
     t.diagnostic(`first complete ${frame.width} × ${frame.height} frame in ${Math.round(first - started)} ms`);
     assert.ok(first - started < 3000, 'first frame missed the renderer acknowledgement deadline');
 });
+
+test('the rotation-tagged anamorphic fixture renders upright with square pixels', t => {
+    const profile = videoProfile(false);
+    const [binary, ...args] = decoderCommand(profile);
+    const help = spawnSync(binary, ['-hide_banner', '-h', 'filter=scale'], {encoding: 'utf8'});
+    if (process.platform !== 'linux' || !help.stdout?.includes('reset_sar')) {
+        t.skip('requires Linux and FFmpeg with scale reset_sar');
+        return;
+    }
+    const fd = openSync(new URL('../../../testdata/video/portrait.mp4', import.meta.url), 'r');
+    t.after(() => closeSync(fd));
+    args.splice(-1, 0, '-frames:v', '1');
+    const pixels = execFileSync(binary, args, {stdio: ['ignore', 'pipe', 'pipe', fd], timeout: 3000});
+    const frame = readFrameHeader(pixels, profile);
+    assert.equal(frame.height, 540);
+    assert.ok(Math.abs(frame.width - 540 * 3 / 4) <= 1, `unexpected width ${frame.width}`);
+    assert.equal(pixels.length, frame.end);
+    const pixelAt = y => frame.offset + (y * frame.width + frame.width / 2) * 3;
+    const top = pixelAt(135);
+    const bottom = pixelAt(405);
+    assert.ok(pixels[top + 2] > pixels[top] && pixels[bottom] > pixels[bottom + 2]);
+});

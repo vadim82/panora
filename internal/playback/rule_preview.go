@@ -227,9 +227,9 @@ func (s *Service) PreviewRules(ctx context.Context, request RulePreviewRequest) 
 			}
 			fileBytes -= known.Bytes
 			pixels -= known.Width * known.Height
-			err = s.cache.Validate(operation, cache.Result{Path: known.Path, Hash: known.Hash, Width: known.Width, Height: known.Height, Bytes: known.Bytes})
+			size, err := s.cache.ValidatedSize(operation, cache.Result(known))
 			if err == nil {
-				image = ImageInfo{Width: known.Width, Height: known.Height}
+				image = ImageInfo{Width: size.X, Height: size.Y, subpixels: size.Subpixels}
 			} else if errors.Is(err, cache.ErrPreviewBusy) {
 				partial("cache_busy")
 			}

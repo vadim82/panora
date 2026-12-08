@@ -25,6 +25,13 @@ New databases initialize version 1, then upgrade to version 6. Upgrades from
 versions 1–5 run in one transaction. A failure leaves the prior schema and data
 intact.
 
+A [supplemental video table](../internal/catalog/video_display_schema.sql)
+holds displayed dimensions and fractional geometry by content hash. Version 6
+clients can still read and write coded dimensions in `cached_content`.
+Missing supplemental rows are verified on reuse, including after a downgrade
+and upgrade. Read-only previews can inspect retained bytes, and history omits
+unverified dimensions.
+
 Timestamps are UTC Unix milliseconds. JSON fields hold validated provider data,
 not credentials. Foreign keys preserve provenance referenced by history or an
 unfinished application.

@@ -12,15 +12,17 @@ import (
 
 	"github.com/vadim82/panora/internal/cache"
 	"github.com/vadim82/panora/internal/localfiles"
+	"github.com/vadim82/panora/internal/media"
 )
 
 var errImageHeaderBudget = errors.New("image exceeds the header inspection byte allowance")
 
 type ImageInfo struct {
-	Path   string
-	Format string
-	Width  int
-	Height int
+	subpixels media.Subpixels
+	Path      string
+	Format    string
+	Width     int
+	Height    int
 }
 
 func (i ImageInfo) String() string {
@@ -89,8 +91,12 @@ func (i ImageInfo) matchesRatioTolerance(ratio AspectRatio, similar bool, tolera
 	// Positive int factors fit uint64; their products fit 128 bits. Subtract
 	// the smaller product from the larger so no signed product, subtraction,
 	// or absolute-value operation can wrap, even at the platform's max int.
-	leftHi, leftLo := bits.Mul64(uint64(i.Width), uint64(ratio.Height))
-	rightHi, rightLo := bits.Mul64(uint64(i.Height), uint64(ratio.Width))
+	width, height := uint64(i.Width), uint64(i.Height)
+	if i.subpixels.PerPixel > 0 {
+		width, height = uint64(i.subpixels.Width), uint64(i.subpixels.Height)
+	}
+	leftHi, leftLo := bits.Mul64(width, uint64(ratio.Height))
+	rightHi, rightLo := bits.Mul64(height, uint64(ratio.Width))
 	expectedHi, expectedLo := rightHi, rightLo
 	if leftHi < rightHi || leftHi == rightHi && leftLo < rightLo {
 		leftHi, rightHi = rightHi, leftHi
@@ -111,6 +117,17 @@ func (i ImageInfo) matchesRatioTolerance(ratio AspectRatio, similar bool, tolera
 		return differenceHi < toleranceHi || differenceHi == toleranceHi && differenceLo <= toleranceLo
 	}
 
+	// Convert the cross-product difference back to pixels for an absolute
+	// tolerance. Round up so a fractional excess never passes an exact rule.
+	if scale := uint64(i.subpixels.PerPixel); scale > 1 {
+		lo, remainder := bits.Div64(differenceHi%scale, differenceLo, scale)
+		differenceHi, differenceLo = differenceHi/scale, lo
+		if remainder != 0 {
+			var carry uint64
+			differenceLo, carry = bits.Add64(differenceLo, 1, 0)
+			differenceHi += carry
+		}
+	}
 	// Allow either dimension to differ from the ideal ratio by the configured pixel count.
 	// This does not relax the separate minimum-resolution check.
 	toleranceHi, toleranceLo := bits.Mul64(uint64(max(ratio.Width, ratio.Height)), uint64(tolerancePixels))

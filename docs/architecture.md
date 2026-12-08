@@ -18,6 +18,7 @@ The service reports `setup_required` until an input is enabled.
 | `internal/appservice` | Installed user-service status and explicit lifecycle operations |
 | `internal/playback` | Eligibility, fair selection, history, recovery and scheduling |
 | `internal/catalog` | SQLite schema, identity, provenance and transactions |
+| `internal/media` | Whole-pixel dimensions and exact fractional geometry shared by cache, catalog and playback |
 | `internal/cache` | Selected-file copy/download, validation, publication and eviction |
 | `internal/source` | Provider interface, versioned editor manifests, program registry and bounded JSON-RPC child processes |
 | `internal/omarchytheme` | Read-only active theme state, palette and still enumeration |

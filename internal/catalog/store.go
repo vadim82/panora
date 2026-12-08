@@ -36,6 +36,9 @@ var historySchema string
 //go:embed local_scan_schema.sql
 var localScanSchema string
 
+//go:embed video_display_schema.sql
+var videoDisplaySchema string
+
 var ErrStaleScan = errors.New("discovery scan has changed")
 
 type Store struct{ db *sql.DB }
@@ -196,20 +199,28 @@ func Open(ctx context.Context, path string) (*Store, error) {
 	}
 	upgrades := []string{cacheSchema, retrySchema, exclusionSchema, historySchema, localScanSchema}
 	from := max(version, 1)
-	if from-1 < len(upgrades) {
-		tx, err := db.BeginTx(ctx, nil)
-		if err != nil {
-			return fail(err)
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return fail(err)
+	}
+	for i, script := range upgrades[from-1:] {
+		if _, err := tx.ExecContext(ctx, script); err != nil {
+			tx.Rollback()
+			return fail(fmt.Errorf("upgrade SQLite schema to version %d: %w", from+i+1, err))
 		}
-		for i, script := range upgrades[from-1:] {
-			if _, err := tx.ExecContext(ctx, script); err != nil {
-				tx.Rollback()
-				return fail(fmt.Errorf("upgrade SQLite schema to version %d: %w", from+i+1, err))
-			}
-		}
-		if err := tx.Commit(); err != nil {
-			return fail(err)
-		}
+	}
+	if _, err := tx.ExecContext(ctx, videoDisplaySchema); err != nil {
+		tx.Rollback()
+		return fail(fmt.Errorf("initialize cached video geometry: %w", err))
+	}
+	rows, err := tx.QueryContext(ctx, "SELECT hash,width,height,subpixel_width,subpixel_height,subpixels_per_pixel FROM cached_video_display LIMIT 0")
+	if err != nil {
+		tx.Rollback()
+		return fail(fmt.Errorf("verify cached video geometry: %w", err))
+	}
+	rows.Close()
+	if err := tx.Commit(); err != nil {
+		return fail(err)
 	}
 
 	if version == 0 {

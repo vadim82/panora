@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/vadim82/panora/internal/localfiles"
+	"github.com/vadim82/panora/internal/media"
 	"golang.org/x/image/draw"
 )
 
@@ -151,33 +152,45 @@ func clonePreview(preview Preview) Preview {
 	return preview
 }
 
-// Validate fully checks known cached bytes without generating a thumbnail or
+// ValidatedSize returns the dimensions of verified cached bytes without generating a thumbnail or
 // changing recency. The cache lock protects the entire read from eviction.
-func (c *Cache) Validate(ctx context.Context, known Result) error {
+func (c *Cache) ValidatedSize(ctx context.Context, known Result) (media.Size, error) {
 	if err := ctx.Err(); err != nil {
-		return err
+		return media.Size{}, err
 	}
 	if !c.mu.TryLock() {
-		return ErrPreviewBusy
+		return media.Size{}, ErrPreviewBusy
 	}
 	defer c.mu.Unlock()
 	ctx, cancel := context.WithTimeout(ctx, PreviewTimeout)
 	defer cancel()
 	file, digest, err := c.openKnownImage(known)
 	if err != nil {
-		return err
+		return media.Size{}, err
 	}
 	defer file.Close()
+	if known.LegacyVideoDimensions && localfiles.IsMP4(known.Path) && c.options.InspectVideo == nil {
+		snapshot, err := copyVideoSnapshot(ctx, file, known.Bytes, digest, false)
+		if err != nil {
+			return media.Size{}, previewReadError(ctx, err)
+		}
+		defer snapshot.Close()
+		size, err := probeMP4(ctx, snapshot)
+		if err != nil {
+			return media.Size{}, previewReadError(ctx, err)
+		}
+		return size, nil
+	}
 	if err := verifyKnownImage(ctx, file, known.Bytes, digest); err != nil {
-		return err
+		return media.Size{}, err
 	}
 	if localfiles.IsMP4(known.Path) {
-		return nil
+		return media.Size{Point: image.Pt(known.Width, known.Height), Subpixels: known.Subpixels}, nil
 	}
 	if _, _, err := decodeImage(ctx, file, known.Bytes, &known); err != nil {
-		return previewReadError(ctx, err)
+		return media.Size{}, previewReadError(ctx, err)
 	}
-	return nil
+	return media.Size{Point: image.Pt(known.Width, known.Height), Subpixels: known.Subpixels}, nil
 }
 
 // Called under mu. Only a regular file matching the recorded identity and size
