@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
@@ -116,6 +117,7 @@ func present(ctx context.Context, address, path, instance, owner string) error {
 	if err := claimIndicatorName(ctx, bus); err != nil {
 		return err
 	}
+	waitForFallbackRetirement(ctx, bus)
 	if owner != "" {
 		panel := &nativePanel{menu: menu, owner: owner}
 		if err := bus.Export(panel, panelPath, panelInterface); err != nil {
@@ -131,6 +133,42 @@ func present(ctx context.Context, address, path, instance, owner string) error {
 		return fmt.Errorf("export the Panora indicator: %w", err)
 	}
 	return observe(ctx, bus, menu)
+}
+
+// Ubuntu AppIndicators keeps a disconnected item's actor during a debounce.
+// Wait only for Panora's registered object path before advertising either
+// replacement. A missing or incompatible watcher needs no handoff.
+func waitForFallbackRetirement(ctx context.Context, bus *dbus.Conn) {
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	watcher := bus.Object(watcherName, watcherPath)
+	ticker := time.NewTicker(50 * time.Millisecond)
+	defer ticker.Stop()
+	for {
+		var items dbus.Variant
+		err := watcher.CallWithContext(ctx, "org.freedesktop.DBus.Properties.Get",
+			dbus.FlagNoAutoStart, watcherName, "RegisteredStatusNotifierItems").Store(&items)
+		if err != nil {
+			return
+		}
+		registered, _ := items.Value().([]string)
+		found := false
+		for _, item := range registered {
+			// Watchers can prefix the registered path with the item's bus name.
+			if index := strings.IndexByte(item, '/'); index >= 0 && item[index:] == string(itemPath) {
+				found = true
+				break
+			}
+		}
+		if !found {
+			return
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		}
+	}
 }
 
 func claimIndicatorName(ctx context.Context, bus *dbus.Conn) error {

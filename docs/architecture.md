@@ -122,8 +122,9 @@ requests small status snapshots and reads cached Cover Flow thumbnails while
 open. The helper checks the displayed service, history and image identity
 through the same private socket image actions as other shell clients.
 With Panora Panel disabled, the helper registers its StatusNotifierItem with
-Ubuntu AppIndicators. Switching presentation closes the old connection to retire
-its panel entry. **Open Panora** forwards the Wayland activation token to the
+Ubuntu AppIndicators. Switching presentation closes the old connection. Before
+publishing a replacement, the helper gives Ubuntu AppIndicators up to two seconds
+to remove Panora's registered item path. **Open Panora** forwards the Wayland activation token to the
 window's separate application unit so it survives a playback restart.
 
 ## Desktop adapter commands

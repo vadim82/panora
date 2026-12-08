@@ -14,6 +14,26 @@ import (
 	"github.com/vadim82/panora/internal/shellview"
 )
 
+type retiringWatcherItem struct {
+	path      atomic.Value
+	inspected chan struct{}
+}
+
+func (w *retiringWatcherItem) Get(iface, property string) (dbus.Variant, *dbus.Error) {
+	if iface != watcherName || property != "RegisteredStatusNotifierItems" {
+		return dbus.Variant{}, failed("Unknown property")
+	}
+	items := []string{":1.90/other/StatusNotifierItem"}
+	if path, _ := w.path.Load().(string); path != "" {
+		items = append(items, path)
+		select {
+		case w.inspected <- struct{}{}:
+		default:
+		}
+	}
+	return dbus.MakeVariant(items), nil
+}
+
 // Hold one GUI bus connection across enable/disable as GNOME Shell does.
 func TestNativePanelHandoff(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
@@ -30,6 +50,10 @@ func TestNativePanelHandoff(t *testing.T) {
 	claim("org.gnome.Shell")
 	registered := make(chan string, 4)
 	if err := shell.Export(fakeWatcher{registered}, watcherPath, watcherName); err != nil {
+		t.Fatal(err)
+	}
+	retiring := &retiringWatcherItem{inspected: make(chan struct{}, 1)}
+	if err := shell.Export(retiring, watcherPath, "org.freedesktop.DBus.Properties"); err != nil {
 		t.Fatal(err)
 	}
 	claim(watcherName)
@@ -57,13 +81,27 @@ func TestNativePanelHandoff(t *testing.T) {
 		}
 		return nameOwner(ctx, shell, indicatorName)
 	}
-	for range 2 {
+	for _, prefix := range []string{"", ":1.72"} {
 		old := fallback()
+		retiring.path.Store(prefix + string(itemPath))
 		claim(panelExtensionName)
+		for range 2 {
+			select {
+			case <-retiring.inspected:
+			case <-ctx.Done():
+				t.Fatal("native handoff did not wait for the retiring AppIndicator")
+			}
+		}
+		if nameOwner(ctx, shell, panelInterface) != "" {
+			t.Fatal("native popup appeared while watcher still showed its fallback")
+		}
+		retiring.path.Store("")
+		// The watcher's other item remains registered for the whole test.
+		readyBy := time.Now().Add(time.Second)
 		var owner string
 		for owner == "" {
-			if ctx.Err() != nil {
-				t.Fatal("native panel did not appear")
+			if time.Now().After(readyBy) {
+				t.Fatal("unrelated AppIndicator delayed the native panel")
 			}
 			owner = nameOwner(ctx, shell, panelInterface)
 			time.Sleep(time.Millisecond)

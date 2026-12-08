@@ -8,6 +8,8 @@ import St from 'gi://St';
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
+import {readPanelPreview} from './preview.js';
+import {bindPanelAction} from './input.js';
 
 const extensionName = 'io.github.vadim82.panora.PanelExtension';
 const helperName = 'io.github.vadim82.panora.Panel1';
@@ -108,9 +110,10 @@ class Panel {
         this.feedback = new St.Label({style_class: 'panora-subtitle', style: 'max-width: 380px;',
             accessible_role: Atk.Role.STATUSBAR});
         content.add_child(this.feedback);
-        content.connect('key-press-event', (_actor, event) =>
-            global.focus_manager.navigate_from_event(event) ? Clutter.EVENT_STOP : Clutter.EVENT_PROPAGATE);
         this.button.menu.addAction('Open Panora', event => this.openWindow(event));
+        // The menu manager takes its modal grab first. Focus the current card
+        // afterward and let Shell handle normal focus traversal and dismissal.
+        Main.panel.addToStatusArea('panora-panel', this.button);
         this.button.menu.connect('open-state-changed', (_menu, open) => {
             this.endView();
             if (open) {
@@ -121,7 +124,6 @@ class Panel {
                 this.refresh();
             }
         });
-        Main.panel.addToStatusArea('panora-panel', this.button);
     }
 
     actionButton(row, label, action) {
@@ -130,30 +132,7 @@ class Panel {
             instance_id: this.snapshot?.instance_id,
             image: {id: this.snapshot?.image?.id, history_id: this.snapshot?.image?.history_id},
         }});
-        // A status poll may replace the displayed image (or toggle label)
-        // between pointer/key press and release.
-        let pressed, keyHeld = false;
-        button.connect('notify::pressed', () => {
-            if (button.pressed)
-                pressed = capture();
-        });
-        button.connect('key-press-event', (_actor, event) => {
-            if (!keyHeld && [Clutter.KEY_space, Clutter.KEY_Return, Clutter.KEY_KP_Enter,
-                Clutter.KEY_ISO_Enter].includes(event.get_key_symbol())) {
-                pressed = capture();
-                keyHeld = true;
-            }
-            return Clutter.EVENT_PROPAGATE;
-        });
-        button.connect('key-focus-out', () => {
-            if (keyHeld)
-                pressed = null;
-            keyHeld = false;
-        });
-        button.connect('clicked', () => {
-            const request = pressed ?? capture();
-            pressed = null;
-            keyHeld = false;
+        bindPanelAction(button, Clutter, capture, request => {
             if (request.view === this.view)
                 this.act(request.action, request.target);
         });
@@ -190,25 +169,21 @@ class Panel {
             return;
         this.refreshing = view;
         try {
-            const read = async previews => JSON.parse(await this.call('Snapshot', '(ub)', [this.viewId, previews], '(s)', 7000, view));
-            let snapshot = await read(false);
+            const id = this.viewId;
+            const read = async previews => {
+                const json = await this.call('Snapshot', '(ub)', [id, previews], '(s)', 7000, view);
+                if (this.view !== view)
+                    throw new Error('Panel closed');
+                return JSON.parse(json);
+            };
+            const fresh = await readPanelPreview(read, this.flowKey, GLib.get_monotonic_time() >= this.recheck,
+                status => this.display(status, true));
             if (this.view !== view)
                 return;
-            const key = JSON.stringify([snapshot.instance_id, snapshot.image?.id,
-                snapshot.image?.history_id, snapshot.flow_revision]);
-            if (key !== this.flowKey || GLib.get_monotonic_time() >= this.recheck) {
-                if (key !== this.flowKey)
-                    this.display(snapshot, true);
-                if (snapshot.image)
-                    snapshot = await read(true);
-                if (this.view !== view)
-                    return;
-                this.flowKey = snapshot.image && !snapshot.flow ? null : key;
+            this.flowKey = fresh.key;
+            if (fresh.details)
                 this.recheck = GLib.get_monotonic_time() + 20 * GLib.USEC_PER_SEC;
-                this.display(snapshot, true);
-            } else {
-                this.display(snapshot, false);
-            }
+            this.display(fresh.snapshot, fresh.details);
         } catch {
             if (this.view === view) {
                 this.flowKey = null;

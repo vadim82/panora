@@ -60,7 +60,7 @@ for size in 16 24 32 48 64 128 256 512; do
 done
 install -Dm644 "$icons/masters/canyon-passage.svg" "$package/usr/share/icons/hicolor/scalable/apps/panora.svg"
 panel="$package/usr/share/gnome-shell/extensions/panel@panora.vadim82.github.io"
-for file in metadata.json extension.js stylesheet.css; do
+for file in metadata.json extension.js input.js preview.js stylesheet.css; do
     install -Dm644 "integrations/gnome/panel/$file" "$panel/$file"
 done
 extension="$package/usr/share/gnome-shell/extensions/video@panora.vadim82.github.io"
