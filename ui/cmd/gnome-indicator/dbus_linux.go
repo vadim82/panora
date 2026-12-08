@@ -9,7 +9,7 @@ import (
 )
 
 const (
-	itemPath      = dbus.ObjectPath("/StatusNotifierItem")
+	itemPath      = dbus.ObjectPath("/io/github/vadim82/panora/StatusNotifierItem")
 	itemInterface = "org.kde.StatusNotifierItem"
 )
 

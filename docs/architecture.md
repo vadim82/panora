@@ -13,6 +13,7 @@ The service reports `setup_required` until an input is enabled.
 | --- | --- |
 | `cmd/panora` | Entry point and operating-system signals |
 | `internal/cli` | Command flags, output, provider and backend wiring |
+| `internal/shellview` | Bounded read-only status and Cover Flow projections shared by shell clients |
 | `internal/service` | Startup, control listener and shutdown coordination |
 | `internal/control` | Private socket transport and versioned API |
 | `internal/appservice` | Installed user-service status and explicit lifecycle operations |
@@ -115,12 +116,16 @@ maintainer scripts reload live user managers, refresh a running stock service
 on upgrade, and drain packaged playback when the package is removed.
 
 After publishing its private socket, the stock Ubuntu service supervises and
-joins a separate StatusNotifierItem helper. The helper claims a single session
-bus name and registers its connection’s item path with GNOME Shell’s
-AppIndicator watcher when available.
-It reads playback status through the private socket and sends explicit actions
-bound to the service instance that launched it. **Open Panora** starts the
-window in a separate application unit so it survives a playback restart.
+joins one panel helper. When Panora Panel is enabled, the helper serves the
+GNOME Shell connection that owns the extension's session bus name. The popup
+requests small status snapshots and reads cached Cover Flow thumbnails while
+open. The helper checks the displayed service, history and image identity
+through the same private socket image actions as other shell clients.
+With Panora Panel disabled, the helper registers its StatusNotifierItem with
+Ubuntu AppIndicators. Switching presentation closes the old connection. Before
+publishing a replacement, the helper gives Ubuntu AppIndicators up to two seconds
+to remove Panora's registered item path. **Open Panora** forwards the Wayland activation token to the
+window's separate application unit so it survives a playback restart.
 
 ## Desktop adapter commands
 

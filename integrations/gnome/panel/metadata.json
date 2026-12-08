@@ -1,0 +1,7 @@
+{
+  "uuid": "panel@panora.vadim82.github.io",
+  "name": "Panora Panel",
+  "description": "Preview, save and control Panora wallpapers from the top panel.",
+  "shell-version": ["50"],
+  "url": "https://github.com/vadim82/panora"
+}

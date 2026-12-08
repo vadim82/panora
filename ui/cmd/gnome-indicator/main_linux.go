@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
@@ -54,24 +55,132 @@ func run(ctx context.Context, socket, instance string) error {
 	}
 	defer bus.Close()
 
+	return selectPresentation(ctx, bus, address, path, instance)
+}
+
+// Each presentation owns a separate bus connection. Closing it retires the old
+// StatusNotifierItem (or native popup endpoint) before its replacement starts.
+func selectPresentation(ctx context.Context, bus *dbus.Conn, address, socket, instance string) error {
+	changes := make(chan *dbus.Signal, 8)
+	bus.Signal(changes)
+	defer bus.RemoveSignal(changes)
+	match, cancel := context.WithTimeout(ctx, time.Second)
+	err := bus.AddMatchSignalContext(match, dbus.WithMatchSender("org.freedesktop.DBus"),
+		dbus.WithMatchInterface("org.freedesktop.DBus"), dbus.WithMatchMember("NameOwnerChanged"),
+		dbus.WithMatchArg(0, panelExtensionName))
+	cancel()
+	if err != nil {
+		return fmt.Errorf("watch the Panora panel extension: %w", err)
+	}
+	for ctx.Err() == nil {
+		owner := nameOwner(ctx, bus, panelExtensionName)
+		if owner != "" && owner != nameOwner(ctx, bus, "org.gnome.Shell") {
+			owner = ""
+		}
+		mode, stop := context.WithCancel(ctx)
+		done := make(chan error, 1)
+		go func() { done <- present(mode, address, socket, instance, owner) }()
+	waitForChange:
+		for {
+			select {
+			case err := <-done:
+				stop()
+				return err
+			case <-ctx.Done():
+				break waitForChange
+			case <-bus.Context().Done():
+				stop()
+				<-done
+				return errors.New("the indicator lost its session bus")
+			case change := <-changes:
+				if change != nil && change.Sender == "org.freedesktop.DBus" && change.Name == watcherOwnerChanged &&
+					len(change.Body) == 3 && change.Body[0] == panelExtensionName {
+					break waitForChange
+				}
+			}
+		}
+		stop()
+		<-done
+	}
+	return nil
+}
+
+func present(ctx context.Context, address, path, instance, owner string) error {
+	bus, err := dbus.Connect(address, dbus.WithContext(ctx))
+	if err != nil {
+		return fmt.Errorf("connect panel presentation: %w", err)
+	}
+	defer bus.Close()
 	menu := newPlaybackMenu(bus.Context(), bus, path, instance, func(ctx context.Context, token string) error {
 		return activation.Open(ctx, bus, path, token)
 	})
-	if err := exportIndicator(bus, menu); err != nil {
-		return fmt.Errorf("export the Panora indicator: %w", err)
-	}
 	if err := claimIndicatorName(ctx, bus); err != nil {
 		return err
+	}
+	waitForFallbackRetirement(ctx, bus)
+	if owner != "" {
+		panel := &nativePanel{menu: menu, owner: owner}
+		if err := bus.Export(panel, panelPath, panelInterface); err != nil {
+			return err
+		}
+		if err := claimName(ctx, bus, panelInterface); err != nil {
+			return err
+		}
+		<-bus.Context().Done()
+		return nil
+	}
+	if err := exportIndicator(bus, menu); err != nil {
+		return fmt.Errorf("export the Panora indicator: %w", err)
 	}
 	return observe(ctx, bus, menu)
 }
 
+// Ubuntu AppIndicators keeps a disconnected item's actor during a debounce.
+// Wait only for Panora's registered object path before advertising either
+// replacement. A missing or incompatible watcher needs no handoff.
+func waitForFallbackRetirement(ctx context.Context, bus *dbus.Conn) {
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	watcher := bus.Object(watcherName, watcherPath)
+	ticker := time.NewTicker(50 * time.Millisecond)
+	defer ticker.Stop()
+	for {
+		var items dbus.Variant
+		err := watcher.CallWithContext(ctx, "org.freedesktop.DBus.Properties.Get",
+			dbus.FlagNoAutoStart, watcherName, "RegisteredStatusNotifierItems").Store(&items)
+		if err != nil {
+			return
+		}
+		registered, _ := items.Value().([]string)
+		found := false
+		for _, item := range registered {
+			// Watchers can prefix the registered path with the item's bus name.
+			if index := strings.IndexByte(item, '/'); index >= 0 && item[index:] == string(itemPath) {
+				found = true
+				break
+			}
+		}
+		if !found {
+			return
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		}
+	}
+}
+
 func claimIndicatorName(ctx context.Context, bus *dbus.Conn) error {
+	return claimName(ctx, bus, indicatorName)
+}
+
+func claimName(ctx context.Context, bus *dbus.Conn, name string) error {
 	ctx, cancel := context.WithTimeout(ctx, time.Second)
 	defer cancel()
 	var reply uint32
 	err := bus.BusObject().CallWithContext(ctx, "org.freedesktop.DBus.RequestName", 0,
-		indicatorName, uint32(dbus.NameFlagDoNotQueue)).Store(&reply)
+		name, uint32(dbus.NameFlagDoNotQueue)).Store(&reply)
 	if err != nil {
 		return fmt.Errorf("claim the Panora indicator name: %w", err)
 	}
@@ -81,11 +190,11 @@ func claimIndicatorName(ctx context.Context, bus *dbus.Conn) error {
 	return nil
 }
 
-func watcherOwner(ctx context.Context, bus *dbus.Conn) string {
+func nameOwner(ctx context.Context, bus *dbus.Conn, name string) string {
 	ctx, cancel := context.WithTimeout(ctx, time.Second)
 	defer cancel()
 	var owner string
-	_ = bus.BusObject().CallWithContext(ctx, "org.freedesktop.DBus.GetNameOwner", 0, watcherName).Store(&owner)
+	_ = bus.BusObject().CallWithContext(ctx, "org.freedesktop.DBus.GetNameOwner", 0, name).Store(&owner)
 	return owner
 }
 
@@ -149,7 +258,7 @@ func observe(ctx context.Context, bus *dbus.Conn, menu *playbackMenu) error {
 		register()
 		return nil
 	}
-	if err := setWatcher(watcherOwner(ctx, bus)); err != nil {
+	if err := setWatcher(nameOwner(ctx, bus, watcherName)); err != nil {
 		return err
 	}
 	for {
@@ -167,7 +276,7 @@ func observe(ctx context.Context, bus *dbus.Conn, menu *playbackMenu) error {
 			}
 			// Look up the current owner in case signals queued during startup or a
 			// rapid restart. A release can invalidate a same-connection registration.
-			next := watcherOwner(ctx, bus)
+			next := nameOwner(ctx, bus, watcherName)
 			if next != owner || change.Body[1] == owner {
 				if err := setWatcher(next); err != nil {
 					return err

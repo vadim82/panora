@@ -1,0 +1,9 @@
+.panora-popup { spacing: 8px; padding: 8px 16px; }
+.panora-strip, .panora-controls { spacing: 6px; }
+.panora-card { spacing: 4px; padding: 4px; border-radius: 8px; }
+.panora-card:focus, .panora-card:hover { background-color: rgba(128,128,128,0.25); }
+.panora-card StLabel { text-align: center; }
+.panora-card-image { border-radius: 6px; background-color: rgba(128,128,128,0.16); }
+.panora-current { font-weight: bold; }
+.panora-subtitle { font-size: 0.9em; }
+.panora-controls StButton { padding: 6px 10px; }

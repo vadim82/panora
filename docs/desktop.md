@@ -103,8 +103,9 @@ previous backing file eligible for eviction.
 See [Ubuntu installation and startup](ubuntu.md#animated-wallpapers).
 
 The packaged service also supplies a [top-panel menu](ubuntu.md#use-the-top-panel)
-through Ubuntu’s AppIndicator extension. Its controls use the same playback
-service as the window and CLI.
+with Cover Flow and accepted-image actions through the optional Panora Panel
+extension. Ubuntu AppIndicators provides the playback menu when Panora Panel
+is disabled. Both use the same playback service as the window and CLI.
 
 ## Noctalia
 
