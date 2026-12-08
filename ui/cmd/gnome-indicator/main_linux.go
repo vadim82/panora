@@ -6,13 +6,13 @@ import (
 	"flag"
 	"fmt"
 	"os"
-	"os/exec"
 	"os/signal"
 	"syscall"
 	"time"
 
 	"github.com/godbus/dbus/v5"
 	"github.com/vadim82/panora/internal/control"
+	"github.com/vadim82/panora/ui/internal/activation"
 )
 
 const (
@@ -54,7 +54,9 @@ func run(ctx context.Context, socket, instance string) error {
 	}
 	defer bus.Close()
 
-	menu := newPlaybackMenu(bus.Context(), bus, path, instance, openPanora)
+	menu := newPlaybackMenu(bus.Context(), bus, path, instance, func(ctx context.Context, token string) error {
+		return activation.Open(ctx, bus, path, token)
+	})
 	if err := exportIndicator(bus, menu); err != nil {
 		return fmt.Errorf("export the Panora indicator: %w", err)
 	}
@@ -214,21 +216,4 @@ func observe(ctx context.Context, bus *dbus.Conn, menu *playbackMenu) error {
 			}
 		}
 	}
-}
-
-func openPanora(ctx context.Context, activationToken string) error {
-	// The user manager launches the window outside panora.service, so stopping
-	// or restarting playback leaves a window opened from the panel intact.
-	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
-	defer cancel()
-	args := []string{"--user", "--quiet", "--collect", "--slice=app.slice",
-		"--property=Type=exec", "--property=PartOf=graphical-session.target"}
-	if activationToken != "" {
-		args = append(args, "--setenv=XDG_ACTIVATION_TOKEN")
-	}
-	cmd := exec.CommandContext(ctx, "/usr/bin/systemd-run", append(args, "/usr/bin/panora-ui")...)
-	if activationToken != "" {
-		cmd.Env = append(cmd.Environ(), "XDG_ACTIVATION_TOKEN="+activationToken)
-	}
-	return cmd.Run()
 }

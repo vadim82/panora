@@ -10,6 +10,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/vadim82/panora/ui/internal/activation"
 	"github.com/wailsapp/wails/v2"
 	"github.com/wailsapp/wails/v2/pkg/options"
 	"github.com/wailsapp/wails/v2/pkg/options/assetserver"
@@ -35,13 +36,13 @@ func runDesktop(socket string, manager serviceManager, startupError string, abou
 		})
 	}
 	var cancel context.CancelFunc
-	var closeQuitEndpoint func()
+	var closeWindowEndpoint func()
 	ready := make(chan struct{})
 	return wails.Run(&options.App{
 		Title: "Panora", Width: 960, Height: 760, MinWidth: 480, MinHeight: 570,
 		BackgroundColour: &options.RGBA{R: 248, G: 247, B: 242, A: 255},
 		AssetServer:      &assetserver.Options{Assets: assets},
-		SingleInstanceLock: &options.SingleInstanceLock{UniqueId: windowIdentity(socket, runtime.GOOS == "linux" && manager != nil), OnSecondInstanceLaunch: func(instance options.SecondInstanceData) {
+		SingleInstanceLock: &options.SingleInstanceLock{UniqueId: activation.WindowIdentity(socket, runtime.GOOS == "linux" && manager != nil), OnSecondInstanceLaunch: func(instance options.SecondInstanceData) {
 			select {
 			case <-ready:
 				if client.ctx.Err() == nil {
@@ -59,7 +60,12 @@ func runDesktop(socket string, manager serviceManager, startupError string, abou
 		}},
 		OnStartup: func(ctx context.Context) {
 			client.ctx, cancel = context.WithCancel(ctx)
-			closeQuitEndpoint = serveDesktopQuit(client.ctx, socket, manager != nil, func() { wailsruntime.Quit(client.ctx) })
+			closeWindowEndpoint = serveDesktopWindow(client.ctx, socket, manager != nil,
+				func() { wailsruntime.Quit(client.ctx) },
+				func(token string) {
+					presentDesktopWindow(token)
+					go client.ServiceCommand("start")
+				})
 			close(ready)
 			if manager != nil && !about {
 				go client.ServiceCommand("start")
@@ -68,8 +74,8 @@ func runDesktop(socket string, manager serviceManager, startupError string, abou
 		},
 		OnDomReady: installNativeSettingsMenu,
 		OnShutdown: func(context.Context) {
-			if closeQuitEndpoint != nil {
-				closeQuitEndpoint()
+			if closeWindowEndpoint != nil {
+				closeWindowEndpoint()
 			}
 			if cancel != nil {
 				cancel()

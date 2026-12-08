@@ -49,6 +49,9 @@ node ui/tools/bundled-notices.mjs "$package/usr/bin/panora" "$package/usr/bin/pa
 install -Dm644 "$stage/THIRD-PARTY-NOTICES" "$package/usr/share/doc/panora/THIRD-PARTY-NOTICES"
 install -Dm644 packaging/arch/io.github.vadim82.panora.desktop \
     "$package/usr/share/applications/io.github.vadim82.panora.desktop"
+install -Dm644 packaging/ubuntu/io.github.vadim82.panora.service \
+    "$package/usr/share/dbus-1/services/io.github.vadim82.panora.service"
+install -Dm644 packaging/ubuntu/panora-window.service "$package/usr/lib/systemd/user/panora-window.service"
 desktop-file-validate "$package/usr/share/applications/io.github.vadim82.panora.desktop"
 icons=assets/branding/icons/2026-11-02
 for size in 16 24 32 48 64 128 256 512; do

@@ -1,4 +1,4 @@
-package main
+package activation
 
 import (
 	"crypto/sha256"
@@ -6,9 +6,9 @@ import (
 	"path/filepath"
 )
 
-// Connect-only Linux windows cannot route a relaunch to a managed window,
-// where the launch would otherwise start the service as a side effect.
-func windowIdentity(socket string, managedLinux bool) string {
+// WindowIdentity keeps connect-only and managed Linux windows separate so a
+// connect-only relaunch does not start the service through a managed window.
+func WindowIdentity(socket string, managedLinux bool) string {
 	digest := sha256.Sum256([]byte(filepath.Clean(socket)))
 	identity := "org.panora.client." + hex.EncodeToString(digest[:16])
 	if managedLinux {

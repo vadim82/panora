@@ -11,13 +11,14 @@ import (
 
 	"github.com/godbus/dbus/v5"
 	"github.com/vadim82/panora/internal/control"
+	"github.com/vadim82/panora/ui/internal/activation"
 )
 
 const quitInterface = "io.github.vadim82.panora.Window"
 const quitPath = dbus.ObjectPath("/io/github/vadim82/panora/Window")
 
 func quitBusName(socket string, managed bool) string {
-	return quitInterface + "." + strings.ReplaceAll(windowIdentity(socket, managed), ".", "_")
+	return quitInterface + "." + strings.ReplaceAll(activation.WindowIdentity(socket, managed), ".", "_")
 }
 
 type desktopQuit func()
@@ -27,7 +28,7 @@ func (quit desktopQuit) Quit() *dbus.Error {
 	return nil
 }
 
-func serveDesktopQuit(ctx context.Context, socket string, managed bool, quit func()) func() {
+func serveDesktopWindow(ctx context.Context, socket string, managed bool, quit func(), present func(string)) func() {
 	if socket == "" {
 		return nil
 	}
@@ -48,6 +49,11 @@ func serveDesktopQuit(ctx context.Context, socket string, managed bool, quit fun
 		bus.Close()
 		fmt.Fprintln(os.Stderr, "Could not register the Panora quit endpoint:", err)
 		return nil
+	}
+	if managed && present != nil {
+		if err := activation.Register(bus, present); err != nil {
+			fmt.Fprintln(os.Stderr, "Could not register Panora desktop activation:", err)
+		}
 	}
 	return func() { bus.Close() }
 }
