@@ -13,29 +13,123 @@ import (
 	"time"
 
 	"github.com/godbus/dbus/v5"
+	"github.com/pelletier/go-toml/v2"
 	"github.com/vadim82/panora/internal/control"
+	"github.com/vadim82/panora/internal/playback"
+	"github.com/vadim82/panora/internal/sources/local"
 )
+
+func TestPanelPauseEligibility(t *testing.T) {
+	for _, test := range []struct {
+		name     string
+		status   control.Status
+		applying bool
+		want     string
+	}{
+		{name: "invalid settings", status: control.Status{ConfigurationInvalid: true}, want: "pause"},
+		{name: "paused with invalid settings", status: control.Status{Paused: true, ConfigurationInvalid: true}, want: "resume"},
+		{name: "service busy", status: control.Status{Busy: true, ConfigurationInvalid: true}},
+		{name: "panel busy", status: control.Status{ConfigurationInvalid: true}, applying: true},
+		{name: "uncertain", status: control.Status{Paused: true, Uncertain: true, ConfigurationInvalid: true}},
+		{name: "setup required", status: control.Status{SetupRequired: true}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			test.status.InstanceID = "reviewed"
+			test.status.HistoryCursor = 1
+			state := projectStatus(test.status, "reviewed", test.applying)
+			if pause, resume := state.action(rowPause), state.action(rowResume); pause+resume != test.want {
+				t.Fatalf("pause = %q, resume = %q, want %q", pause, resume, test.want)
+			}
+			if state.next || state.previous {
+				t.Fatal("navigation allowed with blocked playback")
+			}
+		})
+	}
+}
+
+func TestPanelSavesPauseWithInvalidSettings(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	directory := t.TempDir()
+	config := playback.DefaultConfig()
+	config.Providers = []playback.ProviderConfig{{ID: "local", Enabled: true,
+		Folders: []playback.FolderConfig{{ID: "test", Path: t.TempDir()}}}}
+	valid, err := toml.Marshal(config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	configPath := filepath.Join(directory, "config.toml")
+	writeConfig := func(data []byte) {
+		t.Helper()
+		if err := os.WriteFile(configPath, data, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	writeConfig(valid)
+	options := playback.ServiceOptions{Request: playback.Request{ConfigPath: configPath,
+		StatePath: filepath.Join(directory, "state.db"), CachePath: filepath.Join(directory, "cache"),
+		Source: local.Provider{}, Options: config.Desktop.Options()}}
+	service, err := playback.OpenService(ctx, options, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer service.Close()
+	path := servePanelControl(t, control.Handler(service))
+	bus := connectTestBus(t, privateBus(t))
+	menu := newPlaybackMenu(ctx, bus, path, service.Status().InstanceID, nil)
+
+	waitForConfig := func(invalid bool) control.Status {
+		t.Helper()
+		ticker := time.NewTicker(10 * time.Millisecond)
+		defer ticker.Stop()
+		for {
+			status, err := control.Request(ctx, path, "")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if status.ConfigurationInvalid == invalid {
+				return status
+			}
+			select {
+			case <-ctx.Done():
+				t.Fatalf("configuration did not reach invalid=%v", invalid)
+			case <-ticker.C:
+			}
+		}
+	}
+	writeConfig([]byte("[[invalid\n"))
+	service.StartDiscovery()
+	if status := waitForConfig(true); status.Paused || status.SetupRequired {
+		t.Fatalf("expected a running service with invalid settings: %+v", status)
+	} else {
+		menu.publish(":1.100", status)
+	}
+	if failure := menu.Event(":1.100", rowPause, "clicked", dbus.MakeVariant(int32(0)), 0); failure != nil {
+		t.Fatal(failure)
+	}
+	if status := waitForConfig(true); !status.Paused || status.NextAt != nil {
+		t.Fatalf("panel did not pause the service with invalid settings: %+v", status)
+	}
+	writeConfig(valid)
+	if status := waitForConfig(false); !status.Paused || status.NextAt != nil {
+		t.Fatalf("repairing settings lost the saved pause: %+v", status)
+	}
+	service.Close()
+	saved, err := playback.LoadState(options.Request.StatePath)
+	if err != nil || !saved.Paused {
+		t.Fatalf("pause was not persisted: %+v, %v", saved, err)
+	}
+}
 
 func TestPanelUsesReadOnlyStatusAndGuardsExplicitActions(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 18*time.Second)
 	defer cancel()
 	address := privateBus(t)
 	bus := connectTestBus(t, address)
-	directory := filepath.Join(t.TempDir(), "run")
-	if err := os.Mkdir(directory, 0700); err != nil {
-		t.Fatal(err)
-	}
-	path := filepath.Join(directory, "control.sock")
-	listener, err := control.Listen(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer listener.Close()
-
 	var requests, posts atomic.Int32
 	opens := make(chan string, 2)
 	var paused atomic.Bool
-	server := &http.Server{ReadHeaderTimeout: time.Second, Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	path := servePanelControl(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		requests.Add(1)
 		switch {
 		case r.Method == http.MethodGet && r.URL.Path == "/v1/status":
@@ -48,9 +142,7 @@ func TestPanelUsesReadOnlyStatusAndGuardsExplicitActions(t *testing.T) {
 			return
 		}
 		_ = json.NewEncoder(w).Encode(control.Status{Version: control.APIVersion, InstanceID: "reviewed", Paused: paused.Load()})
-	})}
-	defer server.Close()
-	go func() { _ = server.Serve(listener) }()
+	}))
 
 	menu := newPlaybackMenu(ctx, bus, path, "reviewed", func(_ context.Context, token string) error {
 		opens <- token
@@ -171,6 +263,31 @@ func TestPanelUsesReadOnlyStatusAndGuardsExplicitActions(t *testing.T) {
 		rows[1].Properties["visible"].Value() != false || rows[2].Properties["visible"].Value() != true {
 		t.Fatalf("replacement watcher did not receive paused state: %+v", rows)
 	}
+}
+
+func servePanelControl(t *testing.T, handler http.Handler) string {
+	t.Helper()
+	directory := filepath.Join(t.TempDir(), "run")
+	if err := os.Mkdir(directory, 0700); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(directory, "control.sock")
+	listener, err := control.Listen(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := &http.Server{ReadHeaderTimeout: time.Second, Handler: handler}
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		_ = server.Serve(listener)
+	}()
+	t.Cleanup(func() {
+		_ = server.Close()
+		<-done
+		_ = listener.Close()
+	})
+	return path
 }
 
 type fakeWatcher struct{ registered chan<- string }
