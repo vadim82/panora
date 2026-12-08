@@ -78,7 +78,7 @@ func (backend GNOMEBackend) SetWallpaper(ctx context.Context, path string, optio
 }
 
 // SetWallpaperWithPreparation finishes read-only checks and Fit preparation
-// before playback records an intent. Keep any prepared file locked through readback.
+// before playback records an intent. GNOME receives the original image.
 func (backend GNOMEBackend) SetWallpaperWithPreparation(ctx, preparation context.Context, path string, options DisplayOptions, beforeDispatch func() error) error {
 	if err := options.Validate(); err != nil {
 		return err
@@ -111,15 +111,15 @@ func (backend GNOMEBackend) SetWallpaperWithPreparation(ctx, preparation context
 		if err != nil {
 			return err
 		}
+		helper, err := gnomeSizeHelper()
+		if err != nil {
+			return err
+		}
 		style := "'scaled'"
 		if !options.Upscale {
-			var release func()
-			path, style, release, err = gnomeDownscaleOnly(preparation, path, target)
+			style, err = gnomeDownscaleOnly(preparation, helper, path, target)
 			if err != nil {
 				return err
-			}
-			if release != nil {
-				defer release()
 			}
 		}
 		current, err := gnomeFitTarget(preparation)

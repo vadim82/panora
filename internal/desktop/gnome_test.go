@@ -1,7 +1,9 @@
 package desktop
 
 import (
-	"image/png"
+	"bytes"
+	"image"
+	"image/jpeg"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -22,6 +24,7 @@ func fakeGNOMESession(t *testing.T) string {
 	t.Setenv("PANORA_GNOME_SET_FAILURE", "")
 	t.Setenv("PANORA_GNOME_UNCONFIRMED", "")
 	fakeBackendCommands(t, map[string]string{
+		gnomeSizeHelperName: `test -r /dev/fd/3 && test -n "$PANORA_GNOME_SIZE" && echo "$PANORA_GNOME_SIZE"`,
 		"gdbus": `test "$*" = "call --session --dest org.freedesktop.DBus --object-path /org/freedesktop/DBus --method org.freedesktop.DBus.NameHasOwner org.gnome.Shell" || exit 2
 printf '(%s,)\n' "$PANORA_GNOME_OWNER"`,
 		"busctl": `test "$*" = "--user --auto-start=no --json=short call org.gnome.Mutter.DisplayConfig /org/gnome/Mutter/DisplayConfig org.gnome.Mutter.DisplayConfig GetCurrentState" || exit 2
@@ -132,23 +135,24 @@ func TestGNOMEStillPlacement(t *testing.T) {
 	dir := fakeGNOMESession(t)
 	// Use a tiny physical 16 × 10 mode at 1.25 scale.
 	t.Setenv("PANORA_GNOME_DISPLAY", strings.Replace(gnomeDisplayState, "2560,1440", "16,10", 1))
-	setTestCache(t, t.TempDir())
 	path := filepath.Join(t.TempDir(), "still.png")
 	for _, tc := range []struct {
 		name          string
 		width, height int
 		options       DisplayOptions
 		style         string
-		rendered      bool
+		orientedSize  string
 	}{
-		{"small", 5, 3, DisplayOptions{Fit: "contain"}, "'centered'", false},
-		{"large", 8, 19, DisplayOptions{Fit: "contain"}, "'scaled'", false},
-		{"enlarge small", 5, 3, DisplayOptions{Fit: "contain", Upscale: true}, "'scaled'", false},
-		{"orientation dependent", 13, 5, DisplayOptions{Fit: "contain"}, "'scaled'", true},
-		{"crop", 5, 3, DisplayOptions{Fit: "crop"}, "'zoom'", false},
+		{"small", 5, 3, DisplayOptions{Fit: "contain"}, "'centered'", ""},
+		{"large", 8, 19, DisplayOptions{Fit: "contain"}, "'scaled'", ""},
+		{"enlarge small", 5, 3, DisplayOptions{Fit: "contain", Upscale: true}, "'scaled'", ""},
+		{"landscape", 13, 5, DisplayOptions{Fit: "contain"}, "'centered'", "13 5"},
+		{"turned upright", 13, 5, DisplayOptions{Fit: "contain"}, "'scaled'", "5 13"},
+		{"crop", 5, 3, DisplayOptions{Fit: "crop"}, "'zoom'", ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			writeTestImage(t, path, tc.width, tc.height)
+			t.Setenv("PANORA_GNOME_SIZE", tc.orientedSize)
 			if err := (GNOMEBackend{}).SetWallpaper(t.Context(), path, tc.options); err != nil {
 				t.Fatal(err)
 			}
@@ -158,19 +162,8 @@ func TestGNOMEStillPlacement(t *testing.T) {
 				checkGNOMEValue(t, dir, "primary-color", "'#000000'")
 			}
 			paths, err := GNOMEBackgroundPaths(t.Context())
-			if err != nil || len(paths) != 2 || paths[0] != paths[1] || (paths[0] != path) != tc.rendered {
-				t.Fatalf("appearance slots %q, rendered=%t: %v", paths, tc.rendered, err)
-			}
-			if tc.rendered {
-				f, err := os.Open(paths[0])
-				if err != nil {
-					t.Fatal(err)
-				}
-				defer f.Close()
-				canvas, err := png.Decode(f)
-				if err != nil || canvas.Bounds().Dx() != 16 || canvas.Bounds().Dy() != 10 {
-					t.Fatalf("expected a physical-size Fit canvas, got %v, %v", canvas, err)
-				}
+			if err != nil || len(paths) != 2 || paths[0] != path || paths[1] != path {
+				t.Fatalf("unexpected appearance slots %q: %v", paths, err)
 			}
 		})
 	}
@@ -226,26 +219,69 @@ func TestGNOMEFitTopologyChangeBeforeDispatch(t *testing.T) {
 	}
 }
 
-func TestGNOMEFitPruneProtectsBothAppearanceSlots(t *testing.T) {
-	settings := fakeGNOMESession(t)
-	dir := t.TempDir()
-	light := cacheArtifact(t, dir, 1, 10)
-	dark := cacheArtifact(t, dir, 2, 10)
-	unused := cacheArtifact(t, dir, 3, 10)
-	for key, path := range map[string]string{"picture-uri": light, "picture-uri-dark": dark} {
-		if err := os.WriteFile(filepath.Join(settings, key), []byte("'file://"+path+"'\n"), 0600); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if err := pruneFitCache(t.Context(), dir, 2, 20, GNOMEBackgroundPaths); err != nil {
+func TestGNOMEFitWithoutHelper(t *testing.T) {
+	fakeGNOMESession(t)
+	if err := os.Remove(filepath.Join(os.Getenv("PATH"), gnomeSizeHelperName)); err != nil {
 		t.Fatal(err)
 	}
-	for _, path := range []string{light, dark} {
-		if _, err := os.Stat(path); err != nil {
-			t.Fatalf("slot path removed: %v", err)
-		}
+	caps, err := InspectCapabilities(t.Context(), "gnome")
+	if err != nil || caps.Presentations[1].Available || !strings.Contains(caps.Presentations[1].Reason, gnomeSizeHelperName) || !caps.Presentations[0].Available || !caps.Presentations[2].Available {
+		t.Fatalf("missing helper capabilities: %+v, %v", caps, err)
 	}
-	if _, err := os.Stat(unused); !os.IsNotExist(err) {
-		t.Fatalf("unused render retained: %v", err)
+	err = (GNOMEBackend{}).SetWallpaperWithPreparation(t.Context(), t.Context(), "/still.png", DisplayOptions{Fit: "contain"}, func() error {
+		t.Fatal("dispatched without Fit helper")
+		return nil
+	})
+	if err == nil || !strings.Contains(err.Error(), gnomeSizeHelperName) {
+		t.Fatalf("expected helper installation details, got %v", err)
+	}
+}
+
+func TestGNOMEFitRejectsUnconfirmedDimensions(t *testing.T) {
+	fakeGNOMESession(t)
+	path := filepath.Join(t.TempDir(), "still.png")
+	writeTestImage(t, path, 13, 5)
+	t.Setenv("PANORA_GNOME_DISPLAY", strings.Replace(gnomeDisplayState, "2560,1440", "16,10", 1))
+	t.Setenv("PANORA_GNOME_SIZE", "31 7")
+	err := (GNOMEBackend{}).SetWallpaperWithPreparation(t.Context(), t.Context(), path, DisplayOptions{Fit: "contain"}, func() error {
+		t.Fatal("dispatched with mismatched dimensions")
+		return nil
+	})
+	if err == nil || !strings.Contains(err.Error(), "did not confirm") {
+		t.Fatalf("unexpected error %v", err)
+	}
+}
+
+// Run with the built helper on PATH to exercise the actual native decoder.
+func TestGNOMEGlycinOrientation(t *testing.T) {
+	helper, err := gnomeSizeHelper()
+	if err != nil {
+		t.Skip(err)
+	}
+	dir := t.TempDir()
+	display := DisplayGeometry{Width: 2560, Height: 1440}
+	plain := filepath.Join(dir, "plain.png")
+	writeTestImage(t, plain, 1920, 1080)
+	if style, err := gnomeDownscaleOnly(t.Context(), helper, plain, display); err != nil || style != "'centered'" {
+		t.Fatalf("unoriented PNG: style %q, error %v", style, err)
+	}
+
+	var raster bytes.Buffer
+	if err := jpeg.Encode(&raster, image.NewGray(image.Rect(0, 0, 1600, 1000)), nil); err != nil {
+		t.Fatal(err)
+	}
+	// JPEG APP1 contains a TIFF IFD0 with a single SHORT Orientation = 6.
+	exif := []byte{
+		0xff, 0xe1, 0, 34, 'E', 'x', 'i', 'f', 0, 0,
+		'I', 'I', 42, 0, 8, 0, 0, 0, 1, 0,
+		0x12, 1, 3, 0, 1, 0, 0, 0, 6, 0, 0, 0, 0, 0, 0, 0,
+	}
+	data := bytes.Join([][]byte{raster.Bytes()[:2], exif, raster.Bytes()[2:]}, nil)
+	turned := filepath.Join(dir, "turned.jpg")
+	if err := os.WriteFile(turned, data, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if style, err := gnomeDownscaleOnly(t.Context(), helper, turned, display); err != nil || style != "'scaled'" {
+		t.Fatalf("upright 1000 × 1600 JPEG: style %q, error %v", style, err)
 	}
 }

@@ -5,7 +5,11 @@ import (
 	"fmt"
 	"image"
 	"io"
+	"os"
+	"os/exec"
 	"path/filepath"
+	"strings"
+	"time"
 
 	"github.com/vadim82/panora/internal/localfiles"
 )
@@ -31,35 +35,66 @@ func gnomeFitTarget(ctx context.Context) (DisplayGeometry, error) {
 	return display, nil
 }
 
-func gnomeDownscaleOnly(ctx context.Context, path string, target DisplayGeometry) (string, string, func(), error) {
+const gnomeSizeHelperName = "panora-gnome-image-size"
+
+func gnomeSizeHelper() (string, error) {
+	// Prefer the installed helper from the same package as the running CLI.
+	if executable, err := os.Executable(); err == nil {
+		path := filepath.Join(filepath.Dir(executable), "..", "lib", "panora", gnomeSizeHelperName)
+		if helper, err := exec.LookPath(path); err == nil {
+			return helper, nil
+		}
+	}
+	if helper, err := exec.LookPath(gnomeSizeHelperName); err == nil {
+		return helper, nil
+	}
+	return "", fmt.Errorf("GNOME Fit requires the Ubuntu package's %s helper or a source build on PATH", gnomeSizeHelperName)
+}
+
+func gnomeDownscaleOnly(ctx context.Context, helper, path string, target DisplayGeometry) (string, error) {
 	f, err := localfiles.OpenRegular(path)
 	if err != nil {
-		return "", "", nil, fmt.Errorf("open GNOME Fit source: %w", err)
+		return "", fmt.Errorf("open GNOME Fit source: %w", err)
 	}
+	defer f.Close()
 	cfg, _, err := image.DecodeConfig(io.LimitReader(fitReader{ctx, f}, maxFitLookupSourceBytes))
-	f.Close()
 	if err != nil {
-		return "", "", nil, fmt.Errorf("decode GNOME Fit header: %w", err)
+		return "", fmt.Errorf("decode GNOME Fit header: %w", err)
 	}
 	if err := validateFitSize(cfg.Width, cfg.Height); err != nil {
-		return "", "", nil, fmt.Errorf("GNOME Fit source: %w", err)
+		return "", fmt.Errorf("GNOME Fit source: %w", err)
 	}
-	// GNOME may orient the image using embedded metadata. Either native mode
-	// is safe when both possible orientations call for the same scaling.
 	fits := cfg.Width <= target.Width && cfg.Height <= target.Height
 	fitsTurned := cfg.Height <= target.Width && cfg.Width <= target.Height
-	if fits && fitsTurned {
-		return path, "'centered'", nil, nil
+	if fits != fitsTurned {
+		// Orientation affects the choice. Read the same transformed dimensions
+		// as Mutter, using the already-open file and a sandboxed Glycin loader.
+		info, err := f.Stat()
+		if err != nil {
+			return "", fmt.Errorf("inspect GNOME Fit source: %w", err)
+		}
+		if info.Size() > maxFitLookupSourceBytes {
+			return "", fmt.Errorf("GNOME orientation inspection is limited to %d MiB", maxFitLookupSourceBytes>>20)
+		}
+		if _, err := f.Seek(0, io.SeekStart); err != nil {
+			return "", fmt.Errorf("rewind GNOME Fit source: %w", err)
+		}
+		query, cancel := context.WithTimeout(ctx, 3*time.Second)
+		defer cancel()
+		reply, err := runBackendCommandWithFiles(query, 64, []*os.File{f}, helper)
+		if err != nil {
+			return "", fmt.Errorf("inspect oriented GNOME image size: %w", err)
+		}
+		switch strings.TrimSpace(reply) {
+		case fmt.Sprintf("%d %d", cfg.Width, cfg.Height):
+		case fmt.Sprintf("%d %d", cfg.Height, cfg.Width):
+			fits = fitsTurned
+		default:
+			return "", fmt.Errorf("Glycin did not confirm the image dimensions")
+		}
 	}
-	if !fits && !fitsTurned {
-		return path, "'scaled'", nil, nil
+	if fits {
+		return "'centered'", nil
 	}
-	// A header alone cannot choose a native style for both orientations.
-	// Use the same bounded, downscale-only raster contract as Omarchy.
-	dir, err := fitCacheDirectory()
-	if err != nil {
-		return "", "", nil, err
-	}
-	rendered, release, err := prepareLockedFit(ctx, filepath.Join(dir, "gnome"), path, target.Width, target.Height, false, GNOMEBackgroundPaths)
-	return rendered, "'scaled'", release, err
+	return "'scaled'", nil
 }

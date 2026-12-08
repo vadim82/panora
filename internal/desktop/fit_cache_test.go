@@ -73,7 +73,7 @@ func TestFitCacheBudgetsAndProtectedPaths(t *testing.T) {
 			if err := os.Symlink(unknown, alias); err != nil {
 				t.Fatal(err)
 			}
-			if err := pruneFitCache(context.Background(), dir, tt.files, tt.bytes, currentOmarchyBackground, source, candidate); err != nil {
+			if err := pruneFitCache(context.Background(), dir, tt.files, tt.bytes, source, candidate); err != nil {
 				t.Fatal(err)
 			}
 			for _, path := range []string{current, source, candidate, recent, unknown, folder, alias} {
@@ -110,7 +110,7 @@ func TestFitCacheUnsafeCleanupFailsWithoutRemovingCurrent(t *testing.T) {
 			if name == "canceled" {
 				cancel()
 			}
-			if err := pruneFitCache(ctx, dir, 1, 10, currentOmarchyBackground, candidate); err == nil {
+			if err := pruneFitCache(ctx, dir, 1, 10, candidate); err == nil {
 				t.Fatal("unsafe cleanup succeeded")
 			}
 			for _, path := range []string{current, candidate} {
@@ -131,7 +131,7 @@ func TestFitCacheCanonicalPaths(t *testing.T) {
 		t.Fatal(err)
 	}
 	setCurrentBackground(t, filepath.Join(alias, filepath.Base(current)))
-	if err := pruneFitCache(context.Background(), alias, 1, 10, currentOmarchyBackground); err != nil {
+	if err := pruneFitCache(context.Background(), alias, 1, 10); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(current); err != nil {
@@ -218,7 +218,7 @@ func TestOmarchyFitPreservesDisplayedAndPendingAtByteLimit(t *testing.T) {
 	source := filepath.Join(t.TempDir(), "source.png")
 	writeTestImage(t, source, 2, 2)
 	ctx := context.Background()
-	current, err := prepareTestContainedImage(ctx, source, width, height, false)
+	current, err := prepareContainedImage(ctx, source, width, height, false)
 	if err != nil {
 		t.Fatal(err)
 	}

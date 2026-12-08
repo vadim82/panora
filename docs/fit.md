@@ -53,11 +53,12 @@ smaller images** selects GNOME’s native proportional scaling for every size.
 Before dispatch, Panora checks the output, size, scale and transform again.
 After an output change, the next wallpaper action uses the new layout.
 
-GNOME can apply embedded orientation metadata. If the encoded dimensions would
-require a different native placement after a 90° turn, downscale-only Fit uses
-the [bounded Fit renderer](#generated-files) with the encoded raster dimensions.
-Other stills use the original file with GNOME’s native centered or scaled mode.
-For example, a 160 × 100 image on a 1920 × 1080 output uses native centering.
+GNOME receives the original image for all three modes. For downscale-only Fit,
+Panora checks its pixel dimensions. If a 90° turn would change whether the
+image fits, the Ubuntu package’s helper reads its oriented dimensions with
+Glycin, the image loader Mutter uses. This selects native centering or native
+proportional scaling without creating another image. The metadata query has a
+three-second timeout and accepts files up to 128 MiB.
 
 Crop requires writable `picture-options`. Fit also requires writable
 `color-shading-type` and `primary-color` for black padding. Both wallpaper URI
@@ -154,10 +155,8 @@ image; a crash or cancellation is cleaned up on a later Fit application.
 Panora manages regular PNGs named with a lowercase SHA-256 lookup key and
 digest separated by a hyphen, older single-digest PNGs, and its
 `.fit-<digits>.png` temporary files. Cleanup removes stale temporary files.
-Unknown files, directories, and symlinks stay outside the quota. Ubuntu GNOME
-uses a separate `gnome/` subdirectory and the same limits. Cleanup on GNOME
-checks both wallpaper URI slots before each removal so an interrupted apply
-can retain two backing files. Native placement skips Fit generation and cleanup.
+Unknown files, directories, and symlinks stay outside the quota. Crop and other
+backends skip Fit generation and cleanup.
 
 To protect the displayed image, cleanup resolves the native setter's
 `~/.local/state/omarchy/current/background` link, independently of `XDG_STATE_HOME`.

@@ -145,6 +145,7 @@ func inspectCapabilities(ctx context.Context, name string, options []Selection, 
 			result.Geometry = Geometry{State: "unavailable", Displays: []DisplayGeometry{}, Failure: capabilityFailure("geometry_unavailable", "could not detect GNOME display geometry", err)}
 		}
 		_, fitLayout := gnomeFitDisplay(result.Geometry)
+		_, helperErr := gnomeSizeHelper()
 		settingsCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
 		crop := writableGNOMESettings(settingsCtx, "picture-options") == nil
 		fitReason := ""
@@ -155,6 +156,8 @@ func inspectCapabilities(ctx context.Context, name string, options []Selection, 
 			fitReason = cropReason
 		case !fitLayout:
 			fitReason = gnomeFitLayout
+		case helperErr != nil:
+			fitReason = helperErr.Error()
 		case writableGNOMESettings(settingsCtx, "color-shading-type", "primary-color") != nil:
 			fitReason = "GNOME background shading and primary color must be writable for black padding"
 		}

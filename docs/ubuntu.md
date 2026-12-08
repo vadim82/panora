@@ -135,7 +135,7 @@ writable light and dark wallpaper settings.
 Use an Ubuntu 26.04 amd64 build environment with the Go, Node, and Corepack
 versions pinned by the repository. Install `build-essential`, `git`,
 `pkg-config`, `libgtk-3-dev`, `libwebkit2gtk-4.1-dev`,
-`desktop-file-utils`, `dpkg-dev`, and `libglib2.0-bin`.
+`libglycin-2-dev`, `desktop-file-utils`, `dpkg-dev`, and `libglib2.0-bin`.
 
 ```sh
 packaging/ubuntu/build-release 0.0.0 "$PWD/build/ubuntu-release"
@@ -144,3 +144,16 @@ packaging/ubuntu/build-release 0.0.0 "$PWD/build/ubuntu-release"
 The build produces a .deb, SHA-256 file, and source revision receipt.
 Use the [installed validation guide](installed-release-checklist.md#headless-ubuntu-guest)
 to verify a package in a guest before publishing.
+
+For a direct CLI build, compile the GNOME Fit helper and put it on PATH:
+
+```sh
+mkdir -p build
+cc -O2 integrations/gnome/still/image-size.c -o build/panora-gnome-image-size \
+    $(pkg-config --cflags --libs glycin-2 gio-unix-2.0)
+export PATH="$PWD/build:$PATH"
+mise exec -- go test ./internal/desktop -run TestGNOMEGlycinOrientation -count=1
+```
+
+The installed package supplies this helper under `/usr/lib/panora/`. A direct
+build without it offers Automatic and Crop.

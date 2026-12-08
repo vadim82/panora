@@ -285,7 +285,7 @@ it immediately and evicts eligible older copies. The current and pending
 images and any active cache reads stay protected. On GNOME, the stills in the
 light and dark wallpaper settings also stay protected while a video plays or
 the extension is disabled. Shared content counts once per file. History,
-original images, and the separate Fit render caches are outside this cleanup.
+original images, and the separate Omarchy Fit cache are outside this cleanup.
 
 Protected files can exceed the saved budget. Panora can reuse the accepted
 wallpaper's verified cache copy while it remains protected. Increase the budget
@@ -443,7 +443,7 @@ path, and **Configuration file** opens its active TOML file.
 | Linux startup registration | `~/.config/systemd/user/graphical-session.target.wants/panora.service` by default, activates `/usr/lib/systemd/user/panora.service` | Not applicable |
 | macOS startup registration | Not applicable | `~/Library/LaunchAgents/org.panora.service.plist`; owned by the installed app lifecycle layer |
 | macOS service logs | Optional `serve --log-file` path | `~/Library/Logs/Panora/service.log` and `service.log.1`, at most 1 MiB each |
-| Prepared Fit images | `$XDG_CACHE_HOME/panora/rendered/`, or `~/.cache/panora/rendered/`. GNOME uses its `gnome/` subdirectory. | Native macOS rendering needs no prepared-image cache |
+| Prepared Omarchy Fit images | `$XDG_CACHE_HOME/panora/rendered/`, or `~/.cache/panora/rendered/` | Native macOS rendering needs no prepared-image cache |
 
 Login registration is separate from TOML and SQLite. Start at login is optional
 and initially off. The app lifecycle layer serializes changes with `appservice.lock`

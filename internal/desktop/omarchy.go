@@ -93,12 +93,22 @@ func (OmarchyBackend) SetWallpaperWithPreparation(ctx, preparation context.Conte
 		if err != nil {
 			return err
 		}
-		var release func()
-		path, release, err = prepareLockedFit(preparation, dir, path, target.Width, target.Height, options.Upscale, currentOmarchyBackground)
+		release, err := filelock.Acquire(preparation, filepath.Join(dir, ".lock"))
+		if err != nil {
+			return fmt.Errorf("lock Fit cache: %w", err)
+		}
+		defer release()
+		source := path
+		if err := pruneFitCache(preparation, dir, fitCacheMaxFiles, fitCacheMaxBytes, source); err != nil {
+			return err
+		}
+		path, err = prepareContainedImage(preparation, path, target.Width, target.Height, options.Upscale)
 		if err != nil {
 			return err
 		}
-		defer release()
+		if err := pruneFitCache(preparation, dir, fitCacheMaxFiles, fitCacheMaxBytes, source, path); err != nil {
+			return err
+		}
 		// A topology change during decoding/scaling invalidates the global canvas.
 		current, err := omarchyFitTarget(preparation)
 		if err != nil {

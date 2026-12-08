@@ -185,8 +185,8 @@ and platform-specific dependencies behind the adapter boundary.
    from this selection attempt and give another provider a turn when possible.
    Shuffle all images tries other distinct images before choosing a different
    membership of a failed image.
-5. Check backend readiness, validate presentation options and complete any
-   Omarchy Fit preparation. Commit the pending intent at the dispatch boundary
+5. Check backend readiness, validate presentation options and finish Omarchy Fit rendering
+   or GNOME placement checks. Commit the pending intent at the dispatch boundary
    and send the desktop command.
    On success, atomically update history/cursor/last-action and clear the intent.
    This restarts the service's single rotation interval.
@@ -225,7 +225,7 @@ accepted history, the desktop and the rotation schedule alone.
 
 The native window keeps one unapplied navigation destination. The service
 cancels matching preparation up to the dispatch boundary, including Omarchy
-Fit preparation. It serializes dispatched writes and advances history only
+Fit rendering and GNOME placement checks. It serializes dispatched writes and advances history only
 after acknowledgement. A dispatch failure or lost acknowledgement preserves
 the existing uncertain intent and clears the window's queued destination.
 

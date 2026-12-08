@@ -108,7 +108,7 @@ func TestPrepareContainedImageCacheAndOriginal(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	first, err := prepareTestContainedImage(context.Background(), path, 8, 4, false)
+	first, err := prepareContainedImage(context.Background(), path, 8, 4, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -120,7 +120,7 @@ func TestPrepareContainedImageCacheAndOriginal(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	second, err := prepareTestContainedImage(context.Background(), path, 8, 4, false)
+	second, err := prepareContainedImage(context.Background(), path, 8, 4, false)
 	if err != nil || first != second || !filepath.IsAbs(first) || first == path {
 		t.Fatalf("paths = %q, %q, error = %v", first, second, err)
 	}
@@ -154,7 +154,7 @@ func TestPrepareContainedImageCacheAndOriginal(t *testing.T) {
 	if err := os.WriteFile(first, damaged, 0600); err != nil {
 		t.Fatal(err)
 	}
-	repaired, err := prepareTestContainedImage(t.Context(), path, 8, 4, false)
+	repaired, err := prepareContainedImage(t.Context(), path, 8, 4, false)
 	if err != nil || repaired != first {
 		t.Fatalf("repair = %q, %v", repaired, err)
 	}
@@ -164,12 +164,12 @@ func TestPrepareContainedImageCacheAndOriginal(t *testing.T) {
 	}
 	// Replacing a diagnostic input at the same path or changing the render
 	// settings cannot reuse an earlier rendering.
-	upscaled, err := prepareTestContainedImage(t.Context(), path, 8, 4, true)
+	upscaled, err := prepareContainedImage(t.Context(), path, 8, 4, true)
 	if err != nil || upscaled == first {
 		t.Fatalf("upscaled render = %q, %v", upscaled, err)
 	}
 	writeTestImage(t, path, 3, 1)
-	changed, err := prepareTestContainedImage(t.Context(), path, 8, 4, false)
+	changed, err := prepareContainedImage(t.Context(), path, 8, 4, false)
 	if err != nil || changed == first {
 		t.Fatalf("changed input render = %q, %v", changed, err)
 	}
@@ -218,7 +218,7 @@ func TestFitEncodingPreservesDecodedPixels(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			result, err := prepareTestContainedImage(context.Background(), path, tt.width, tt.height, tt.upscale)
+			result, err := prepareContainedImage(context.Background(), path, tt.width, tt.height, tt.upscale)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -259,12 +259,12 @@ func TestFitRejectsPartialImageAndCancellation(t *testing.T) {
 	if _, _, err := image.DecodeConfig(bytes.NewReader(data[:33])); err != nil {
 		t.Fatalf("fixture must have a valid header: %v", err)
 	}
-	if _, err := prepareTestContainedImage(context.Background(), path, 8, 4, false); err == nil {
+	if _, err := prepareContainedImage(context.Background(), path, 8, 4, false); err == nil {
 		t.Fatal("partial image accepted")
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if _, err := prepareTestContainedImage(ctx, path, 8, 4, false); !errors.Is(err, context.Canceled) {
+	if _, err := prepareContainedImage(ctx, path, 8, 4, false); !errors.Is(err, context.Canceled) {
 		t.Fatalf("got %v, want cancellation", err)
 	}
 }
@@ -283,7 +283,7 @@ func TestFitRejectsOversizedSourceBeforeDecode(t *testing.T) {
 	if err := os.WriteFile(path, data, 0600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := prepareTestContainedImage(context.Background(), path, 8, 4, false); err == nil || !strings.Contains(err.Error(), "Fit source: dimensions") {
+	if _, err := prepareContainedImage(context.Background(), path, 8, 4, false); err == nil || !strings.Contains(err.Error(), "Fit source: dimensions") {
 		t.Fatalf("got %v, want source pixel-limit error before full decoding", err)
 	}
 }
@@ -300,7 +300,7 @@ func TestFitJPEGAndFailedPublicationCleanup(t *testing.T) {
 	if err != nil || closeErr != nil {
 		t.Fatalf("encode JPEG: %v; close: %v", err, closeErr)
 	}
-	result, err := prepareTestContainedImage(context.Background(), path, 8, 4, false)
+	result, err := prepareContainedImage(context.Background(), path, 8, 4, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -310,19 +310,11 @@ func TestFitJPEGAndFailedPublicationCleanup(t *testing.T) {
 	if err := os.Mkdir(result, 0700); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := prepareTestContainedImage(context.Background(), path, 8, 4, false); err == nil || !strings.Contains(err.Error(), "publish Fit image") {
+	if _, err := prepareContainedImage(context.Background(), path, 8, 4, false); err == nil || !strings.Contains(err.Error(), "publish Fit image") {
 		t.Fatalf("got %v, want publication error", err)
 	}
 	entries, err := os.ReadDir(filepath.Dir(result))
 	if err != nil || len(entries) != 1 || !entries[0].IsDir() {
 		t.Fatalf("partial image left behind: entries=%v, error=%v", entries, err)
 	}
-}
-
-func prepareTestContainedImage(ctx context.Context, path string, width, height int, upscale bool) (string, error) {
-	dir, err := fitCacheDirectory()
-	if err != nil {
-		return "", err
-	}
-	return prepareContainedImage(ctx, dir, path, width, height, upscale)
 }
