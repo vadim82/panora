@@ -16,9 +16,12 @@ import (
 )
 
 const (
-	indicatorName = "io.github.vadim82.panora.Indicator"
-	watcherName   = "org.kde.StatusNotifierWatcher"
-	watcherPath   = dbus.ObjectPath("/StatusNotifierWatcher")
+	indicatorName       = "io.github.vadim82.panora.Indicator"
+	watcherName         = "org.kde.StatusNotifierWatcher"
+	watcherPath         = dbus.ObjectPath("/StatusNotifierWatcher")
+	watcherOwnerChanged = "org.freedesktop.DBus.NameOwnerChanged"
+	openPollInterval    = 2 * time.Second
+	maxRegisterDelay    = 30 * time.Second
 )
 
 func main() {
@@ -96,32 +99,58 @@ func observe(ctx context.Context, bus *dbus.Conn, menu *playbackMenu) error {
 	if err != nil {
 		return fmt.Errorf("watch AppIndicator availability: %w", err)
 	}
-	ticker := time.NewTicker(2 * time.Second)
+	ticker := time.NewTicker(openPollInterval)
 	defer ticker.Stop()
-	var registered string
-	for {
-		owner := watcherOwner(ctx, bus)
-		if owner == "" {
-			registered = ""
-			menu.publish("", control.Status{})
-		} else {
-			status := menu.status()
-			if status.InstanceID != "" && status.InstanceID != menu.instance {
-				return errors.New("the indicator's Panora service was replaced")
-			}
-			menu.publish(owner, status)
-			if registered != owner {
-				registration, cancel := context.WithTimeout(ctx, 3*time.Second)
-				// GNOME keys a path registration by the sender's unique name.
-				// A restart can register before the previous item is retired.
-				err := bus.Object(owner, watcherPath).CallWithContext(registration,
-					watcherName+".RegisterStatusNotifierItem", dbus.FlagNoAutoStart, string(itemPath)).Err
-				cancel()
-				if err == nil {
-					registered = owner
-				}
-			}
+	ticker.Stop()
+	var owner string
+	var openPoll, retry <-chan time.Time
+	var registering <-chan *dbus.Call
+	var cancelRegistration context.CancelFunc
+	registerDelay := time.Second
+	stopRegistration := func() {
+		if cancelRegistration != nil {
+			cancelRegistration()
+			cancelRegistration = nil
 		}
+		registering = nil
+	}
+	defer stopRegistration()
+	register := func() {
+		registration, cancel := context.WithTimeout(ctx, 3*time.Second)
+		cancelRegistration = cancel
+		// GNOME keys a path registration by the sender's unique name. A restart
+		// can register before the previous item is retired.
+		registering = bus.Object(owner, watcherPath).GoWithContext(registration,
+			watcherName+".RegisterStatusNotifierItem", dbus.FlagNoAutoStart, nil, string(itemPath)).Done
+	}
+	refresh := func() (bool, error) {
+		status := menu.status()
+		changed := menu.publish(owner, status)
+		if status.InstanceID != "" && status.InstanceID != menu.instance {
+			return changed, errors.New("the indicator's Panora service was replaced")
+		}
+		return changed, nil
+	}
+	setWatcher := func(next string) error {
+		stopRegistration()
+		ticker.Stop()
+		openPoll, retry, owner = nil, nil, next
+		registerDelay = time.Second
+		menu.token.Store(nil)
+		menu.publish("", control.Status{})
+		if owner == "" {
+			return nil
+		}
+		if _, err := refresh(); err != nil {
+			return err
+		}
+		register()
+		return nil
+	}
+	if err := setWatcher(watcherOwner(ctx, bus)); err != nil {
+		return err
+	}
+	for {
 		select {
 		case <-ctx.Done():
 			return nil
@@ -131,15 +160,58 @@ func observe(ctx context.Context, bus *dbus.Conn, menu *playbackMenu) error {
 			if !open {
 				return nil
 			}
-			// GNOME can disable and re-enable the extension on the same bus
-			// connection. A watcher can lose and regain the same unique owner.
-			if change.Name == "org.freedesktop.DBus.NameOwnerChanged" && len(change.Body) == 3 && change.Body[0] == watcherName {
-				if change.Body[1] == registered {
-					registered = ""
+			if change.Sender != "org.freedesktop.DBus" || change.Name != watcherOwnerChanged || len(change.Body) != 3 || change.Body[0] != watcherName {
+				continue
+			}
+			// Look up the current owner in case signals queued during startup or a
+			// rapid restart. A release can invalidate a same-connection registration.
+			next := watcherOwner(ctx, bus)
+			if next != owner || change.Body[1] == owner {
+				if err := setWatcher(next); err != nil {
+					return err
 				}
 			}
-		case <-ticker.C:
+		case call := <-registering:
+			stopRegistration()
+			if call.Err != nil {
+				retry = time.After(registerDelay)
+				registerDelay = min(2*registerDelay, maxRegisterDelay)
+			}
+		case <-retry:
+			retry = nil
+			register()
+		case event := <-menu.events:
+			if string(event.sender) != owner || event.ctx.Err() != nil {
+				event.result <- false
+				continue
+			}
+			var changed bool
+			switch event.kind {
+			case "opened":
+				ticker.Reset(openPollInterval)
+				openPoll = ticker.C
+			case "closed":
+				ticker.Stop()
+				openPoll = nil
+			case "about-to-show":
+				var err error
+				changed, err = refresh()
+				if err != nil {
+					event.result <- changed
+					return err
+				}
+			}
+			event.result <- changed
+		case <-openPoll:
+			if _, err := refresh(); err != nil {
+				return err
+			}
 		case <-menu.refresh:
+			if openPoll != nil {
+				if _, err := refresh(); err != nil {
+					return err
+				}
+			}
 		}
 	}
 }

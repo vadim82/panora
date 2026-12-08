@@ -81,9 +81,11 @@ the extension or stopping the service reveals the last GNOME still wallpaper.
 
 While Panora’s packaged service is running, choose the Panora icon in the GNOME
 top panel to see the rotation state, go to the next or previous wallpaper,
-pause or resume rotation, or open the Panora window. The controls stay available
-after you close the window and return when the service restarts. If Panora
-reports invalid settings, you can still pause rotation while you repair them.
+pause or resume rotation, or open the Panora window. The menu refreshes when you
+open it so changes from the window or CLI are reflected. The controls stay
+available after you close the window and return when the service restarts.
+If Panora reports invalid settings, you can still pause rotation while you
+repair them.
 
 The icon uses Ubuntu’s **Ubuntu AppIndicators** GNOME Shell extension. When the
 extension is disabled or unavailable, use the Panora launcher or CLI. Rotation
