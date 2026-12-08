@@ -1,11 +1,15 @@
 package playback
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"image"
+	"image/png"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"runtime"
 	"testing"
 	"time"
 
@@ -84,5 +88,64 @@ func TestPlaybackUsesAdapterVideoCapability(t *testing.T) {
 	var playbackErr *Error
 	if !errors.As(err, &playbackErr) || still.calls != 0 || service.state.Pending != nil {
 		t.Fatalf("still-only adapter dispatched a clip: %v", err)
+	}
+}
+
+func TestRotatedVideoMatchesPortraitMonitorAndPreviewsUpright(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("exercises the Linux FFmpeg inspector")
+	}
+	for _, tool := range []string{"ffmpeg", "ffprobe"} {
+		if _, err := exec.LookPath(tool); err != nil {
+			t.Skip(tool + " is unavailable")
+		}
+	}
+	root, err := filepath.Abs("../../testdata/video")
+	if err != nil {
+		t.Fatal(err)
+	}
+	display := desktop.DisplayGeometry{Width: 810, Height: 1080, Scale: 1}
+	backend := &videoTestBackend{available: true}
+	service := openTestService(t, Request{
+		ConfigPath: writeNextConfig(t, root), StatePath: filepath.Join(t.TempDir(), "state.db"),
+		CachePath: t.TempDir(), Source: local.Provider{},
+		InspectCapabilities: func(context.Context, string) (desktop.Capabilities, error) {
+			return desktop.Capabilities{State: "ready", Geometry: desktop.Geometry{
+				State: "known", Displays: []desktop.DisplayGeometry{display},
+			}}, nil
+		},
+	}, func(context.Context) (desktop.WallpaperBackend, error) { return backend, nil }, time.Hour, true)
+	before := settings(t, service)
+	if _, err := service.UpdateConfiguration(t.Context(), UpdateConfigurationRequest{
+		Revision: before.Revision, Ratio: configValue("monitor"),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	refreshForTest(t, service)
+	act(t, service, "next")
+	history, err := service.History(t.Context(), "", 1)
+	if err != nil || len(history.Entries) != 1 {
+		t.Fatalf("portrait video history: %+v, %v", history, err)
+	}
+	entry := history.Entries[0]
+	if entry.Dimensions == nil || entry.Dimensions.Width != 180 || entry.Dimensions.Height != 240 {
+		t.Fatalf("unexpected display dimensions: %+v", entry.Dimensions)
+	}
+	preview, err := service.Preview(t.Context(), entry.ImageID)
+	if err != nil || !preview.Available || preview.Width != 180 || preview.Height != 240 {
+		t.Fatalf("unexpected portrait poster %dx%d: %v", preview.Width, preview.Height, err)
+	}
+	pixels, err := png.Decode(bytes.NewReader(preview.Data))
+	if err != nil {
+		t.Fatal(err)
+	}
+	topR, _, topB, _ := pixels.At(90, 60).RGBA()
+	bottomR, _, bottomB, _ := pixels.At(90, 180).RGBA()
+	if topR >= topB || bottomB >= bottomR {
+		t.Fatal("expected the coded blue right half above the red left half after rotation")
+	}
+	display.Width, display.Height = display.Height, display.Width
+	if _, err := service.ReplayHistory(t.Context(), entry.ID); err == nil || backend.calls != 1 {
+		t.Fatal("landscape monitor accepted the portrait clip")
 	}
 }

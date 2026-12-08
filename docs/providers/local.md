@@ -5,7 +5,9 @@ Local folders support JPEG, PNG and static WebP. On macOS, Omarchy, and Ubuntu w
 support MP4s with one H.264 video track and no audio. Panora checks the video
 against the folder’s resolution and aspect-ratio rules. Videos loop on the
 desktop and show a still frame in Cover Flow and History. macOS uses
-AVFoundation for inspection and frame extraction. Linux uses FFmpeg.
+AVFoundation for inspection and frame extraction. On Linux, FFmpeg honors the
+track’s rotation in posters. Resolution and shape rules use the displayed
+width and height after correcting non-square pixels and applying rotation.
 
 ## Settings
 

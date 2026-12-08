@@ -101,8 +101,15 @@ func (c *Cache) Reuse(ctx context.Context, result Result, protected ...string) (
 	if n != result.Bytes {
 		return Result{}, fmt.Errorf("cached image size differs from validated metadata")
 	}
-	// A verified video hash identifies the same bytes inspected at publication.
-	if !localfiles.IsMP4(result.Path) {
+	// Refresh Linux video records written before display orientation and
+	// sample aspect ratio were accounted for in the catalog.
+	if localfiles.IsMP4(result.Path) && c.options.InspectVideo == nil {
+		dimensions, err := probeMP4(ctx, f)
+		if err != nil {
+			return Result{}, err
+		}
+		result.Width, result.Height = dimensions.X, dimensions.Y
+	} else if !localfiles.IsMP4(result.Path) {
 		config, format, err := inspectImage(ctx, f, n)
 		if err != nil {
 			return Result{}, err

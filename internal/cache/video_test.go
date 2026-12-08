@@ -74,3 +74,36 @@ func TestLocalMP4PosterSurvivesCacheRestartAndRejectsChangedBytes(t *testing.T) 
 		t.Fatalf("poster after content changed: %v", err)
 	}
 }
+
+func TestLegacyVideoRecordUsesDisplayDimensionsOnPreviewAndReuse(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("requires Linux FFmpeg")
+	}
+	for _, tool := range []string{"ffmpeg", "ffprobe"} {
+		if _, err := exec.LookPath(tool); err != nil {
+			t.Skip(tool + " is unavailable")
+		}
+	}
+	c, err := New(Options{Dir: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	path, err := filepath.Abs("../../testdata/video/portrait.mp4")
+	if err != nil {
+		t.Fatal(err)
+	}
+	video, err := c.MaterializeLocalVideo(t.Context(), source.Content{Kind: "local", MediaKind: "image", Path: path})
+	if err != nil {
+		t.Fatal(err)
+	}
+	video.Width, video.Height = 320, 180
+	poster, err := c.Preview(t.Context(), video)
+	if err != nil || poster.Width != 180 || poster.Height != 240 {
+		t.Fatalf("legacy record preview: %dx%d, %v", poster.Width, poster.Height, err)
+	}
+	record, err := c.Reuse(t.Context(), video)
+	if err != nil || record.Width != 180 || record.Height != 240 {
+		t.Fatalf("legacy record reuse: %+v, %v", record, err)
+	}
+}
