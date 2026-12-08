@@ -36,6 +36,14 @@ type playbackMenu struct {
 	opening  atomic.Bool
 	token    atomic.Pointer[activationToken]
 	refresh  chan struct{}
+	events   chan menuEvent
+}
+
+type menuEvent struct {
+	ctx    context.Context
+	sender dbus.Sender
+	kind   string
+	result chan bool
 }
 
 type menuView struct {
@@ -50,7 +58,8 @@ type playbackState struct {
 }
 
 func newPlaybackMenu(ctx context.Context, bus *dbus.Conn, socket, instance string, open func(context.Context, string) error) *playbackMenu {
-	menu := &playbackMenu{ctx: ctx, bus: bus, socket: socket, instance: instance, open: open, refresh: make(chan struct{}, 1)}
+	menu := &playbackMenu{ctx: ctx, bus: bus, socket: socket, instance: instance, open: open,
+		refresh: make(chan struct{}, 1), events: make(chan menuEvent)}
 	menu.view.Store(&menuView{state: projectStatus(control.Status{}, instance, false)})
 	return menu
 }
@@ -106,11 +115,11 @@ func (menu *playbackMenu) status() control.Status {
 
 // Only the observer publishes views. D-Bus readers get a complete immutable
 // view, and clicks recheck the current service before sending an action.
-func (menu *playbackMenu) publish(owner string, status control.Status) {
+func (menu *playbackMenu) publish(owner string, status control.Status) bool {
 	view := menu.view.Load()
 	state := projectStatus(status, menu.instance, menu.busy.Load())
 	if state == view.state && owner == view.owner {
-		return
+		return false
 	}
 	updated := &menuView{owner: owner, state: state}
 	menu.view.Store(updated)
@@ -120,7 +129,9 @@ func (menu *playbackMenu) publish(owner string, status control.Status) {
 			rows = append(rows, updated.row(id, nil))
 		}
 		_ = menu.bus.Emit(menuPath, menuInterface+".ItemsPropertiesUpdated", rows, []removedProperties{})
+		return true
 	}
+	return false
 }
 
 func (menu *playbackMenu) requestRefresh() {
@@ -132,7 +143,14 @@ func (menu *playbackMenu) requestRefresh() {
 
 func (menu *playbackMenu) Event(sender dbus.Sender, id int32, event string, _ dbus.Variant, _ uint32) *dbus.Error {
 	view := menu.view.Load()
-	if event != "clicked" || view.owner == "" || string(sender) != view.owner || menu.ctx.Err() != nil {
+	if view.owner == "" || string(sender) != view.owner || menu.ctx.Err() != nil {
+		return nil
+	}
+	if id == rowRoot && (event == "opened" || event == "closed") {
+		menu.lifecycle(sender, event)
+		return nil
+	}
+	if event != "clicked" {
 		return nil
 	}
 	token := menu.token.Swap(nil)
@@ -160,7 +178,7 @@ func (menu *playbackMenu) Event(sender dbus.Sender, id int32, event string, _ db
 		menu.requestRefresh()
 	}()
 	status := menu.status()
-	if projectStatus(status, menu.instance, false).action(id) != action {
+	if menu.view.Load().owner != view.owner || projectStatus(status, menu.instance, false).action(id) != action {
 		return nil
 	}
 	ctx, cancel := context.WithTimeout(menu.ctx, 28*time.Second)
@@ -169,6 +187,23 @@ func (menu *playbackMenu) Event(sender dbus.Sender, id int32, event string, _ db
 		return failed("Could not confirm the Panora action")
 	}
 	return nil
+}
+
+func (menu *playbackMenu) lifecycle(sender dbus.Sender, kind string) bool {
+	ctx, cancel := context.WithTimeout(menu.ctx, 2*time.Second)
+	defer cancel()
+	event := menuEvent{ctx: ctx, sender: sender, kind: kind, result: make(chan bool, 1)}
+	select {
+	case menu.events <- event:
+	case <-ctx.Done():
+		return false
+	}
+	select {
+	case changed := <-event.result:
+		return changed
+	case <-ctx.Done():
+		return false
+	}
 }
 
 func failed(message string) *dbus.Error { return dbus.MakeFailedError(errors.New(message)) }
@@ -268,4 +303,9 @@ func (menu *playbackMenu) GetProperty(id int32, name string) (dbus.Variant, *dbu
 	return dbus.Variant{}, failed("Unknown Panora menu property")
 }
 
-func (*playbackMenu) AboutToShow(int32) (bool, *dbus.Error) { return false, nil }
+func (menu *playbackMenu) AboutToShow(sender dbus.Sender, id int32) (bool, *dbus.Error) {
+	if owner := menu.view.Load().owner; id != rowRoot || owner == "" || string(sender) != owner {
+		return false, nil
+	}
+	return menu.lifecycle(sender, "about-to-show"), nil
+}

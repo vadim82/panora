@@ -133,6 +133,10 @@ func TestPanelUsesReadOnlyStatusAndGuardsExplicitActions(t *testing.T) {
 		requests.Add(1)
 		switch {
 		case r.Method == http.MethodGet && r.URL.Path == "/v1/status":
+		case r.Method == http.MethodPost && r.URL.RawQuery == "" && r.URL.Path == "/v1/actions/pause":
+			paused.Store(true)
+		case r.Method == http.MethodPost && r.URL.RawQuery == "" && r.URL.Path == "/v1/actions/resume":
+			paused.Store(false)
 		case r.Method == http.MethodPost && r.URL.RawQuery == "instance=reviewed" && r.URL.Path == "/v1/actions/pause/for-instance":
 			posts.Add(1)
 			paused.Store(true)
@@ -217,7 +221,7 @@ func TestPanelUsesReadOnlyStatusAndGuardsExplicitActions(t *testing.T) {
 		t.Fatalf("unexpected StatusNotifierItem properties: %+v", item)
 	}
 
-	clicked := func(sender *dbus.Conn, id int32, event string) {
+	sendEvent := func(sender *dbus.Conn, id int32, event string) {
 		t.Helper()
 		err := sender.Object(indicatorName, menuPath).CallWithContext(ctx, menuInterface+".Event", 0,
 			id, event, dbus.MakeVariant(int32(0)), uint32(0)).Err
@@ -225,44 +229,105 @@ func TestPanelUsesReadOnlyStatusAndGuardsExplicitActions(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	clicked(unrelated, rowNext, "clicked")
-	clicked(watcher, rowNext, "hovered")
-	clicked(watcher, rowPrevious, "clicked")
-	clicked(watcher, rowResume, "clicked")
+	show := func(sender *dbus.Conn, id int32) bool {
+		t.Helper()
+		var changed bool
+		if err := sender.Object(indicatorName, menuPath).CallWithContext(ctx,
+			menuInterface+".AboutToShow", 0, id).Store(&changed); err != nil {
+			t.Fatal(err)
+		}
+		return changed
+	}
+	checkRotation := func(sender *dbus.Conn, paused bool) {
+		t.Helper()
+		var rows []menuRow
+		if err := sender.Object(indicatorName, menuPath).CallWithContext(ctx, menuInterface+".GetGroupProperties", 0,
+			[]int32{rowState, rowPause, rowResume}, []string{"label", "visible", "enabled"}).Store(&rows); err != nil {
+			t.Fatal(err)
+		}
+		label := "Rotation running"
+		if paused {
+			label = "Rotation paused"
+		}
+		if len(rows) != 3 || rows[0].Properties["label"].Value() != label ||
+			rows[1].Properties["visible"].Value() != !paused || rows[2].Properties["visible"].Value() != paused ||
+			rows[1].Properties["enabled"].Value() != !paused || rows[2].Properties["enabled"].Value() != paused {
+			t.Fatalf("expected %q and the matching action: %+v", label, rows)
+		}
+	}
+	externalAction := func(action string) {
+		t.Helper()
+		if _, err := control.Request(ctx, path, action); err != nil {
+			t.Fatal(err)
+		}
+	}
+	checkRotation(watcher, false)
+	before := requests.Load()
+	if show(unrelated, rowRoot) || show(watcher, rowNext) || requests.Load() != before {
+		t.Fatal("an unrelated caller or non-submenu row refreshed playback")
+	}
+	for _, pause := range []bool{true, false, true, false} {
+		if pause {
+			externalAction("pause")
+		} else {
+			externalAction("resume")
+		}
+		sendEvent(watcher, rowRoot, "opened")
+		if !show(watcher, rowRoot) {
+			t.Fatalf("AboutToShow did not publish the new paused=%v state", pause)
+		}
+		checkRotation(watcher, pause)
+		sendEvent(watcher, rowRoot, "closed")
+	}
+	before = requests.Load()
+	timer := time.NewTimer(openPollInterval + 100*time.Millisecond)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		t.Fatal("timed out checking idle requests")
+	case <-timer.C:
+	}
+	if requests.Load() != before {
+		t.Fatalf("closed panel read the private socket: %d requests", requests.Load()-before)
+	}
+
+	sendEvent(unrelated, rowNext, "clicked")
+	sendEvent(watcher, rowNext, "hovered")
+	sendEvent(watcher, rowPrevious, "clicked")
+	sendEvent(watcher, rowResume, "clicked")
 	for sender, token := range map[*dbus.Conn]string{watcher: "on-click", unrelated: "ignore"} {
 		if err := sender.Object(indicatorName, itemPath).CallWithContext(ctx,
 			itemInterface+".ProvideXdgActivationToken", 0, token).Err; err != nil {
 			t.Fatal(err)
 		}
 	}
-	clicked(watcher, rowOpen, "clicked")
-	clicked(watcher, rowOpen, "clicked")
+	sendEvent(watcher, rowOpen, "clicked")
+	sendEvent(watcher, rowOpen, "clicked")
 	if posts.Load() != 0 || len(opens) != 2 || <-opens != "on-click" || <-opens != "" {
 		t.Fatalf("unexpected dispatch or activation token after read-only events: actions=%d", posts.Load())
 	}
-	clicked(watcher, rowPause, "clicked")
-	clicked(watcher, rowPause, "clicked")
+	externalAction("pause")
+	// Verify the live check still blocks a click on a previously advertised row.
+	sendEvent(watcher, rowPause, "clicked")
+	if posts.Load() != 0 {
+		t.Fatal("a stale Pause row dispatched an action")
+	}
+	externalAction("resume")
+	sendEvent(watcher, rowPause, "clicked")
+	sendEvent(watcher, rowPause, "clicked")
 	if posts.Load() != 1 || !paused.Load() {
 		t.Fatalf("expected one guarded pause call, got %d", posts.Load())
 	}
 
-	// The GNOME extension can relinquish its name and reclaim it on the same
-	// connection between status polls.
+	// The GNOME extension can relinquish its name and reclaim it on the same connection.
 	if reply, err := watcher.ReleaseName(watcherName); err != nil || reply != dbus.ReleaseNameReplyReleased {
 		t.Fatalf("release test watcher: %v, %v", reply, err)
 	}
 	register(watcher, registrations)
+	checkRotation(watcher, true)
 	watcher.Close()
 	replacement, _ := attach()
-	var rows []menuRow
-	if err := replacement.Object(indicatorName, menuPath).CallWithContext(ctx, menuInterface+".GetGroupProperties", 0,
-		[]int32{rowState, rowPause, rowResume}, []string{"label", "visible"}).Store(&rows); err != nil {
-		t.Fatal(err)
-	}
-	if len(rows) != 3 || rows[0].Properties["label"].Value() != "Rotation paused" ||
-		rows[1].Properties["visible"].Value() != false || rows[2].Properties["visible"].Value() != true {
-		t.Fatalf("replacement watcher did not receive paused state: %+v", rows)
-	}
+	checkRotation(replacement, true)
 }
 
 func servePanelControl(t *testing.T, handler http.Handler) string {
