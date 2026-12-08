@@ -60,10 +60,12 @@ Automatic wallpaper change uses the native crop for the new layout.
 ## GNOME on Ubuntu
 
 Panora checks for GNOME Shell on the session bus and checks whether both
-wallpaper settings are writable. It sets and reads back `picture-uri` and
-`picture-uri-dark` for the same cached still image. A failed or unconfirmed
-write uses the existing uncertain-apply recovery. Panora rejects unsupported
-[placement options](fit.md#gnome-and-noctalia) before saving a playback intent.
+wallpaper URI slots are writable. Automatic keeps GNOME’s native placement.
+Crop fills each output, and Fit centers the whole still on black on one
+unrotated output. Panora checks explicit placement settings and Fit geometry
+before recording an intent. It confirms the placement settings it writes and
+both light and dark URIs before accepting History. A failed or unconfirmed
+write uses uncertain-apply recovery. See [GNOME picture fit](fit.md#ubuntu-gnome).
 
 With the optional GNOME Shell 50 extension enabled, Wayland outputs share a
 looping silent H.264 MP4. The renderer decodes one stream and crops the frame
@@ -100,7 +102,7 @@ service as the window and CLI.
 ## Noctalia
 
 On Niri with Noctalia, Panora requests a global image through Noctalia IPC.
-See [placement options](fit.md#gnome-and-noctalia). An initial trial confirmed
+See [placement options](fit.md#noctalia). An initial trial confirmed
 one wallpaper change. Broader
 rotation, lifecycle and restoration still need an installed trial.
 

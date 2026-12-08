@@ -110,7 +110,7 @@ func containedImage(ctx context.Context, source image.Image, width, height int, 
 	return canvas, nil
 }
 
-func prepareContainedImage(ctx context.Context, path string, width, height int, upscale bool) (string, error) {
+func prepareContainedImage(ctx context.Context, dir, path string, width, height int, upscale bool) (string, error) {
 	if err := ctx.Err(); err != nil {
 		return "", err
 	}
@@ -121,10 +121,6 @@ func prepareContainedImage(ctx context.Context, path string, width, height int, 
 	defer f.Close()
 	if err := validateFitSize(width, height); err != nil {
 		return "", fmt.Errorf("Fit canvas: %w", err)
-	}
-	dir, err := fitCacheDirectory()
-	if err != nil {
-		return "", err
 	}
 	info, err := f.Stat()
 	if err != nil {

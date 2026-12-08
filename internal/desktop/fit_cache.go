@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/vadim82/panora/internal/filelock"
 	"github.com/vadim82/panora/internal/localfiles"
 )
 
@@ -96,18 +97,19 @@ func fitCacheDirectory() (string, error) {
 // The installed native setter uses this HOME-relative link, independently of
 // XDG_STATE_HOME. A missing link is a fresh desktop; an unreadable or dangling
 // existing link makes deletion unsafe, so cleanup must fail before application.
-func currentOmarchyBackground() (string, error) {
+func currentOmarchyBackground(context.Context) ([]string, error) {
 	home, err := os.UserHomeDir()
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	link := filepath.Join(home, ".local", "state", "omarchy", "current", "background")
 	if _, err := os.Lstat(link); errors.Is(err, os.ErrNotExist) {
-		return "", nil
+		return nil, nil
 	} else if err != nil {
-		return "", err
+		return nil, err
 	}
-	return filepath.EvalSymlinks(link)
+	path, err := filepath.EvalSymlinks(link)
+	return []string{path}, err
 }
 
 type fitCacheEntry struct {
@@ -117,10 +119,32 @@ type fitCacheEntry struct {
 	temporary bool
 }
 
+// prepareLockedFit keeps the cache lock through the caller's desktop dispatch.
+// Each desktop has its own directory and supplies its current backing paths.
+func prepareLockedFit(ctx context.Context, dir, path string, width, height int, upscale bool, current func(context.Context) ([]string, error)) (string, func(), error) {
+	release, err := filelock.Acquire(ctx, filepath.Join(dir, ".lock"))
+	if err != nil {
+		return "", nil, fmt.Errorf("lock Fit cache: %w", err)
+	}
+	if err := pruneFitCache(ctx, dir, fitCacheMaxFiles, fitCacheMaxBytes, current, path); err != nil {
+		release()
+		return "", nil, err
+	}
+	rendered, err := prepareContainedImage(ctx, dir, path, width, height, upscale)
+	if err == nil {
+		err = pruneFitCache(ctx, dir, fitCacheMaxFiles, fitCacheMaxBytes, current, path, rendered)
+	}
+	if err != nil {
+		release()
+		return "", nil, err
+	}
+	return rendered, release, nil
+}
+
 // Caller holds the cache process lock through preparation and application.
 // Only regular Panora-named artifacts are eligible; originals, symlinks,
 // directories, unknown files, and protected paths are never deleted.
-func pruneFitCache(ctx context.Context, dir string, maxFiles int, maxBytes int64, protected ...string) error {
+func pruneFitCache(ctx context.Context, dir string, maxFiles int, maxBytes int64, current func(context.Context) ([]string, error), protected ...string) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -129,23 +153,26 @@ func pruneFitCache(ctx context.Context, dir string, maxFiles int, maxBytes int64
 		return fmt.Errorf("resolve Fit cache: %w", err)
 	}
 	keep := make(map[string]bool)
-	for _, path := range protected {
-		resolved, err := filepath.EvalSymlinks(path)
-		if err == nil {
-			keep[resolved] = true
-		} else if !errors.Is(err, os.ErrNotExist) {
-			return fmt.Errorf("protect Fit image: %w", err)
-		}
-	}
-	protectCurrent := func() error {
-		path, err := currentOmarchyBackground()
-		if err != nil {
-			return fmt.Errorf("protect current Omarchy wallpaper: %w", err)
-		}
-		if path != "" {
-			keep[path] = true
+	protect := func(paths []string) error {
+		for _, path := range paths {
+			resolved, err := filepath.EvalSymlinks(path)
+			if err == nil {
+				keep[resolved] = true
+			} else if !errors.Is(err, os.ErrNotExist) {
+				return fmt.Errorf("protect Fit image: %w", err)
+			}
 		}
 		return nil
+	}
+	if err := protect(protected); err != nil {
+		return err
+	}
+	protectCurrent := func() error {
+		paths, err := current(ctx)
+		if err != nil {
+			return fmt.Errorf("protect current wallpaper: %w", err)
+		}
+		return protect(paths)
 	}
 	if err := protectCurrent(); err != nil {
 		return err

@@ -2,7 +2,9 @@
 
 The Ubuntu package targets **Ubuntu Desktop 26.04 LTS, amd64, GNOME Wayland**.
 Panora applies still images through GNOME and uses the same wallpaper in light
-and dark appearance.
+and dark appearance. In **Settings → Picture fit**, choose Crop to fill each
+output or Fit to show the whole image on one unrotated output. Small images
+keep their native size until you enable enlargement. [GNOME placement](fit.md#ubuntu-gnome)
 
 Installed checks on Ubuntu 26.04.1 covered manual and timed rotation with
 the window closed, graphical login startup, virtual suspend and wake, and

@@ -32,7 +32,11 @@ func (GNOMEBackend) Probe(ctx context.Context) error {
 	if strings.TrimSpace(owner) != "(true,)" {
 		return fmt.Errorf("GNOME Shell is not running on the session bus")
 	}
-	for _, key := range gnomeWallpaperKeys {
+	return writableGNOMESettings(ctx, gnomeWallpaperKeys[:]...)
+}
+
+func writableGNOMESettings(ctx context.Context, keys ...string) error {
+	for _, key := range keys {
 		writable, err := runBackendCommand(ctx, "gsettings", "writable", gnomeBackgroundSchema, key)
 		if err != nil {
 			return fmt.Errorf("check GNOME wallpaper setting %s: %w", key, err)
@@ -40,17 +44,6 @@ func (GNOMEBackend) Probe(ctx context.Context) error {
 		if strings.TrimSpace(writable) != "true" {
 			return fmt.Errorf("GNOME wallpaper setting %s is locked", key)
 		}
-	}
-	return nil
-}
-
-// ValidateDisplayOptions checks GNOME's placement limits before dispatch.
-func (GNOMEBackend) ValidateDisplayOptions(options DisplayOptions) error {
-	if err := options.Validate(); err != nil {
-		return err
-	}
-	if (options.Fit != "" && options.Fit != "auto") || options.Upscale {
-		return fmt.Errorf("GNOME controls wallpaper placement; set desktop.fit to auto and desktop.upscale to false, or use --fit auto --upscale=false")
 	}
 	return nil
 }
@@ -80,11 +73,18 @@ func GNOMEBackgroundPaths(ctx context.Context) ([]string, error) {
 	return paths, nil
 }
 
-// SetWallpaper updates both appearance slots and confirms the stored values
-// before acknowledging the apply. Playback keeps an uncertain intent on error.
 func (backend GNOMEBackend) SetWallpaper(ctx context.Context, path string, options DisplayOptions) error {
-	if err := backend.ValidateDisplayOptions(options); err != nil {
+	return backend.SetWallpaperWithPreparation(ctx, ctx, path, options, func() error { return nil })
+}
+
+// SetWallpaperWithPreparation finishes read-only checks and Fit preparation
+// before playback records an intent. Keep any prepared file locked through readback.
+func (backend GNOMEBackend) SetWallpaperWithPreparation(ctx, preparation context.Context, path string, options DisplayOptions, beforeDispatch func() error) error {
+	if err := options.Validate(); err != nil {
 		return err
+	}
+	if (options.Fit == "" || options.Fit == "auto") && options.Upscale {
+		return fmt.Errorf("GNOME Automatic uses the desktop's placement; choose Fit to enlarge smaller images")
 	}
 	if !filepath.IsAbs(path) {
 		return fmt.Errorf("GNOME wallpaper path must be absolute")
@@ -93,30 +93,89 @@ func (backend GNOMEBackend) SetWallpaper(ctx context.Context, path string, optio
 		if backend.video == nil {
 			return fmt.Errorf("GNOME video wallpaper requires the running Panora service")
 		}
+		if err := beforeDispatch(); err != nil {
+			return err
+		}
 		return backend.video.play(ctx, path)
 	}
-	uri := (&url.URL{Scheme: "file", Path: path}).String()
-	// Supply a GVariant string literal so whitespace and special characters in
-	// an escaped file URI retain their exact value through the CLI.
-	value := "'" + strings.ReplaceAll(uri, "'", "%27") + "'"
-	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
-	defer cancel()
-	for _, key := range gnomeWallpaperKeys {
-		if _, err := runBackendCommand(ctx, "gsettings", "set", gnomeBackgroundSchema, key, value); err != nil {
-			return fmt.Errorf("set GNOME wallpaper setting %s: %w", key, err)
+
+	preparation, cancelPreparation := context.WithTimeout(preparation, 15*time.Second)
+	defer cancelPreparation()
+	var settings []gnomeSetting
+	switch options.Fit {
+	case "contain":
+		if err := writableGNOMESettings(preparation, "picture-options", "color-shading-type", "primary-color"); err != nil {
+			return err
 		}
-	}
-	for _, key := range gnomeWallpaperKeys {
-		current, err := runBackendCommand(ctx, "gsettings", "get", gnomeBackgroundSchema, key)
+		target, err := gnomeFitTarget(preparation)
 		if err != nil {
-			return fmt.Errorf("confirm GNOME wallpaper setting %s: %w", key, err)
+			return err
 		}
-		if strings.TrimSpace(current) != value {
-			return fmt.Errorf("GNOME did not retain wallpaper setting %s", key)
+		style := "'scaled'"
+		if !options.Upscale {
+			var release func()
+			path, style, release, err = gnomeDownscaleOnly(preparation, path, target)
+			if err != nil {
+				return err
+			}
+			if release != nil {
+				defer release()
+			}
 		}
+		current, err := gnomeFitTarget(preparation)
+		if err != nil {
+			return err
+		}
+		if current != target {
+			return fmt.Errorf("GNOME monitor changed during Fit preparation; retry with the current desktop")
+		}
+		settings = append(settings, gnomeSetting{"color-shading-type", "'solid'"}, gnomeSetting{"primary-color", "'#000000'"}, gnomeSetting{"picture-options", style})
+	case "crop":
+		if err := writableGNOMESettings(preparation, "picture-options"); err != nil {
+			return err
+		}
+		settings = append(settings, gnomeSetting{"picture-options", "'zoom'"})
+	}
+
+	uri := (&url.URL{Scheme: "file", Path: path}).String()
+	// Supply a GVariant string literal so the escaped URI round-trips exactly.
+	value := "'" + strings.ReplaceAll(uri, "'", "%27") + "'"
+	for _, key := range gnomeWallpaperKeys {
+		settings = append(settings, gnomeSetting{key, value})
+	}
+	if err := preparation.Err(); err != nil {
+		return err
+	}
+	if err := beforeDispatch(); err != nil {
+		return err
+	}
+	if err := setGNOMEBackground(ctx, settings); err != nil {
+		return err
 	}
 	if backend.video != nil {
 		backend.video.Close()
+	}
+	return nil
+}
+
+type gnomeSetting struct{ key, value string }
+
+func setGNOMEBackground(ctx context.Context, settings []gnomeSetting) error {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	for _, setting := range settings {
+		if _, err := runBackendCommand(ctx, "gsettings", "set", gnomeBackgroundSchema, setting.key, setting.value); err != nil {
+			return fmt.Errorf("set GNOME wallpaper setting %s: %w", setting.key, err)
+		}
+	}
+	for _, setting := range settings {
+		current, err := runBackendCommand(ctx, "gsettings", "get", gnomeBackgroundSchema, setting.key)
+		if err != nil {
+			return fmt.Errorf("confirm GNOME wallpaper setting %s: %w", setting.key, err)
+		}
+		if strings.TrimSpace(current) != setting.value {
+			return fmt.Errorf("GNOME did not retain wallpaper setting %s", setting.key)
+		}
 	}
 	return nil
 }
