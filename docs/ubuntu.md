@@ -98,7 +98,8 @@ running until it stops or restarts. Panora keeps your sources, preferences,
 history, and login setting. For direct downloads, verify and install each new
 .deb the same way.
 
-For recovery, run `apt list --all-versions panora` and pick a previous version.
+The APT feed lists the current and previous release. For recovery, run
+`apt list --all-versions panora` and pick a previous version.
 Install it with `sudo apt install --allow-downgrades panora=VERSION`, using
 the full package version shown by APT. A verified .deb from GitHub Releases
 also works with `--allow-downgrades`.

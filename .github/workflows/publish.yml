@@ -184,7 +184,8 @@ jobs:
         id: save
         shell: bash
         run: |
-          cp -R "$RUNNER_TEMP/site/arch/x86_64/." pages/arch/x86_64/
+          python3 tools/check_pages_budget.py "$RUNNER_TEMP/site"
+          rsync -a --delete "$RUNNER_TEMP/site/arch/x86_64/" pages/arch/x86_64/
           git -C pages add -- arch/x86_64
           if ! git -C pages diff --cached --quiet; then
             git -C pages -c user.name='github-actions[bot]' \
@@ -259,6 +260,7 @@ jobs:
       - name: Save APT and prepare the website
         shell: bash
         run: |
+          python3 tools/check_pages_budget.py pages
           if [[ -d pages/apt ]]; then
             git -C pages add -- apt
             if ! git -C pages diff --cached --quiet; then
@@ -270,6 +272,7 @@ jobs:
           fi
           mkdir "$RUNNER_TEMP/website"
           git -C pages archive HEAD | tar -x -C "$RUNNER_TEMP/website"
+          python3 tools/check_pages_budget.py "$RUNNER_TEMP/website"
       - uses: actions/upload-pages-artifact@7b1f4a764d45c48632c6b24a0339c27f5614fb0b # v4
         with:
           path: ${{ runner.temp }}/website

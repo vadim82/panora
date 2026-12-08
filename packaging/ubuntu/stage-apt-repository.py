@@ -29,35 +29,55 @@ def package_version(path):
     return tuple(map(int, PACKAGE.fullmatch(path.name)[1].split(".")))
 
 
-def verify_pool(repository, keyring, temporary):
-    pool = repository / POOL
-    packages = set(pool.iterdir()) if pool.is_dir() else set()
-    release = repository / DIST / "InRelease"
-    if not release.exists() and not packages:
-        return packages
-    verified = temporary / "previous"
+def snapshot(repository, release, keyring, temporary, *, previous=False):
+    """Authenticate the indexes and every package an older APT client can name."""
+    verified = temporary / ("previous" if previous else "current")
     run("gpgv", "--keyring", keyring, "--output", verified, release)
     fields = verified.read_text().split("\nSHA256:\n")
     if len(fields) != 2:
         raise ValueError("The signed APT release has no SHA256 index checksums.")
-    entries = re.findall(rf"^ ([a-f0-9]{{64}}) +[0-9]+ +{re.escape(str(INDEX))}$", fields[1], re.M)
-    index = repository / DIST / INDEX
-    if entries != [checksum(index)]:
-        raise ValueError("Packages does not match the signed APT release.")
-    indexed = set()
-    for entry in index.read_text().strip().split("\n\n"):
+    indexes = {}
+    for name in (INDEX, INDEX.with_suffix(".gz")):
+        entries = re.findall(rf"^ ([a-f0-9]{{64}}) +[0-9]+ +{re.escape(str(name))}$", fields[1], re.M)
+        if len(entries) != 1:
+            raise ValueError("The signed APT release has no unique Packages checksum.")
+        path = repository / DIST / name
+        if previous:
+            path = path.parent / "by-hash/SHA256" / entries[0]
+        if path.is_symlink() or checksum(path) != entries[0]:
+            raise ValueError("Packages does not match the signed APT release.")
+        indexes[name] = path.read_bytes()
+    if gzip.decompress(indexes[INDEX.with_suffix(".gz")]) != indexes[INDEX]:
+        raise ValueError("Compressed Packages does not match Packages.")
+    packages = {}
+    for entry in indexes[INDEX].decode().strip().split("\n\n"):
         filename = re.findall(r"^Filename: (.+)$", entry, re.M)
         hashes = re.findall(r"^SHA256: ([a-f0-9]{64})$", entry, re.M)
         if (len(filename) != 1 or Path(filename[0]).parent != POOL
                 or not PACKAGE.fullmatch(Path(filename[0]).name)):
             raise ValueError("The signed APT index names an unexpected package.")
         path = repository / filename[0]
-        if path not in packages or path in indexed or path.is_symlink() or hashes != [checksum(path)]:
+        if path in packages or path.is_symlink() or hashes != [checksum(path)]:
             raise ValueError(f"The APT pool does not match the signed index for {path.name}.")
-        indexed.add(path)
+        packages[path] = hashes[0]
+    return packages, indexes
+
+
+def verify_pool(repository, keyring, temporary):
+    pool = repository / POOL
+    packages = set(pool.iterdir()) if pool.is_dir() else set()
+    release = repository / DIST / "InRelease"
+    if not release.exists() and not packages:
+        return {}, {}
+    current, indexes = snapshot(repository, release, keyring, temporary)
+    indexed = set(current)
+    previous = repository / "previous/InRelease"
+    if previous.exists():
+        older, _ = snapshot(repository, previous, keyring, temporary, previous=True)
+        indexed.update(older)
     if indexed != packages:
         raise ValueError("The APT pool has unindexed packages.")
-    return packages
+    return current, indexes
 
 
 def stage_repository(package, site, public_key, signer):
@@ -68,7 +88,7 @@ def stage_repository(package, site, public_key, signer):
         temporary = Path(temporary)
         keyring = temporary / "panora.gpg"
         keyring.write_bytes(run("gpg", "--batch", "--dearmor", "--output", "-", public_key))
-        packages = verify_pool(repository, keyring, temporary)
+        packages, previous_indexes = verify_pool(repository, keyring, temporary)
         if any(package_version(previous) > package_version(package) for previous in packages):
             raise ValueError("The APT repository already contains a newer Panora release.")
         if target in packages:
@@ -78,15 +98,37 @@ def stage_repository(package, site, public_key, signer):
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(package, target)
 
-        index.parent.mkdir(parents=True, exist_ok=True)
-        index.write_bytes(run("apt-ftparchive", "packages", str(POOL), cwd=repository))
-        compressed = index.with_suffix(".gz")
-        compressed.write_bytes(gzip.compress(index.read_bytes(), mtime=0))
-        for algorithm in ("sha256", "sha512"):
-            by_hash = index.parent / "by-hash" / algorithm.upper()
-            by_hash.mkdir(parents=True, exist_ok=True)
-            for path in (index, compressed):
-                shutil.copyfile(path, by_hash / checksum(path, algorithm))
+        # A retry can rotate the signer without advancing the retention window.
+        if target not in packages:
+            retained = sorted([*packages, target], key=package_version, reverse=True)[:2]
+            index.parent.mkdir(parents=True, exist_ok=True)
+            entries = run("apt-ftparchive", "packages", str(POOL), cwd=repository).decode().strip().split("\n\n")
+            index.write_text("\n\n".join(entry for entry in entries if any(
+                f"Filename: {path.relative_to(repository)}\n" in entry + "\n" for path in retained)) + "\n\n")
+            compressed = index.with_suffix(".gz")
+            compressed.write_bytes(gzip.compress(index.read_bytes(), mtime=0))
+            keep_hashes = set()
+            for algorithm in ("sha256", "sha512"):
+                by_hash = index.parent / "by-hash" / algorithm.upper()
+                by_hash.mkdir(parents=True, exist_ok=True)
+                for data in [*previous_indexes.values(), index.read_bytes(), compressed.read_bytes()]:
+                    path = by_hash / hashlib.new(algorithm, data).hexdigest()
+                    path.write_bytes(data)
+                    keep_hashes.add(path)
+            for path in (index.parent / "by-hash").glob("*/*"):
+                if path not in keep_hashes:
+                    path.unlink()
+
+            old_release = repository / DIST / "InRelease"
+            if old_release.exists():
+                previous = repository / "previous/InRelease"
+                previous.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(old_release, previous)
+            # The previous signed index may still reference a package no longer
+            # advertised for downgrade. Keep those bytes for older clients too.
+            for path in (repository / POOL).iterdir():
+                if path not in set(retained) | set(packages):
+                    path.unlink()
 
         metadata = {
             "Origin": "Panora", "Label": "Panora", "Suite": "resolute", "Codename": "resolute",
