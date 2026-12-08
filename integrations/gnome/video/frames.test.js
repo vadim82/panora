@@ -7,6 +7,29 @@ import {join} from 'node:path';
 import test from 'node:test';
 import {decoderCommand, readFrameHeader, cropFrame, videoProfile} from './frames.js';
 
+const [ffmpeg] = decoderCommand(videoProfile(false));
+// The extension targets Ubuntu 26.04. Older FFmpeg builds lack reset_sar.
+const scaleHelp = spawnSync(ffmpeg, ['-hide_banner', '-h', 'filter=scale'], {encoding: 'utf8'});
+const needsDecoder = {
+    skip: process.platform !== 'linux' || !scaleHelp.stdout?.includes('reset_sar')
+        ? 'requires Linux and FFmpeg with scale reset_sar' : false,
+};
+
+function decodeOneFrame(clip, profile) {
+    const [binary, ...args] = decoderCommand(profile);
+    args.splice(-1, 0, '-frames:v', '1');
+    const fd = openSync(clip, 'r');
+    try {
+        const pixels = execFileSync(binary, args, {stdio: ['ignore', 'pipe', 'pipe', fd],
+            maxBuffer: profile.width * profile.height * 3 + 64, timeout: 3000});
+        const frame = readFrameHeader(pixels, profile);
+        assert.equal(pixels.length, frame.end);
+        return {frame, pixels};
+    } finally {
+        closeSync(fd);
+    }
+}
+
 test('accepts complete RGB headers and keeps partial headers pending', () => {
     const standard = videoProfile(false);
     assert.equal(readFrameHeader(Buffer.from('P6\n960 54'), standard), null);
@@ -25,15 +48,9 @@ test('crops a shared landscape frame per output without distortion', () => {
     assert.deepEqual(cropFrame(960, 540, 540, 1080), {x: -690, y: 0, width: 1920, height: 1080});
 });
 
-test('a slow slideshow decodes its first complete frame before the acknowledgement deadline', async t => {
+test('a slow slideshow decodes its first complete frame before the acknowledgement deadline', needsDecoder, async t => {
     const profile = videoProfile(false);
     const [binary, ...args] = decoderCommand(profile);
-    // The extension targets Ubuntu 26.04. Older FFmpeg builds lack reset_sar.
-    const help = spawnSync(binary, ['-hide_banner', '-h', 'filter=scale'], {encoding: 'utf8'});
-    if (process.platform !== 'linux' || !help.stdout?.includes('reset_sar')) {
-        t.skip('requires Linux and FFmpeg with scale reset_sar');
-        return;
-    }
     const dir = mkdtempSync(join(tmpdir(), 'panora-slideshow-'));
     t.after(() => rmSync(dir, {recursive: true, force: true}));
     const clip = join(dir, 'slow.mp4');
@@ -67,24 +84,44 @@ test('a slow slideshow decodes its first complete frame before the acknowledgeme
     assert.ok(first - started < 3000, 'first frame missed the renderer acknowledgement deadline');
 });
 
-test('the rotation-tagged anamorphic fixture renders upright with square pixels', t => {
-    const profile = videoProfile(false);
-    const [binary, ...args] = decoderCommand(profile);
-    const help = spawnSync(binary, ['-hide_banner', '-h', 'filter=scale'], {encoding: 'utf8'});
-    if (process.platform !== 'linux' || !help.stdout?.includes('reset_sar')) {
-        t.skip('requires Linux and FFmpeg with scale reset_sar');
-        return;
+test('both profiles fit source detail to even pixels within their caps', needsDecoder, t => {
+    const dir = mkdtempSync(join(tmpdir(), 'panora-profile-'));
+    t.after(() => rmSync(dir, {recursive: true, force: true}));
+    for (const [source, standard, high, sar = '1'] of [
+        ['320x180', [320, 180], [320, 180]],
+        ['960x540', [960, 540], [960, 540]],
+        ['1280x720', [960, 540], [1280, 720]],
+        ['1920x1080', [960, 540], [1280, 720]],
+        ['640x800', [432, 540], [576, 720]],
+        // For odd axes the nearest even dimension is at most one pixel away.
+        ['5x3', [6, 4], [6, 4]],
+        // Grow both axes together when an accurate frame would be less than two pixels tall or wide.
+        ['99x1', [198, 2], [198, 2]],
+        ['64x64', [2, 128], [2, 128], '1/64'],
+        // Even a two-pixel short axis cannot represent this aspect inside either profile.
+        ['1000x1', [960, 2], [1280, 2]],
+    ]) {
+        const clip = join(dir, `${source}.mp4`);
+        execFileSync(ffmpeg, ['-nostdin', '-v', 'error', '-f', 'lavfi', '-i',
+            `testsrc=size=${source}:rate=1`, '-frames:v', '1', '-an', '-threads', '1',
+            '-vf', `setsar=${sar}`, '-pix_fmt', 'yuv444p', '-c:v', 'libx264', clip]);
+        for (const [higherQuality, expected] of [[false, standard], [true, high]]) {
+            const {frame} = decodeOneFrame(clip, videoProfile(higherQuality));
+            assert.deepEqual([frame.width, frame.height], expected, source);
+        }
     }
-    const fd = openSync(new URL('../../../testdata/video/portrait.mp4', import.meta.url), 'r');
-    t.after(() => closeSync(fd));
-    args.splice(-1, 0, '-frames:v', '1');
-    const pixels = execFileSync(binary, args, {stdio: ['ignore', 'pipe', 'pipe', fd], timeout: 3000});
-    const frame = readFrameHeader(pixels, profile);
-    assert.equal(frame.height, 540);
-    assert.ok(Math.abs(frame.width - 540 * 3 / 4) <= 1, `unexpected width ${frame.width}`);
-    assert.equal(pixels.length, frame.end);
-    const pixelAt = y => frame.offset + (y * frame.width + frame.width / 2) * 3;
-    const top = pixelAt(135);
-    const bottom = pixelAt(405);
-    assert.ok(pixels[top + 2] > pixels[top] && pixels[bottom] > pixels[bottom + 2]);
+});
+
+test('rotation-tagged anamorphic fixtures render upright at their square-pixel aspect', needsDecoder, () => {
+    for (const [name, height] of [['portrait', 240], ['fractional-wide', 102]]) {
+        const clip = new URL(`../../../testdata/video/${name}.mp4`, import.meta.url);
+        for (const higherQuality of [false, true]) {
+            const {frame, pixels} = decodeOneFrame(clip, videoProfile(higherQuality));
+            assert.deepEqual([frame.width, frame.height], [180, height], name);
+            const pixelAt = y => frame.offset + (Math.floor(y) * frame.width + frame.width / 2) * 3;
+            const top = pixelAt(height / 4);
+            const bottom = pixelAt(height * 3 / 4);
+            assert.ok(pixels[top + 2] > pixels[top] && pixels[bottom] > pixels[bottom + 2], name);
+        }
+    }
 });
