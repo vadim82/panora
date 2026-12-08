@@ -45,6 +45,11 @@ journalctl --user -u panora.service -b
 /usr/bin/panora doctor
 ```
 
+The signed feed keeps the current package and two previous releases for
+rollback with `pacman -U` and the retained package URL. Older packages and
+checksums remain in [GitHub Releases](https://github.com/vadim82/panora/releases).
+See the [repository retention policy](releases.md#package-repository-retention-and-site-budget).
+
 Use **Update → Omarchy** for repository upgrades. For a direct download or
 local build, install the newer package with `sudo pacman -U`.
 

@@ -39,6 +39,26 @@ verify() {
   gpgv --keyring "$staging/panora.gpg" "$2" "$1"
 }
 
+prune_packages() {
+  local artifact name
+  local -a published=()
+  shopt -s nullglob
+  for artifact in "$index"/panora-*.pkg.tar.zst; do
+    name=${artifact##*/}
+    [[ $name =~ ^panora-$release_pattern-1-x86_64\.pkg\.tar\.zst$ ]] ||
+      fail "Unexpected package in Panora's repository: $name"
+    published+=("$name")
+  done
+  mapfile -t published < <(printf '%s\n' "${published[@]}" | sort -Vr)
+  # Keep current and two rollback releases, with their detached signatures.
+  for name in "${published[@]:0:3}"; do
+    verify "$index/$name" "$index/$name.sig"
+  done
+  for name in "${published[@]:3}"; do
+    rm -- "$index/$name" "$index/$name.sig"
+  done
+}
+
 verify "$index/panora.db" "$index/panora.db.sig"
 verify "$index/panora.files" "$index/panora.files.sig"
 current_version=$(bsdtar -xOf "$index/panora.db" 'panora-*/desc' |
@@ -57,6 +77,7 @@ case $(vercmp "$version" "$comparison_version") in
   0)
     cmp -- "$package" "$index/$filename" || fail "The published package for this version differs."
     verify "$index/$filename" "$index/$filename.sig"
+    prune_packages
     printf 'Panora %s is already staged.\n' "$version"
     exit 0
     ;;
@@ -83,4 +104,5 @@ for artifact in "$filename" "$filename.sig" panora.db panora.db.sig panora.files
   # Pages serves regular files. repo-add creates symlinks for these index names.
   install -m644 -- "$staging/$artifact" "$index/$artifact"
 done
+prune_packages
 printf 'Panora %s is staged.\n' "$version"

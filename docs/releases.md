@@ -83,7 +83,10 @@ The pacman jobs in **Publish release** update the signed package repository.
 It checks the package name, checksum and source commit against the release,
 signs the package and repository indexes, then deploys the signed files
 to Panora's GitHub Pages site. The `gh-pages` branch retains the published
-files. An older release cannot replace a newer index.
+files. An older release cannot replace a newer index. The staged feed retains
+the current package and two earlier versions, including detached signatures.
+The indexes advertise the current release; install a retained signed package
+URL with `pacman -U` to roll back.
 
 The workflow uses only a dedicated signing subkey in the `pacman-signing`
 environment. Keep the primary key offline. Before rotating the subkey, add
@@ -96,8 +99,8 @@ the new subkey by dispatching the workflow against the current release.
 ## Publish signed APT updates
 
 The APT job verifies the release’s exact .deb, checksum and build receipt before
-signing the `resolute` index. The repository lists earlier packages for
-[downgrades](ubuntu.md#upgrade-and-remove). An older release cannot replace
+signing the `resolute` index. The repository lists the current and previous
+release for [downgrades](ubuntu.md#upgrade-and-remove). An older release cannot replace
 the current index.
 
 Keep the archive’s primary key offline. The `apt-signing` environment stores
@@ -110,3 +113,45 @@ still signs the index. Merge the certificate and dispatch **Publish release**
 for the current tag. Give users time to refresh their keyring, then change the
 environment credentials and dispatch again. Keep both public subkeys in the
 certificate so the publisher can verify the previous index.
+
+## Package repository retention and site budget
+
+GitHub Releases keeps older release assets and checksums. Pages hosts the bounded
+update feed. Pacman retains three package versions.
+APT advertises two versions and keeps the immediately previous publication's
+signed `InRelease`, both raw and gzip indexes under SHA256 and SHA512 by-hash
+URLs, and every package those indexes reference. This normally needs three
+.deb versions. A client using that previous publication can finish its index
+and package downloads after one newer publication. Clients further behind must
+run `apt update`; older downgrades use verified GitHub Release assets.
+Retention advances only for a new release, so retrying a publication or rotating
+its signer does not expire the previous publication. On the first transition
+from the unbounded feed, APT preserves the full prior index and its packages;
+the second new release reaches the normal three-package bound.
+
+If **Publish package repositories** fails or is canceled after staging, retry
+**Publish release** for the same tag and verify its Pages deployment succeeds.
+The next tag waits for that deployment before staging, keeping the currently
+served index and its packages available through rollover. A deployment retry
+requires an artifact from the current `gh-pages` revision.
+
+The publisher checks the entire staged website before saving either feed and
+again before uploading the Pages artifact. Its budget is **800,000,000 bytes**,
+leaving headroom below GitHub Pages' 1 GB published-site limit for assets and
+future growth. A failed budget check stops the update before deployment. Keep
+older artifacts in GitHub Releases and review package or website growth before
+retrying; do not raise the budget past the hosting limit. Arch staging copies
+with deletion enabled so pruned packages disappear from the published tree.
+
+Run the signed rollover fixtures with:
+
+```sh
+python3 -m unittest discover -s tools -p 'test_stage_*repository.py'
+```
+
+APT requires Debian APT/OpenPGP tools; Arch
+requires Linux, `repo-add`, `bsdtar`, `vercmp`, `zstd` and OpenPGP tools.
+The APT fixture serves the previous signed release to a real APT client while
+the server contains the new publication, then downloads an older package by
+its recorded checksum. Fixtures use temporary signing keys and synthetic
+packages; they never update public feeds.
