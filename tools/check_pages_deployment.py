@@ -20,7 +20,7 @@ def previous_checkpoint(pages):
                   "--extended-regexp", "--grep=^Panora-Pages-(Tag|Run):", "HEAD")
     if not message:
         return None
-    trailers = run("git", "interpret-trailers", "--parse", input_text=message)
+    trailers = run("git", "-C", pages, "interpret-trailers", "--parse", input_text=message)
     tags = re.findall(r"^Panora-Pages-Tag: (.+)$", trailers, re.M)
     runs = re.findall(r"^Panora-Pages-Run: (.+)$", trailers, re.M)
     if (len(tags) != 1 or not RELEASE_TAG.fullmatch(tags[0]) or

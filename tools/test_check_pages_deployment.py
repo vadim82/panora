@@ -1,5 +1,6 @@
 """Exercise the Pages rollover guard with real commits and isolated job data."""
 
+from contextlib import chdir
 import json
 from pathlib import Path
 import subprocess
@@ -64,6 +65,12 @@ class PagesDeploymentTest(unittest.TestCase):
         deploy = {"name": guard.DEPLOY_JOB, "status": "completed", "conclusion": "success"}
         with self.job_lookup([{"jobs": []}, {"jobs": [deploy]}], 729):
             guard.check_deployment(self.pages, "v0.18.0", "example/panora")
+
+    def test_checkpoint_read_does_not_depend_on_callers_checkout(self):
+        self.stage(301)
+        with tempfile.TemporaryDirectory() as checkout, chdir(checkout):
+            Path(".git").write_text("gitdir: unavailable\n")
+            self.assertEqual(guard.previous_checkpoint(self.pages), ("v0.17.0", "301"))
 
     def test_unreadable_checkpoint_never_advances_the_feed(self):
         self.stage("malformed")
