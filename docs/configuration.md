@@ -89,7 +89,7 @@ config is limited to 1 MiB and must declare version 1.
 | `desktop.backend` | `"auto"` | `auto`, `omarchy`, `noctalia`, `gnome` or `macos`; loaded at startup and applied to the next action after an explicit API edit |
 | `desktop.fit` | `"auto"` | `auto`, `contain` or `crop`; saved presentation mode |
 | `desktop.upscale` | `false` | Allow smaller images to be enlarged in supported containment modes; cannot combine with crop |
-| `desktop.coverage_pause_percent` | `85` | On macOS and Omarchy, pause Panora's current video when windows cover this percentage of each powered display. Use 0 to disable. |
+| `desktop.coverage_pause_percent` | `85` | On macOS, Omarchy and Ubuntu with the compatible GNOME video extension, pause Panora's current video when windows cover this percentage of each active display. Use 0 to disable. |
 | `cache.max_images` | `20` | Positive image-count budget for the shared playback cache |
 | `cache.max_bytes` | `536870912` | Positive byte budget for the shared playback cache |
 | `playback.rotation_mode` | `"balance_sources"` | Optional. Set to `"shuffle_all_images"` for one chance per distinct eligible image. Applies to fresh choices |

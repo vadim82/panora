@@ -66,7 +66,7 @@ for file in metadata.json extension.js input.js preview.js stylesheet.css; do
     install -Dm644 "integrations/gnome/panel/$file" "$panel/$file"
 done
 extension="$package/usr/share/gnome-shell/extensions/video@panora.vadim82.github.io"
-for file in metadata.json extension.js frames.js prefs.js schemas/io.github.vadim82.panora.video.gschema.xml; do
+for file in metadata.json extension.js coverage.js frames.js prefs.js schemas/io.github.vadim82.panora.video.gschema.xml; do
     install -Dm644 "integrations/gnome/video/$file" "$extension/$file"
 done
 glib-compile-schemas --strict "$extension/schemas"

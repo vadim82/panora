@@ -75,6 +75,9 @@ gnome-extensions enable video@panora.vadim82.github.io
 Add a local folder containing silent H.264 MP4s, then use **Next** or **History**.
 For a higher resolution and frame rate, open the extension's preferences and
 enable **Higher quality**. The same clip plays on each active output.
+Under **Settings → Desktop integration**, **Pause video at screen coverage (%)**
+sets how much of each output ordinary windows must cover before the video
+holds its frame. The default is 85%. Set it to 0 to disable coverage pausing.
 When the extension or decoder is unavailable, rotation skips videos. Disabling
 the extension or stopping the service reveals the last GNOME still wallpaper.
 [Playback and display limits](desktop.md#gnome-on-ubuntu)

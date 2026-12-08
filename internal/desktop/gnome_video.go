@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -21,6 +22,8 @@ import (
 type GNOMEVideo struct {
 	mu         sync.Mutex
 	lease      *os.File
+	controlled bool // The accepted PlayWithCoverage lease accepts threshold bytes.
+	threshold  int
 	observed   chan struct{}
 	failedPath atomic.Pointer[string]
 }
@@ -36,7 +39,17 @@ func (b GNOMEBackend) LocalVideo(ctx context.Context) VideoCapability {
 	}
 	probe, cancel := context.WithTimeout(ctx, time.Second)
 	defer cancel()
-	reply, err := gnomeVideoCall(probe, nil, "Ready")
+	reply, err := gnomeVideoCall(probe, nil, "CoverageReady")
+	if err == nil {
+		ready := strings.TrimSpace(reply) == "(true,)"
+		return VideoCapability{Available: ready, CoveragePause: ready}
+	}
+	// Only a missing method identifies the legacy protocol. A timeout or
+	// other transport failure must not silently disable live coverage control.
+	if !strings.Contains(err.Error(), "GDBus.Error:org.freedesktop.DBus.Error.UnknownMethod:") {
+		return VideoCapability{}
+	}
+	reply, err = gnomeVideoCall(probe, nil, "Ready")
 	return VideoCapability{Available: err == nil && strings.TrimSpace(reply) == "(true,)"}
 }
 
@@ -100,7 +113,7 @@ func gnomeVideoCall(ctx context.Context, files []*os.File, method string, argume
 // ErrGNOMEVideoRejected means the renderer confirmed that it kept the previous wallpaper.
 var ErrGNOMEVideoRejected = errors.New("GNOME video renderer rejected the replacement before presenting its first frame")
 
-func (v *GNOMEVideo) play(ctx context.Context, path string) error {
+func (v *GNOMEVideo) play(ctx context.Context, path string, controlled bool, beforeDispatch func() error) error {
 	v.mu.Lock()
 	defer v.mu.Unlock()
 	clip, err := localfiles.OpenRegular(path)
@@ -113,10 +126,19 @@ func (v *GNOMEVideo) play(ctx context.Context, path string) error {
 		return fmt.Errorf("open GNOME video lifetime socket: %w", err)
 	}
 	defer lease.Close()
+	if err := beforeDispatch(); err != nil {
+		owner.Close()
+		return err
+	}
 	ctx, cancel := context.WithTimeout(ctx, 4*time.Second)
 	defer cancel()
 	// gdbus transfers typed handle arguments from its inherited descriptor table.
-	reply, err := gnomeVideoCall(ctx, []*os.File{clip, lease}, "Play", "3", "4")
+	method, arguments := "Play", []string{"3", "4"}
+	if controlled {
+		method = "PlayWithCoverage"
+		arguments = append(arguments, strconv.Itoa(v.threshold))
+	}
+	reply, err := gnomeVideoCall(ctx, []*os.File{clip, lease}, method, arguments...)
 	if err != nil || strings.TrimSpace(reply) != "(true,)" {
 		owner.Close()
 		if err != nil {
@@ -128,7 +150,7 @@ func (v *GNOMEVideo) play(ctx context.Context, path string) error {
 		return errors.New("missing or invalid GNOME video renderer acknowledgement")
 	}
 	v.closeLease()
-	v.lease = owner
+	v.lease, v.controlled = owner, controlled
 	observed := make(chan struct{})
 	v.observed = observed
 	go func() {
@@ -141,6 +163,20 @@ func (v *GNOMEVideo) play(ctx context.Context, path string) error {
 		}
 	}()
 	return nil
+}
+
+// SetCoverage applies the published preference to the current and next clip.
+func (v *GNOMEVideo) SetCoverage(threshold int) {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	if v.threshold == threshold {
+		return
+	}
+	v.threshold = threshold
+	if v.lease != nil && v.controlled {
+		_ = v.lease.SetWriteDeadline(time.Now().Add(100 * time.Millisecond))
+		_, _ = v.lease.Write([]byte{byte(threshold)})
+	}
 }
 
 func (v *GNOMEVideo) Close() {

@@ -3,24 +3,37 @@ import Cogl from 'gi://Cogl';
 import Gio from 'gi://Gio';
 import GioUnix from 'gi://GioUnix';
 import GLib from 'gi://GLib';
+import Meta from 'gi://Meta';
 import St from 'gi://St';
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import {decoderCommand, readFrameHeader, cropFrame, videoProfile} from './frames.js';
+import {shouldPause, visibleWindowFrames} from './coverage.js';
+
+const applicationWindowTypes = new Set([
+    Meta.WindowType.NORMAL, Meta.WindowType.DIALOG, Meta.WindowType.MODAL_DIALOG,
+    Meta.WindowType.UTILITY, Meta.WindowType.TOOLBAR, Meta.WindowType.SPLASHSCREEN,
+]);
 
 const busName = 'io.github.vadim82.Panora.Video1';
 const interfaceXML = `<node><interface name="io.github.vadim82.Panora.Video1">
     <signal name="Available"/>
     <method name="Ready"><arg type="b" direction="out"/></method>
+    <method name="CoverageReady"><arg type="b" direction="out"/></method>
+    <method name="PlayWithCoverage"><arg name="clip" type="h" direction="in"/>
+        <arg name="lease" type="h" direction="in"/><arg name="percent" type="u" direction="in"/>
+        <arg type="b" direction="out"/></method>
     <method name="Play"><arg name="clip" type="h" direction="in"/>
         <arg name="lease" type="h" direction="in"/><arg type="b" direction="out"/></method>
 </interface></node>`;
 const objectPath = '/io/github/vadim82/Panora/Video';
 
 class Renderer {
-    constructor(extension, invocation) {
+    constructor(extension, invocation, threshold) {
         this.extension = extension;
         this.invocation = invocation;
+        this.threshold = threshold;
+        this.covered = false;
         this.cancel = new Gio.Cancellable();
         this.actors = [];
     }
@@ -32,11 +45,7 @@ class Renderer {
             return GLib.SOURCE_REMOVE;
         });
         this.lease = new GioUnix.InputStream({fd: files.get(lease), close_fd: true});
-        this.lease.read_bytes_async(1, GLib.PRIORITY_DEFAULT, this.cancel, (stream, result) => {
-            try { stream.read_bytes_finish(result); } catch { /* Closed or canceled. */ }
-            stream.close(null);
-            this.stop();
-        });
+        this.watchLease();
 
         this.profile = videoProfile(this.extension.settings.get_boolean('higher-quality'));
         const {width, height} = this.profile;
@@ -58,6 +67,67 @@ class Renderer {
             buffer_size: width * height * 3 + 64});
         this.context = global.stage.context.get_backend().get_cogl_context();
         this.readFrames();
+    }
+
+    watchLease() {
+        this.lease.read_bytes_async(64, GLib.PRIORITY_DEFAULT, this.cancel, (stream, result) => {
+            try {
+                const data = stream.read_bytes_finish(result).get_data();
+                if (data?.length && this.threshold !== null && !this.cancel.is_cancelled()) {
+                    const latest = data[data.length - 1];
+                    if (latest <= 100) {
+                        this.threshold = latest;
+                        if (this.extension.active === this)
+                            this.updateVisibility();
+                        this.watchLease();
+                        return;
+                    }
+                }
+            } catch { /* Closed or canceled. */ }
+            stream.close(null);
+            this.stop();
+        });
+    }
+
+    hidden() {
+        if (this.extension.sessionHidden())
+            return true;
+        if (this.threshold === null) // Legacy Play only pauses for fullscreen windows.
+            return Main.layoutManager.monitors.every(m => global.display.get_monitor_in_fullscreen(m.index));
+        return this.covered;
+    }
+
+    sampleCoverage() {
+        const workspace = global.workspace_manager.get_active_workspace();
+        // Mutter includes sticky windows in this workspace list.
+        const windows = visibleWindowFrames(workspace.list_windows(), applicationWindowTypes);
+        this.covered = shouldPause(Main.layoutManager.monitors, windows, this.threshold, this.covered);
+    }
+
+    updateVisibility() {
+        if (this.threshold > 0 && !this.extension.sessionHidden()) {
+            this.sampleCoverage();
+            if (!this.coverageTimer) {
+                this.coverageTimer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 500, () => {
+                    this.sampleCoverage();
+                    if (!this.covered)
+                        this.readFrames();
+                    return GLib.SOURCE_CONTINUE;
+                });
+            }
+        } else {
+            this.stopCoverage();
+            if (!this.threshold)
+                this.covered = false;
+        }
+        this.readFrames();
+    }
+
+    stopCoverage() {
+        if (this.coverageTimer) {
+            GLib.source_remove(this.coverageTimer);
+            this.coverageTimer = 0;
+        }
     }
 
     syncOutputs() {
@@ -90,7 +160,7 @@ class Renderer {
         try {
             // A full output pipe stalls the decoder when the Shell stops consuming
             // frames. Its first frame is required even for a covered desktop.
-            if (this.invocation || !this.extension.hidden()) {
+            if (this.invocation || !this.hidden()) {
                 const started = GLib.get_monotonic_time();
                 let frame = readFrameHeader(this.input.peek_buffer(), this.profile);
                 while (!frame) {
@@ -116,8 +186,9 @@ class Renderer {
                         throw new Error('No active GNOME outputs');
                     this.extension.present(this);
                     this.reply(true);
+                    this.updateVisibility();
                 }
-                if (!this.extension.hidden()) {
+                if (!this.hidden()) {
                     const elapsed = (GLib.get_monotonic_time() - started) / 1000;
                     const delay = Math.max(1, Math.ceil(1000 / this.profile.fps - elapsed));
                     this.frameTimer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, delay, () => {
@@ -166,6 +237,7 @@ class Renderer {
         if (this.cancel.is_cancelled())
             return;
         this.cancel.cancel();
+        this.stopCoverage();
         if (this.frameTimer) {
             GLib.source_remove(this.frameTimer);
             this.frameTimer = 0;
@@ -193,13 +265,14 @@ export default class PanoraVideo extends Extension {
         const connect = (object, signal, callback) => {
             this.signals.push([object, object.connect(signal, callback)]);
         };
-        const visibilityChanged = () => this.active?.readFrames();
+        const visibilityChanged = () => this.active?.updateVisibility();
         const sessionReady = () => {
             visibilityChanged();
-            if (this.renderers.size === 0 && this.dbus && this.Ready() && !this.hidden())
+            if (this.renderers.size === 0 && this.dbus && this.Ready() && !this.sessionHidden())
                 this.dbus.emit_signal('Available', null);
         };
         connect(global.display, 'in-fullscreen-changed', sessionReady);
+        connect(Main.overview, 'showing', visibilityChanged);
         connect(Main.overview, 'hidden', sessionReady);
         connect(Main.sessionMode, 'updated', sessionReady);
         connect(Main.layoutManager, 'monitors-changed', () => {
@@ -230,18 +303,30 @@ export default class PanoraVideo extends Extension {
             GLib.file_test('/usr/bin/ffmpeg', GLib.FileTest.IS_EXECUTABLE);
     }
 
-    hidden() {
+    CoverageReady() {
+        return this.Ready();
+    }
+
+    sessionHidden() {
         return this.sleeping || Main.sessionMode.isLocked || Main.overview.visible ||
-            Main.layoutManager.monitors.every(({index}) => global.display.get_monitor_in_fullscreen(index));
+            Main.layoutManager.monitors.length === 0;
     }
 
     PlayAsync([clip, lease], invocation, files) {
+        this.play(clip, lease, null, invocation, files);
+    }
+
+    PlayWithCoverageAsync([clip, lease, percent], invocation, files) {
+        this.play(clip, lease, percent, invocation, files);
+    }
+
+    play(clip, lease, threshold, invocation, files) {
         if (!this.Ready() || this.renderers.size >= 2 || clip !== 0 || lease !== 1 ||
-            files?.get_length() !== 2) {
+            files?.get_length() !== 2 || threshold > 100) {
             invocation.return_value(new GLib.Variant('(b)', [false]));
             return;
         }
-        const renderer = new Renderer(this, invocation);
+        const renderer = new Renderer(this, invocation, threshold);
         this.renderers.add(renderer);
         try {
             renderer.start(files, clip, lease);

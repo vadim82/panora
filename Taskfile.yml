@@ -152,6 +152,7 @@ tasks:
       - node --test integrations/gnome/video/frames.test.js
       - go test -race ./...
       - go -C ui test -race ./...
+      - node --test integrations/gnome/video/coverage.test.js
 
   vet:
     desc: Run go vet in both modules

@@ -93,10 +93,11 @@ func (backend GNOMEBackend) SetWallpaperWithPreparation(ctx, preparation context
 		if backend.video == nil {
 			return fmt.Errorf("GNOME video wallpaper requires the running Panora service")
 		}
-		if err := beforeDispatch(); err != nil {
-			return err
+		capability := backend.LocalVideo(preparation)
+		if !capability.Available {
+			return fmt.Errorf("GNOME video renderer is unavailable")
 		}
-		return backend.video.play(ctx, path)
+		return backend.video.play(ctx, path, capability.CoveragePause, beforeDispatch)
 	}
 
 	preparation, cancelPreparation := context.WithTimeout(preparation, 15*time.Second)

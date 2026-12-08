@@ -79,10 +79,19 @@ limit. The decoder rounds each side to the nearest even dimension, at least
 two pixels. Rounding can change the shape of very small frames. GNOME scales
 each copy to fill its output.
 
-The renderer suspends decoding when fullscreen windows cover every output,
-in Overview, while locked, and when the session prepares for sleep. GNOME does not expose
-the adjustable window coverage threshold. History and the rotation interval
-stay with the service. Switching to a still, disabling the extension or
+The renderer holds the current frame when ordinary application windows cover
+at least 85% of every active output. It clips each window frame to the output
+and counts overlaps once. It samples the current workspace twice per second
+while a video is active, including windows visible across workspaces. If any
+output drops below the threshold minus three percentage points (at least 1%),
+animation resumes. Above 256 visible windows the renderer leaves animation
+running to bound work on the Shell thread.
+
+Change **Pause video at screen coverage (%)** under **Settings → Desktop
+integration**. The change takes effect on the current clip. Use 0 to keep
+animating even behind fullscreen windows. Overview, lock and sleep still
+suspend decoding. Older service or extension versions retain fullscreen-only
+window detection. History and the rotation interval stay with the service. Switching to a still, disabling the extension or
 stopping the service removes the video layer. The service restores the accepted
 clip from cache when the renderer returns after startup, unlock or re-enabling
 the extension. If a replacement cannot present its first frame and explicitly

@@ -150,6 +150,10 @@ for [clients](socket-api.md#desktop-capabilities).
 | Niri / Noctalia | `noctalia msg wallpaper-set <path>` requests a global image |
 | macOS | The [Swift helper](../tools/macos-wallpaper.swift) applies still images through AppKit and renders video with AVFoundation |
 
+A compatible GNOME renderer receives the coverage threshold with the initial
+Play call. The service writes live threshold changes to the accepted lease.
+Legacy Play retains fullscreen-only window detection.
+
 The shared runner bounds subprocess lifetime, stdout (64 KiB), and stderr
 (4 KiB). Panora checks the adapter result before committing history.
 The [desktop guide](desktop.md) covers the Space observer, placement and
