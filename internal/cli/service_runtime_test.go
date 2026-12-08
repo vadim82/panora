@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
@@ -82,19 +83,41 @@ func cliStatus(t *testing.T, socket, action string) control.Status {
 	if action == "next" {
 		awaitDiscovery(t, socket)
 	}
-	cmd := NewRootCommand()
 	var output bytes.Buffer
-	cmd.SetOut(&output)
-	cmd.SetErr(io.Discard)
-	cmd.SetArgs([]string{action, "--socket", socket, "--json"})
-	if err := cmd.Execute(); err != nil {
-		t.Fatal(err)
-	}
+	retryBusyAction(t, func(ctx context.Context) error {
+		output.Reset()
+		return Execute(ctx, []string{action, "--socket", socket, "--json"}, &output, io.Discard)
+	})
 	var status control.Status
 	if err := json.Unmarshal(output.Bytes(), &status); err != nil || status.Version != 1 {
 		t.Fatalf("invalid CLI JSON: %s %v", output.String(), err)
 	}
 	return status
+}
+
+// A busy response rejects the action before it can change playback. The
+// background lookahead can briefly own the action lock between requests.
+func retryBusyAction(t *testing.T, action func(context.Context) error) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	ticker := time.NewTicker(5 * time.Millisecond)
+	defer ticker.Stop()
+	for {
+		err := action(ctx)
+		if err == nil {
+			return
+		}
+		var failure *control.Error
+		if !errors.As(err, &failure) || failure.Code != "busy" {
+			t.Fatal(err)
+		}
+		select {
+		case <-ctx.Done():
+			t.Fatalf("playback action remained busy: %v", err)
+		case <-ticker.C:
+		}
+	}
 }
 
 func TestServiceTimerPauseAndResume(t *testing.T) {

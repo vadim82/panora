@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -195,14 +196,18 @@ esac`})
 			awaitService(t, socket)
 			statusCommand := func(action string) control.Status {
 				t.Helper()
-				output, err := exec.Command(executable, action, "--socket", socket, "--json").CombinedOutput()
-				if err != nil {
-					t.Fatalf("%s: %v %s", action, err, output)
-				}
 				var status control.Status
-				if err := json.Unmarshal(output, &status); err != nil {
-					t.Fatal(err)
-				}
+				retryBusyAction(t, func(ctx context.Context) error {
+					output, err := exec.CommandContext(ctx, executable, action, "--socket", socket, "--json").CombinedOutput()
+					if err != nil {
+						var failure struct{ Error *control.Error }
+						if json.Unmarshal(output, &failure) == nil && failure.Error != nil {
+							return fmt.Errorf("%s: %w", action, failure.Error)
+						}
+						return fmt.Errorf("%s: %w: %s", action, err, output)
+					}
+					return json.Unmarshal(output, &status)
+				})
 				return status
 			}
 			awaitDiscovery(t, socket)
@@ -266,9 +271,10 @@ esac`})
 				if status.HistoryLength != 2 || !status.Paused || status.Current.Path != second.Current.Path {
 					t.Fatal("restart did not recover history and stale socket")
 				}
-				if _, err := control.Request(context.Background(), socket, "next"); err != nil {
-					t.Fatal(err)
-				}
+				retryBusyAction(t, func(ctx context.Context) error {
+					_, err := control.Request(ctx, socket, "next")
+					return err
+				})
 				restarted.Process.Signal(syscall.SIGTERM)
 				select {
 				case err := <-restartDone:

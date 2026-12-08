@@ -124,7 +124,9 @@ def pull_request_problem(pr, base, branch, tag, revision):
         or pr["base"]["ref"] != "main"
     ):
         return "The PR was not created by the release workflow for this repository and tag."
-    git("fetch", "--no-tags", "origin", f"refs/pull/{pr['number']}/head")
+    # GitHub can return a new PR before the synthetic pull ref exists. The
+    # verified same-repository branch was pushed before the PR was created.
+    git("fetch", "--no-tags", "origin", f"refs/heads/{branch}")
     if git("rev-parse", "FETCH_HEAD").decode().strip() != pr["head"]["sha"]:
         return "The PR head changed during inspection."
     if not head_matches(base, pr["head"]["sha"], tag, revision):
