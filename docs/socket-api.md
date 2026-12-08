@@ -569,7 +569,8 @@ JSON read with `connected:false` and `code:service_unavailable`; malformed statu
 uses `code:invalid_status`. Consumers must check `version` and `connected`.
 
 Version 1 exposes `instance_id`, `paused`, `busy`, `uncertain`, `setup_required`,
-`can_previous`, `warning`, optional `current_excluded`, `next_at`, and `image`. Image contains
+`can_previous`, and `warning`. Optional fields include `configuration_invalid`,
+`current_excluded`, `next_at`, and `image`. Image contains
 string `id` and `history_id`, a bounded plain-text `title`/`origin`, optional
 `source_name` and `width`/`height`, and `preview_state`. Status-only polling uses
 generic image labels and `preview_state:not_requested`; retain details only for the matching service,

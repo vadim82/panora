@@ -79,19 +79,33 @@ the extension or stopping the service reveals the last GNOME still wallpaper.
 
 ## Use the top panel
 
-While Panora’s packaged service is running, choose the Panora icon in the GNOME
-top panel to see the rotation state, go to the next or previous wallpaper,
-pause or resume rotation, or open the Panora window. **Open Panora** raises
-the existing window, including when minimized or on another workspace. A
-window left open during an upgrade gains this behavior when you reopen it.
-The menu refreshes when you open it so changes from the window or CLI are reflected.
-The controls stay available after you close the window and return when the
-service restarts. If Panora reports invalid settings, you can still pause
-rotation while you repair them.
+Open the Panora icon in the GNOME top panel to control playback while the
+packaged service runs. **Open Panora** raises the app, including when its
+window is minimized or on another workspace. The controls stay available with
+the window closed and return when the service restarts. If Panora reports
+invalid settings, you can still pause rotation while you repair them.
 
-The icon uses Ubuntu’s **Ubuntu AppIndicators** GNOME Shell extension. When the
-extension is disabled or unavailable, use the Panora launcher or CLI. Rotation
-continues while the service is running.
+For Cover Flow and image actions, enable **Panora Panel** in **Extensions**.
+After installing the package for the first time, sign out and back in so GNOME
+discovers the extension. You can also enable it from your GNOME session:
+
+```sh
+gnome-extensions enable panel@panora.vadim82.github.io
+```
+
+The center card shows the accepted wallpaper. Select a side card to go back or
+forward, or press **Left** or **Right** with focus in the preview strip.
+A missing-image icon means a cached thumbnail is unavailable. **Tab** moves
+between controls, **Space** or **Enter** activates a button, and **Esc** closes
+the popup. **Save** copies the displayed wallpaper to the Save folder in
+Settings. **Exclude** skips it in future rotations. If the service restarts or
+the accepted image changes before an image action runs, reopen or refresh the
+popup and review the wallpaper before trying again.
+
+With **Panora Panel** disabled, **Ubuntu AppIndicators** provides a menu with
+Previous, Next, Pause or Resume, and Open Panora. If both extensions are off,
+the app and CLI still control playback. The optional video extension has its
+own switch.
 
 ## Upgrade and remove
 

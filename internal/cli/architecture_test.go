@@ -15,7 +15,8 @@ import (
 func TestInternalPackageBoundaries(t *testing.T) {
 	allowed := map[string]map[string]bool{
 		"appservice":          {"control": true, "filelock": true},
-		"cli":                 {"appservice": true, "control": true, "desktop": true, "playback": true, "service": true, "source": true, "sources/local": true, "sources/wallhaven": true, "sources/alphacoders": true},
+		"cli":                 {"shellview": true, "appservice": true, "control": true, "desktop": true, "playback": true, "service": true, "source": true, "sources/local": true, "sources/wallhaven": true, "sources/alphacoders": true},
+		"shellview":           {"control": true, "playback": true},
 		"service":             {"control": true, "playback": true},
 		"playback":            {"desktop": true, "filelock": true, "source": true, "localfiles": true, "catalog": true, "cache": true, "omarchytheme": true, "media": true},
 		"catalog":             {"source": true, "media": true},
