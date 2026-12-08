@@ -29,6 +29,8 @@ trap 'rm -rf -- "$stage"' EXIT
 package=$stage/package
 install -d -m755 "$package/DEBIAN" "$package/usr/bin" "$package/usr/lib/panora"
 
+cc -std=c11 -Wall -Wextra -Werror -O2 integrations/gnome/still/image-size.c \
+    -o "$package/usr/lib/panora/panora-gnome-image-size" $(pkg-config --cflags --libs glycin-2 gio-unix-2.0)
 CGO_ENABLED=0 go build -buildvcs=false -trimpath -mod=readonly -buildmode=pie \
     -o "$package/usr/bin/panora" ./cmd/panora
 (
@@ -81,7 +83,7 @@ Package: panora
 Architecture: amd64
 Description: Desktop wallpaper rotation
 EOF
-linked_deps=$(cd "$stage" && dpkg-shlibdeps -O -e"$package/usr/bin/panora-ui")
+linked_deps=$(cd "$stage" && dpkg-shlibdeps -O -e"$package/usr/bin/panora-ui" -e"$package/usr/lib/panora/panora-gnome-image-size")
 installed_size=$(du -ks "$package/usr" | cut -f1)
 cat >"$package/DEBIAN/control" <<EOF
 Package: panora
@@ -92,7 +94,7 @@ Priority: optional
 Architecture: amd64
 Maintainer: $maintainer
 Installed-Size: $installed_size
-Depends: ${linked_deps#shlibs:Depends=}, ca-certificates, dconf-gsettings-backend, gsettings-desktop-schemas, init-system-helpers (>= 1.69), libglib2.0-bin, systemd, util-linux, xdg-utils
+Depends: ${linked_deps#shlibs:Depends=}, ca-certificates, dconf-gsettings-backend, glycin-loaders, gsettings-desktop-schemas, init-system-helpers (>= 1.69), libglib2.0-bin, systemd, util-linux, xdg-utils
 Suggests: ffmpeg
 Homepage: https://github.com/vadim82/panora
 Description: Desktop wallpaper rotation for GNOME

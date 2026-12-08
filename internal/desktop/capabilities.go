@@ -144,7 +144,26 @@ func inspectCapabilities(ctx context.Context, name string, options []Selection, 
 		if err != nil {
 			result.Geometry = Geometry{State: "unavailable", Displays: []DisplayGeometry{}, Failure: capabilityFailure("geometry_unavailable", "could not detect GNOME display geometry", err)}
 		}
-		result.Presentations = []PresentationCapability{{Fit: "auto", Available: true}, {Fit: "contain", Reason: "presentation is controlled by GNOME settings"}, {Fit: "crop", Reason: "presentation is controlled by GNOME settings"}}
+		_, fitLayout := gnomeFitDisplay(result.Geometry)
+		_, helperErr := gnomeSizeHelper()
+		settingsCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
+		crop := writableGNOMESettings(settingsCtx, "picture-options") == nil
+		fitReason := ""
+		cropReason := ""
+		switch {
+		case !crop:
+			cropReason = "GNOME picture-options must be writable"
+			fitReason = cropReason
+		case !fitLayout:
+			fitReason = gnomeFitLayout
+		case helperErr != nil:
+			fitReason = helperErr.Error()
+		case writableGNOMESettings(settingsCtx, "color-shading-type", "primary-color") != nil:
+			fitReason = "GNOME background shading and primary color must be writable for black padding"
+		}
+		cancel()
+		fit := fitReason == ""
+		result.Presentations = []PresentationCapability{{Fit: "auto", Available: true}, {Fit: "contain", Available: fit, Upscale: fit, Reason: fitReason}, {Fit: "crop", Available: crop, Reason: cropReason}}
 	case "macos":
 		result.AssignmentScope = "all_connected_screens_current_spaces"
 		queryCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
@@ -156,7 +175,7 @@ func inspectCapabilities(ctx context.Context, name string, options []Selection, 
 		}
 		result.Presentations = []PresentationCapability{{Fit: "auto", Available: true, Upscale: true}, {Fit: "contain", Available: true, Upscale: true}, {Fit: "crop", Available: true}}
 	}
-	if result.Geometry.State != "known" || selected.Name == "omarchy" && !result.Presentations[1].Available {
+	if result.Geometry.State != "known" || (selected.Name == "omarchy" || selected.Name == "gnome") && !result.Presentations[1].Available {
 		result.State = "partial"
 	}
 	if err := ctx.Err(); err != nil {

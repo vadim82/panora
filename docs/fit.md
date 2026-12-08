@@ -22,8 +22,8 @@ when playing a still from the Omarchy theme source with enlargement off.
 In that case Omarchy fills the display using its native crop. Automatic also
 uses native crop when more than one output is active or an output is rotated,
 with enlargement off.
-See [native placement on GNOME and Noctalia](#gnome-and-noctalia) for those
-adapters' settings.
+On Ubuntu, [GNOME](#ubuntu-gnome) retains its current native placement in Automatic.
+[Noctalia](#noctalia) controls placement through its desktop settings.
 
 Containment keeps the entire image within the monitor and preserves its aspect
 ratio, with integer rounding of at most one pixel. Unused space is opaque black.
@@ -39,13 +39,38 @@ the flag. Unknown modes, including stretching, fail before backend resolution.
 [startup overrides](configuration.md#startup-flags-and-persisted-settings)
 for service preferences.
 
-## GNOME and Noctalia
+## Ubuntu GNOME
 
-The desktop controls placement and Panora assigns one image globally. Use
-`desktop.fit = "auto"` and `desktop.upscale = false` (or
-`--fit auto --upscale=false`). On Ubuntu GNOME, Panora can read Mutter's
-display geometry for [Match monitor](configuration.md#match-monitor).
-Noctalia does not expose display geometry to Panora.
+**Automatic** sets the light and dark wallpaper to the selected still and leaves
+GNOME’s current placement and background colors in effect. **Crop** selects
+GNOME’s native zoom and fills each active output proportionally, including in
+mixed layouts. Both choices work without a Mutter geometry query.
+
+**Fit** requires one unrotated output. Panora reads its backing-pixel size from
+Mutter, including at fractional scale. It centers a small image at native size,
+fits a larger one proportionally, and sets the padding to solid black. **Enlarge
+smaller images** selects GNOME’s native proportional scaling for every size.
+Before dispatch, Panora checks the output, size, scale and transform again.
+After an output change, the next wallpaper action uses the new layout.
+
+GNOME receives the original image for all three modes. For downscale-only Fit,
+Panora checks its pixel dimensions. If a 90° turn would change whether the
+image fits, the Ubuntu package’s helper reads its oriented dimensions with
+Glycin, the image loader Mutter uses. This selects native centering or native
+proportional scaling without creating another image. The metadata query has a
+three-second timeout and accepts files up to 128 MiB.
+
+Crop requires writable `picture-options`. Fit also requires writable
+`color-shading-type` and `primary-color` for black padding. Both wallpaper URI
+slots must be writable for every mode. Panora confirms each setting it writes
+before acknowledging the wallpaper to History. Videos always use the extension’s
+own per-output crop.
+
+## Noctalia
+
+The desktop controls placement. Use `desktop.fit = "auto"` and
+`desktop.upscale = false`. Noctalia assigns one image globally and does not
+expose display geometry to Panora.
 
 ## macOS
 

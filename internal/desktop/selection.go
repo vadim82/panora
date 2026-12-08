@@ -67,7 +67,7 @@ func (adapters Adapters) backends() []Selection {
 		{
 			Name:      "gnome",
 			Backend:   GNOMEBackend{video: adapters.GNOMEVideo},
-			Fit:       "controlled by GNOME settings",
+			Fit:       "Automatic uses GNOME settings; Fit centers on black on one unrotated monitor; Crop fills each output",
 			Readiness: "GNOME Shell and writable light/dark wallpaper settings",
 			Scope:     "all monitors",
 		},

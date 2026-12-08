@@ -22,13 +22,17 @@ func TestGNOMEPlaybackDispatchBoundary(t *testing.T) {
 	writes := filepath.Join(t.TempDir(), "wallpaper-writes")
 	t.Setenv("PANORA_TEST_WRITES", writes)
 	t.Setenv("PANORA_TEST_DARK_WRITE_FAILS", "")
+	t.Setenv("PANORA_TEST_WRITABLE", "false")
+	t.Setenv("PANORA_TEST_MISMATCH", "")
 	setter := `#!/bin/sh
 case "$1" in
+  writable) echo "$PANORA_TEST_WRITABLE" ;;
   set)
     printf '%s\n' "$3" >> "$PANORA_TEST_WRITES"
     if [ "$3" = picture-uri-dark ] && [ -n "$PANORA_TEST_DARK_WRITE_FAILS" ]; then exit 1; fi
     printf '%s\n' "$4" > "$PANORA_TEST_WRITES-$3" ;;
-  get) IFS= read -r value < "$PANORA_TEST_WRITES-$3" && printf '%s\n' "$value" ;;
+  get) if [ "$3" = "$PANORA_TEST_MISMATCH" ]; then echo "incorrect"; exit 0; fi
+       IFS= read -r value < "$PANORA_TEST_WRITES-$3" && printf '%s\n' "$value" ;;
   *) exit 2 ;;
 esac
 `
@@ -57,20 +61,20 @@ esac
 	}
 	before, originalWrites := saved(), readWrites()
 	for _, tc := range []struct {
-		name, action string
-		options      desktop.DisplayOptions
-		request      actionOptions
+		name, action, reason string
+		options              desktop.DisplayOptions
+		request              actionOptions
 	}{
-		{"next", "next", desktop.DisplayOptions{Fit: "crop"}, actionOptions{}},
-		{"scheduled", "next", desktop.DisplayOptions{Fit: "auto", Upscale: true}, actionOptions{automatic: true}},
-		{"replay", "replay", desktop.DisplayOptions{Fit: "contain"}, actionOptions{historyID: before.History[0].ID}},
+		{"next", "next", "picture-options is locked", desktop.DisplayOptions{Fit: "crop"}, actionOptions{}},
+		{"scheduled", "next", "choose Fit", desktop.DisplayOptions{Fit: "auto", Upscale: true}, actionOptions{automatic: true}},
+		{"replay", "replay", "picture-options is locked", desktop.DisplayOptions{Fit: "contain"}, actionOptions{historyID: before.History[0].ID}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			service.request.Options = tc.options
 			service.nextAt = time.Now().Add(-time.Second)
 			status, err := service.perform(t.Context(), tc.action, tc.request)
 			var failure *Error
-			if !errors.As(err, &failure) || failure.Code != "apply_failed" || !strings.Contains(err.Error(), "desktop.fit") {
+			if !errors.As(err, &failure) || failure.Code != "apply_failed" || !strings.Contains(err.Error(), tc.reason) {
 				t.Fatalf("expected actionable rejection before dispatch, got %v", err)
 			}
 			if status.Paused || status.Uncertain || !reflect.DeepEqual(saved(), before) || readWrites() != originalWrites {
@@ -79,7 +83,8 @@ esac
 		})
 	}
 
-	service.request.Options = desktop.DisplayOptions{Fit: "auto"}
+	service.request.Options = desktop.DisplayOptions{Fit: "crop"}
+	t.Setenv("PANORA_TEST_WRITABLE", "true")
 	t.Setenv("PANORA_TEST_DARK_WRITE_FAILS", "1")
 	status, err := service.Action(t.Context(), "next")
 	var failure *Error
@@ -89,15 +94,30 @@ esac
 	uncertain := saved()
 	if !uncertain.Paused || uncertain.Pending == nil || uncertain.Cursor != before.Cursor ||
 		!reflect.DeepEqual(uncertain.History, before.History) ||
-		readWrites() != originalWrites+"picture-uri\npicture-uri-dark\n" {
+		readWrites() != originalWrites+"picture-options\npicture-uri\npicture-uri-dark\n" {
 		t.Fatalf("partial write should preserve the new intent and existing history: %+v", uncertain)
 	}
 
-	service.request.Options = desktop.DisplayOptions{Fit: "crop"}
+	t.Setenv("PANORA_TEST_WRITABLE", "false")
 	status, err = service.Action(t.Context(), "next")
 	if !errors.As(err, &failure) || failure.Code != "apply_failed" || !status.Paused || !status.Uncertain ||
-		!reflect.DeepEqual(saved(), uncertain) || readWrites() != originalWrites+"picture-uri\npicture-uri-dark\n" {
+		!reflect.DeepEqual(saved(), uncertain) || readWrites() != originalWrites+"picture-options\npicture-uri\npicture-uri-dark\n" {
 		t.Fatalf("unsupported options overwrote the previous uncertain intent: %+v, %v", status, err)
+	}
+	// A readback mismatch after successful writes must also preserve History.
+	t.Setenv("PANORA_TEST_WRITABLE", "true")
+	t.Setenv("PANORA_TEST_DARK_WRITE_FAILS", "")
+	for _, key := range []string{"picture-options", "picture-uri-dark"} {
+		t.Setenv("PANORA_TEST_MISMATCH", key)
+		status, err = service.Action(t.Context(), "next")
+		if !errors.As(err, &failure) || failure.Code != "apply_uncertain" || !status.Uncertain || !reflect.DeepEqual(saved().History, before.History) {
+			t.Fatalf("accepted unconfirmed %s: %+v, %v", key, status, err)
+		}
+	}
+	t.Setenv("PANORA_TEST_MISMATCH", "")
+	act(t, service, "next")
+	if state := saved(); state.Pending != nil || len(state.History) != len(before.History)+1 {
+		t.Fatalf("confirmed Crop did not advance History: %+v", state)
 	}
 }
 
