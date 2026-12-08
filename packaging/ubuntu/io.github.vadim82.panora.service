@@ -1,0 +1,4 @@
+[D-BUS Service]
+Name=io.github.vadim82.panora
+Exec=/usr/bin/panora-ui
+SystemdService=panora-window.service

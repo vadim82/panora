@@ -1,0 +1,11 @@
+[Unit]
+Description=Panora desktop window
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+Type=dbus
+BusName=io.github.vadim82.panora
+ExecStart=/usr/bin/panora-ui
+Slice=app.slice
+TimeoutStartSec=15s

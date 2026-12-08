@@ -35,7 +35,7 @@ func runDesktop(socket string, manager serviceManager, startupError string, abou
 		})
 	}
 	var cancel context.CancelFunc
-	var closeQuitEndpoint func()
+	var closeWindowEndpoint func()
 	ready := make(chan struct{})
 	return wails.Run(&options.App{
 		Title: "Panora", Width: 960, Height: 760, MinWidth: 480, MinHeight: 570,
@@ -59,7 +59,12 @@ func runDesktop(socket string, manager serviceManager, startupError string, abou
 		}},
 		OnStartup: func(ctx context.Context) {
 			client.ctx, cancel = context.WithCancel(ctx)
-			closeQuitEndpoint = serveDesktopQuit(client.ctx, socket, manager != nil, func() { wailsruntime.Quit(client.ctx) })
+			closeWindowEndpoint = serveDesktopWindow(client.ctx, socket, manager != nil,
+				func() { wailsruntime.Quit(client.ctx) },
+				func(token string) {
+					presentDesktopWindow(token)
+					go client.ServiceCommand("start")
+				})
 			close(ready)
 			if manager != nil && !about {
 				go client.ServiceCommand("start")
@@ -68,8 +73,8 @@ func runDesktop(socket string, manager serviceManager, startupError string, abou
 		},
 		OnDomReady: installNativeSettingsMenu,
 		OnShutdown: func(context.Context) {
-			if closeQuitEndpoint != nil {
-				closeQuitEndpoint()
+			if closeWindowEndpoint != nil {
+				closeWindowEndpoint()
 			}
 			if cancel != nil {
 				cancel()

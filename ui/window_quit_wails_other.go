@@ -4,4 +4,6 @@ package main
 
 import "context"
 
-func serveDesktopQuit(context.Context, string, bool, func()) func() { return nil }
+func presentDesktopWindow(string) {}
+
+func serveDesktopWindow(context.Context, string, bool, func(), func(string)) func() { return nil }

@@ -14,15 +14,15 @@ import (
 
 	"github.com/godbus/dbus/v5"
 	"github.com/vadim82/panora/internal/control"
+	"github.com/vadim82/panora/ui/internal/activation"
 )
 
-func TestDesktopQuitTargetsExistingWindowsOfAcknowledgedService(t *testing.T) {
+func privateWindowBus(t *testing.T, ctx context.Context) *dbus.Conn {
+	t.Helper()
 	daemon, err := exec.LookPath("dbus-daemon")
 	if err != nil {
 		t.Skip("dbus-daemon is needed for an isolated session bus")
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
 	process := exec.CommandContext(ctx, daemon, "--session", "--print-address=1", "--nofork")
 	output, err := process.StdoutPipe()
 	if err != nil {
@@ -41,7 +41,49 @@ func TestDesktopQuitTargetsExistingWindowsOfAcknowledgedService(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer bus.Close()
+	t.Cleanup(func() { bus.Close() })
+	return bus
+}
+
+func TestDesktopActivationTargetsOnlyTheInstalledWindow(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	bus := privateWindowBus(t, ctx)
+	socket := filepath.Join(t.TempDir(), "control.sock")
+	tokens := make(chan string, 2)
+	present := func(token string) { tokens <- token }
+	closeEditor := serveDesktopWindow(ctx, socket, false, func() {}, present)
+	if closeEditor == nil {
+		t.Fatal("register connect-only window")
+	}
+	defer closeEditor()
+	if err := activation.Open(ctx, bus, "unclaimed"); !dbusErrorIs(err, "ServiceUnknown") {
+		t.Fatalf("connect-only window claimed installed activation: %v", err)
+	}
+	closeManaged := serveDesktopWindow(ctx, socket, true, func() {}, present)
+	if closeManaged == nil {
+		t.Fatal("register managed window")
+	}
+	defer closeManaged()
+	for _, token := range []string{"panel-click-token", ""} {
+		if err := activation.Open(ctx, bus, token); err != nil {
+			t.Fatal(err)
+		}
+		select {
+		case got := <-tokens:
+			if got != token {
+				t.Fatalf("presented token %q, want %q", got, token)
+			}
+		case <-ctx.Done():
+			t.Fatal("window did not receive activation")
+		}
+	}
+}
+
+func TestDesktopQuitTargetsExistingWindowsOfAcknowledgedService(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	bus := privateWindowBus(t, ctx)
 
 	path := filepath.Join(t.TempDir(), "control.sock")
 	if err := os.Chmod(filepath.Dir(path), 0700); err != nil {
@@ -53,7 +95,7 @@ func TestDesktopQuitTargetsExistingWindowsOfAcknowledgedService(t *testing.T) {
 	}
 	var managed, editor, unrelated, reopened, accepted atomic.Int32
 	registerWindow := func(path string, isManaged bool, count *atomic.Int32) func() {
-		return serveDesktopQuit(ctx, path, isManaged, func() { count.Add(1) })
+		return serveDesktopWindow(ctx, path, isManaged, func() { count.Add(1) }, nil)
 	}
 	closeManaged := registerWindow(path, true, &managed)
 	if closeManaged == nil {
