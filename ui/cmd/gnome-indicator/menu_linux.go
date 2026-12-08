@@ -76,9 +76,10 @@ func projectStatus(status control.Status, instance string, applying bool) playba
 	default:
 		state.label = "Rotation running"
 	}
-	state.next = !applying && !status.Busy && !status.SetupRequired && !status.ConfigurationInvalid
+	available := !applying && !status.Busy && !status.SetupRequired
+	state.next = available && !status.ConfigurationInvalid
 	state.previous = state.next && status.HistoryCursor > 0
-	state.toggle = state.next && !status.Uncertain
+	state.toggle = available && !status.Uncertain
 	return state
 }
 
