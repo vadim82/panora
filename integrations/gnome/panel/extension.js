@@ -93,7 +93,14 @@ class Panel {
             strip.add_child(card.actor);
         this.previous.actor.connect('clicked', () => this.act('previous'));
         this.next.actor.connect('clicked', () => this.act('next'));
-        strip.connect('key-press-event', (_actor, event) => {
+        // PanelMenu handles directional focus on its menu actor. Intercept
+        // preview arrows in capture, before Shell or a card consumes the key.
+        this.button.menu.actor.connect('captured-event', (menu, event) => {
+            if (!this.view || event.type() !== Clutter.EventType.KEY_PRESS)
+                return Clutter.EVENT_PROPAGATE;
+            const focus = global.stage.get_key_focus();
+            if (!focus || (focus !== menu && !strip.contains(focus)))
+                return Clutter.EVENT_PROPAGATE;
             const key = event.get_key_symbol();
             if (key !== Clutter.KEY_Left && key !== Clutter.KEY_Right)
                 return Clutter.EVENT_PROPAGATE;
