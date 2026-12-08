@@ -91,7 +91,11 @@ continues while the service is running.
 ## Upgrade and remove
 
 Panora updates with your regular APT upgrades. A running stock service
-restarts with the updated executable when the administrator's `policy-rc.d`
+restarts with the updated executable, including when its old process finishes
+starting during the upgrade. The helper waits up to 20 seconds for startup,
+with each manager inspection bounded to five seconds, and rechecks the stock
+unit and old executable before restarting. Stopped, customized and already
+updated services stay untouched. Restart runs when the administrator's `policy-rc.d`
 allows it or no policy is installed. If policy denies the restart or cannot
 give an allow decision, the upgrade completes and the current service keeps
 running until it stops or restarts. Panora keeps your sources, preferences,

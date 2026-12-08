@@ -93,8 +93,9 @@ package lifetime verification to `internal/appservice`. After verifying its
 unit and main process, the packaged service watches this inode for unlink.
 Compatible upgrades reuse the inode. After a successful
 upgrade and Arch's user-manager reload, the package's post-transaction hook
-checks each live user manager for an active stock unit still using the replaced
-executable. It requests `try-restart` with conflicting jobs left in place.
+checks each live user manager for a stock unit still using the replaced
+executable. An activating unit gets a bounded readiness wait with fresh unit,
+process ownership and executable checks before refresh. It requests `try-restart` with conflicting jobs left in place.
 The hook preserves the login registration and skips offline roots.
 
 Before removing the package files, pacman unlinks the marker. Each service
