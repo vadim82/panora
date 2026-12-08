@@ -201,7 +201,7 @@ func (s *Service) materializeImage(ctx context.Context, choice playbackChoice, c
 	if themeOrigin != nil && result.Hash != themeOrigin.hash {
 		return choice, fmt.Errorf("Omarchy theme still changed during playback selection")
 	}
-	record := catalog.CachedFile{Path: result.Path, Hash: result.Hash, Width: result.Width, Height: result.Height, Bytes: result.Bytes}
+	record := catalog.CachedFile(result)
 	if !reused || record != cached {
 		if err := s.store.SaveCachedImage(ctx, choice.identity.ImageID, record); err != nil {
 			return choice, fmt.Errorf("record cached image: %w", err)
@@ -210,7 +210,7 @@ func (s *Service) materializeImage(ctx context.Context, choice playbackChoice, c
 	if selection.exclusions.Contains(choice.identity.ImageID, result.Hash) {
 		return choice, errExcluded
 	}
-	image := ImageInfo{Path: result.Path, Width: result.Width, Height: result.Height}
+	image := ImageInfo{Path: result.Path, Width: result.Width, Height: result.Height, subpixels: result.Subpixels}
 	if !rules.matches(image, ratio) {
 		return choice, atStage("filter", fmt.Errorf("decoded image does not match current image filters"))
 	}

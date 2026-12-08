@@ -81,7 +81,7 @@ func (s *Service) Preview(ctx context.Context, imageID int64) (ImagePreview, err
 		return result, nil
 	}
 	result.Animated = localfiles.IsMP4(known.Path)
-	thumbnail, err := s.cache.Preview(ctx, cache.Result{Path: known.Path, Hash: known.Hash, Width: known.Width, Height: known.Height, Bytes: known.Bytes})
+	thumbnail, err := s.cache.Preview(ctx, cache.Result(known))
 	if errors.Is(err, cache.ErrPreviewUnavailable) {
 		result.Reason = "content_unavailable"
 		return result, nil
@@ -180,8 +180,20 @@ func (s *Service) neighborPreviewEligible(ctx context.Context, snapshot neighbor
 	if err := ctx.Err(); err != nil {
 		return false, previewError(err)
 	}
-	return resolution.State == "resolved" &&
-		rules.matches(ImageInfo{Width: known.Width, Height: known.Height}, ratio), nil
+	if resolution.State != "resolved" {
+		return false, nil
+	}
+	if known.LegacyVideoDimensions {
+		size, err := s.cache.ValidatedSize(ctx, cache.Result(known))
+		if errors.Is(err, cache.ErrPreviewUnavailable) {
+			return false, nil
+		}
+		if err != nil {
+			return false, previewError(err)
+		}
+		known.Width, known.Height, known.Subpixels = size.X, size.Y, size.Subpixels
+	}
+	return rules.matches(ImageInfo{Width: known.Width, Height: known.Height, subpixels: known.Subpixels}, ratio), nil
 }
 
 type neighborPreviewSnapshot struct {

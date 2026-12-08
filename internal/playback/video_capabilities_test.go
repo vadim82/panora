@@ -3,6 +3,7 @@ package playback
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"errors"
 	"image"
 	"image/png"
@@ -106,7 +107,7 @@ func TestRotatedVideoMatchesPortraitMonitorAndPreviewsUpright(t *testing.T) {
 	}
 	display := desktop.DisplayGeometry{Width: 810, Height: 1080, Scale: 1}
 	backend := &videoTestBackend{available: true}
-	service := openTestService(t, Request{
+	request := Request{
 		ConfigPath: writeNextConfig(t, root), StatePath: filepath.Join(t.TempDir(), "state.db"),
 		CachePath: t.TempDir(), Source: local.Provider{},
 		InspectCapabilities: func(context.Context, string) (desktop.Capabilities, error) {
@@ -114,10 +115,14 @@ func TestRotatedVideoMatchesPortraitMonitorAndPreviewsUpright(t *testing.T) {
 				State: "known", Displays: []desktop.DisplayGeometry{display},
 			}}, nil
 		},
-	}, func(context.Context) (desktop.WallpaperBackend, error) { return backend, nil }, time.Hour, true)
+	}
+	open := func() *Service {
+		return openTestService(t, request, func(context.Context) (desktop.WallpaperBackend, error) { return backend, nil }, time.Hour, true)
+	}
+	service := open()
 	before := settings(t, service)
 	if _, err := service.UpdateConfiguration(t.Context(), UpdateConfigurationRequest{
-		Revision: before.Revision, Ratio: configValue("monitor"),
+		Revision: before.Revision, Ratio: configValue("monitor"), RatioTolerancePixels: configValue(0),
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -147,5 +152,59 @@ func TestRotatedVideoMatchesPortraitMonitorAndPreviewsUpright(t *testing.T) {
 	display.Width, display.Height = display.Height, display.Width
 	if _, err := service.ReplayHistory(t.Context(), entry.ID); err == nil || backend.calls != 1 {
 		t.Fatal("landscape monitor accepted the portrait clip")
+	}
+
+	// The second fixture's displayed height is 101.25 pixels. Its rounded
+	// resolution is 180x101, but its exact ratio is the monitor's 16:9.
+	display.Width, display.Height = 1920, 1080
+	wide := act(t, service, "next").Current
+	page, err := service.History(t.Context(), "", 1)
+	if err != nil || len(page.Entries) != 1 {
+		t.Fatalf("fractional-width selection history: %+v, %v", page, err)
+	}
+	if e := page.Entries[0]; e.ID != wide.ID || e.Availability != "cached" ||
+		e.Dimensions == nil || e.Dimensions.Width != 180 || e.Dimensions.Height != 101 {
+		t.Fatalf("fractional display geometry not preserved: %+v", e)
+	}
+
+	// Recreate the prior catalog format and restart with both accepted
+	// wallpapers retained. Previewing a neighbor must not upgrade its row.
+	service.Close()
+	db, err := sql.Open("sqlite", request.StatePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = db.Exec(`UPDATE cached_content SET width=320,height=180;
+		ALTER TABLE cached_content DROP COLUMN legacy_video_dimensions;
+		ALTER TABLE cached_content DROP COLUMN subpixel_width;
+		ALTER TABLE cached_content DROP COLUMN subpixel_height;
+		ALTER TABLE cached_content DROP COLUMN subpixels_per_pixel;
+		PRAGMA user_version=6;`)
+	db.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	service = open()
+	checkNeighbor := func(want bool) {
+		t.Helper()
+		preview, err := service.PreviewNeighbor(t.Context(), entry.ImageID, entry.ID)
+		if err != nil || preview.Available != want {
+			t.Fatalf("legacy neighbor on %dx%d display: available=%t, reason=%s, err=%v",
+				display.Width, display.Height, preview.Available, preview.Reason, err)
+		}
+	}
+	checkNeighbor(false)
+	display.Width, display.Height = 810, 1080
+	checkNeighbor(true)
+	old, ok, err := service.store.KnownCachedImage(t.Context(), entry.ImageID)
+	if err != nil || !ok || !old.LegacyVideoDimensions || old.Width != 320 {
+		t.Fatalf("read-only preview changed legacy metadata: %+v, %v", old, err)
+	}
+	if _, err := service.ReplayHistory(t.Context(), entry.ID); err != nil {
+		t.Fatal(err)
+	}
+	updated, _, err := service.store.KnownCachedImage(t.Context(), entry.ImageID)
+	if err != nil || updated.LegacyVideoDimensions || updated.Width != 180 || updated.Height != 240 {
+		t.Fatalf("replay did not repair legacy geometry: %+v, %v", updated, err)
 	}
 }

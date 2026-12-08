@@ -38,7 +38,7 @@ func loadCurrentImage(ctx context.Context, store *catalog.Store, entry Entry) *C
 		return nil
 	}
 	image := imageOrigin(entry.Identity, candidate)
-	if known, ok, err := store.KnownCachedImage(ctx, entry.Identity.ImageID); err == nil && ok && known.Path == entry.Path {
+	if known, ok, err := store.KnownCachedImage(ctx, entry.Identity.ImageID); err == nil && ok && !known.LegacyVideoDimensions && known.Path == entry.Path {
 		image.Dimensions = &source.Dimensions{Width: known.Width, Height: known.Height}
 	}
 	return &image

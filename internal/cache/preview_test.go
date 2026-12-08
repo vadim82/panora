@@ -167,7 +167,7 @@ func TestPreviewCancellationBusyCacheAndEncodedSizeLimit(t *testing.T) {
 	if _, err := c.Preview(canceled, known); !errors.Is(err, context.Canceled) {
 		t.Fatalf("cancellation=%v", err)
 	}
-	if err := c.Validate(canceled, known); !errors.Is(err, context.Canceled) {
+	if _, err := c.ValidatedSize(canceled, known); !errors.Is(err, context.Canceled) {
 		t.Fatalf("validation cancellation=%v", err)
 	}
 	deadline, cancel := context.WithDeadline(t.Context(), time.Now().Add(-time.Second))
@@ -177,7 +177,7 @@ func TestPreviewCancellationBusyCacheAndEncodedSizeLimit(t *testing.T) {
 	}
 	c.mu.Lock()
 	_, err = c.Preview(t.Context(), known)
-	validationErr := c.Validate(t.Context(), known)
+	_, validationErr := c.ValidatedSize(t.Context(), known)
 	c.mu.Unlock()
 	if !errors.Is(err, ErrPreviewBusy) {
 		t.Fatalf("busy preview waited=%v", err)

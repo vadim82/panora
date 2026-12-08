@@ -22,6 +22,7 @@ import (
 
 	"github.com/vadim82/panora/internal/filelock"
 	"github.com/vadim82/panora/internal/localfiles"
+	"github.com/vadim82/panora/internal/media"
 	"github.com/vadim82/panora/internal/source"
 	_ "golang.org/x/image/webp"
 )
@@ -43,9 +44,11 @@ type Options struct {
 	MaxBytes     int64
 }
 type Result struct {
-	Path, Hash    string
-	Width, Height int
-	Bytes         int64
+	Path, Hash            string
+	Width, Height         int
+	Bytes                 int64
+	Subpixels             media.Subpixels
+	LegacyVideoDimensions bool
 }
 type Cache struct {
 	options Options
@@ -103,12 +106,12 @@ func (c *Cache) Reuse(ctx context.Context, result Result, protected ...string) (
 	}
 	// Refresh Linux video records written before display orientation and
 	// sample aspect ratio were accounted for in the catalog.
-	if localfiles.IsMP4(result.Path) && c.options.InspectVideo == nil {
+	if result.LegacyVideoDimensions && localfiles.IsMP4(result.Path) && c.options.InspectVideo == nil {
 		dimensions, err := probeMP4(ctx, f)
 		if err != nil {
 			return Result{}, err
 		}
-		result.Width, result.Height = dimensions.X, dimensions.Y
+		result.Width, result.Height, result.Subpixels = dimensions.X, dimensions.Y, dimensions.Subpixels
 	} else if !localfiles.IsMP4(result.Path) {
 		config, format, err := inspectImage(ctx, f, n)
 		if err != nil {
@@ -125,6 +128,7 @@ func (c *Cache) Reuse(ctx context.Context, result Result, protected ...string) (
 			result.Width, result.Height = pixels.Bounds().Dx(), pixels.Bounds().Dy()
 		}
 	}
+	result.LegacyVideoDimensions = false
 	entries, err := c.entries()
 	if err != nil {
 		return Result{}, err
@@ -354,7 +358,7 @@ func (c *Cache) materialize(ctx context.Context, content source.Content, video b
 		return Result{}, &Error{Stage: "decode", Code: "invalid_content", Err: err}
 	}
 	digest := hex.EncodeToString(hash.Sum(nil))
-	result := Result{Path: filepath.Join(c.options.Dir, digest+ext), Hash: digest, Width: bounds.X, Height: bounds.Y, Bytes: n}
+	result := Result{Path: filepath.Join(c.options.Dir, digest+ext), Hash: digest, Width: bounds.X, Height: bounds.Y, Bytes: n, Subpixels: bounds.Subpixels}
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if err := ctx.Err(); err != nil {

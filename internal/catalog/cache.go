@@ -11,15 +11,18 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/vadim82/panora/internal/media"
 	"github.com/vadim82/panora/internal/source"
 )
 
 // CachedFile describes validated, published image bytes. Origin and attribution
 // remain in the image catalog even when these disposable files are evicted.
 type CachedFile struct {
-	Path, Hash    string
-	Width, Height int
-	Bytes         int64
+	Path, Hash            string
+	Width, Height         int
+	Bytes                 int64
+	Subpixels             media.Subpixels
+	LegacyVideoDimensions bool
 }
 
 func (s *Store) LookupCandidate(ctx context.Context, id Identity) (source.Candidate, error) {
@@ -59,7 +62,11 @@ func (s *Store) CachedImage(ctx context.Context, imageID int64) (CachedFile, boo
 // KnownCachedImage returns retained validated metadata even after file eviction.
 func (s *Store) KnownCachedImage(ctx context.Context, imageID int64) (CachedFile, bool, error) {
 	var file CachedFile
-	err := s.db.QueryRowContext(ctx, `SELECT c.hash,c.path,c.bytes,c.width,c.height FROM image_content m JOIN cached_content c ON c.hash=m.hash WHERE m.image_id=?`, imageID).Scan(&file.Hash, &file.Path, &file.Bytes, &file.Width, &file.Height)
+	err := s.db.QueryRowContext(ctx, `SELECT c.hash,c.path,c.bytes,c.width,c.height,c.legacy_video_dimensions,
+		c.subpixel_width,c.subpixel_height,c.subpixels_per_pixel
+		FROM image_content m JOIN cached_content c ON c.hash=m.hash WHERE m.image_id=?`, imageID).
+		Scan(&file.Hash, &file.Path, &file.Bytes, &file.Width, &file.Height, &file.LegacyVideoDimensions,
+			&file.Subpixels.Width, &file.Subpixels.Height, &file.Subpixels.PerPixel)
 	if errors.Is(err, sql.ErrNoRows) {
 		return file, false, nil
 	}
@@ -88,7 +95,14 @@ func (s *Store) SaveCachedImage(ctx context.Context, imageID int64, file CachedF
 		return err
 	}
 	defer tx.Rollback()
-	_, err = tx.ExecContext(ctx, `INSERT INTO cached_content(hash,path,bytes,width,height,last_used_ms) VALUES(?,?,?,?,?,?) ON CONFLICT(hash) DO UPDATE SET path=excluded.path,bytes=excluded.bytes,width=excluded.width,height=excluded.height,last_used_ms=excluded.last_used_ms`, file.Hash, file.Path, file.Bytes, file.Width, file.Height, time.Now().UnixMilli())
+	_, err = tx.ExecContext(ctx, `INSERT INTO cached_content(hash,path,bytes,width,height,last_used_ms,
+		subpixel_width,subpixel_height,subpixels_per_pixel) VALUES(?,?,?,?,?,?,?,?,?)
+		ON CONFLICT(hash) DO UPDATE SET path=excluded.path,bytes=excluded.bytes,
+		width=excluded.width,height=excluded.height,last_used_ms=excluded.last_used_ms,
+		legacy_video_dimensions=0,subpixel_width=excluded.subpixel_width,
+		subpixel_height=excluded.subpixel_height,subpixels_per_pixel=excluded.subpixels_per_pixel`,
+		file.Hash, file.Path, file.Bytes, file.Width, file.Height, time.Now().UnixMilli(),
+		file.Subpixels.Width, file.Subpixels.Height, file.Subpixels.PerPixel)
 	if err != nil {
 		return err
 	}

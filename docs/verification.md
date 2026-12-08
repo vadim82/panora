@@ -453,3 +453,9 @@ red. The playback regression checks Match monitor against portrait and
 landscape displays and inspects the PNG served to Cover Flow and History.
 The GNOME decoder regression checks the upright colors in its RGB output
 and permits one pixel of rounding to an even frame width.
+
+A [second rotated fixture](../testdata/video/fractional-wide.mp4) uses the same
+coded pixels with an 81:256 sample aspect ratio. Its exact display shape is
+16:9 and its rounded resolution is 180 × 101. The playback test exercises
+strict Match monitor and restarts against a version 6 catalog to check
+read-only neighbor eligibility before replay upgrades the retained dimensions.

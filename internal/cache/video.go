@@ -5,9 +5,11 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/vadim82/panora/internal/media"
 	"image"
 	"image/png"
 	"io"
+	"math"
 	"os"
 	"os/exec"
 	"strconv"
@@ -15,45 +17,37 @@ import (
 	"time"
 )
 
-func (c *Cache) inspectStagedContent(ctx context.Context, f *os.File, size int64, video bool) (image.Point, string, Preview, error) {
+func (c *Cache) inspectStagedContent(ctx context.Context, f *os.File, size int64, video bool) (media.Size, string, Preview, error) {
 	if video {
 		if c.options.InspectVideo != nil {
 			dimensions, poster, err := c.inspectNativeVideo(ctx, f.Name(), MaxPreviewDimension)
-			return dimensions, ".mp4", poster, err
+			return media.Size{Point: dimensions}, ".mp4", poster, err
 		}
 		dimensions, err := probeMP4(ctx, f)
 		if err != nil {
-			return image.Point{}, "", Preview{}, err
+			return media.Size{}, "", Preview{}, err
 		}
 		poster, err := mp4Poster(ctx, f, dimensions.X, dimensions.Y, MaxPreviewDimension)
 		return dimensions, ".mp4", poster, err
 	}
 	pixels, format, err := decodeImage(ctx, f, size, nil)
 	if err != nil {
-		return image.Point{}, "", Preview{}, err
+		return media.Size{}, "", Preview{}, err
 	}
-	return pixels.Bounds().Size(), imageExtension(format), Preview{}, nil
+	return media.Size{Point: pixels.Bounds().Size()}, imageExtension(format), Preview{}, nil
 }
 
 // videoPreview gives the decoder a private, seekable copy of the exact hashed bytes.
 // AVFoundation opens its copy by path; FFmpeg can read the unlinked descriptor.
 func (c *Cache) videoPreview(ctx context.Context, file *os.File, known Result, digest []byte, edge int) (Preview, error) {
-	snapshot, err := os.CreateTemp("", "panora-video-preview-")
+	named := c.options.InspectVideo != nil
+	snapshot, err := copyVideoSnapshot(ctx, file, known.Bytes, digest, named)
 	if err != nil {
 		return Preview{}, err
 	}
 	defer snapshot.Close()
-	if c.options.InspectVideo != nil {
+	if named {
 		defer os.Remove(snapshot.Name())
-	} else {
-		if err := os.Remove(snapshot.Name()); err != nil {
-			return Preview{}, err
-		}
-	}
-	if err := verifyKnownImage(ctx, io.TeeReader(file, snapshot), known.Bytes, digest); err != nil {
-		return Preview{}, err
-	}
-	if c.options.InspectVideo != nil {
 		dimensions, poster, err := c.inspectNativeVideo(ctx, snapshot.Name(), edge)
 		if err == nil && dimensions != image.Pt(known.Width, known.Height) {
 			return Preview{}, fmt.Errorf("MP4 dimensions differ from the cache record")
@@ -62,11 +56,35 @@ func (c *Cache) videoPreview(ctx context.Context, file *os.File, known Result, d
 	}
 	// Older catalog entries contain coded dimensions. Size the preview from
 	// the verified video even when it has not been selected since upgrade.
-	dimensions, err := probeMP4(ctx, snapshot)
-	if err != nil {
-		return Preview{}, err
+	dimensions := media.Size{Point: image.Pt(known.Width, known.Height)}
+	if known.LegacyVideoDimensions {
+		dimensions, err = probeMP4(ctx, snapshot)
+		if err != nil {
+			return Preview{}, err
+		}
 	}
 	return mp4Poster(ctx, snapshot, dimensions.X, dimensions.Y, edge)
+}
+
+func copyVideoSnapshot(ctx context.Context, file *os.File, size int64, digest []byte, named bool) (*os.File, error) {
+	snapshot, err := os.CreateTemp("", "panora-video-preview-")
+	if err != nil {
+		return nil, err
+	}
+	if !named {
+		if err := os.Remove(snapshot.Name()); err != nil {
+			snapshot.Close()
+			return nil, err
+		}
+	}
+	if err := verifyKnownImage(ctx, io.TeeReader(file, snapshot), size, digest); err != nil {
+		snapshot.Close()
+		if named {
+			os.Remove(snapshot.Name())
+		}
+		return nil, err
+	}
+	return snapshot, nil
 }
 
 func (c *Cache) inspectNativeVideo(ctx context.Context, path string, edge int) (image.Point, Preview, error) {
@@ -114,10 +132,10 @@ func mp4Poster(ctx context.Context, file *os.File, width, height, edge int) (Pre
 	return Preview{Width: width, Height: height, Data: output.Bytes()}, nil
 }
 
-func probeMP4(ctx context.Context, f *os.File) (image.Point, error) {
+func probeMP4(ctx context.Context, f *os.File) (media.Size, error) {
 	var header [12]byte
 	if _, err := f.ReadAt(header[:], 0); err != nil || string(header[4:8]) != "ftyp" {
-		return image.Point{}, fmt.Errorf("video must be an MP4 container")
+		return media.Size{}, fmt.Errorf("video must be an MP4 container")
 	}
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
@@ -125,16 +143,16 @@ func probeMP4(ctx context.Context, f *os.File) (image.Point, error) {
 	// and restrict the demuxer, protocols, allocation, output and lifetime.
 	cmd := exec.CommandContext(ctx, "ffprobe", "-v", "error", "-max_alloc", "33554432",
 		"-protocol_whitelist", "file", "-f", "mov", "-enable_drefs", "0",
-		"-show_entries", "stream=codec_type,codec_name,width,height,sample_aspect_ratio:stream_side_data=rotation:format_tags=major_brand",
+		"-show_entries", "stream=codec_type,codec_name,width,height,sample_aspect_ratio:stream_side_data=displaymatrix:format_tags=major_brand",
 		"-of", "json", "/proc/self/fd/3")
 	cmd.ExtraFiles = []*os.File{f}
 	cmd.WaitDelay = 250 * time.Millisecond
 	output := &probeOutput{cancel: cancel}
 	cmd.Stdout = output
 	if err := cmd.Run(); err != nil {
-		return image.Point{}, fmt.Errorf("inspect MP4 with ffprobe: %w", err)
+		return media.Size{}, fmt.Errorf("inspect MP4 with ffprobe: %w", err)
 	}
-	var media struct {
+	var metadata struct {
 		Streams []videoStream `json:"streams"`
 		Format  struct {
 			Tags struct {
@@ -142,14 +160,14 @@ func probeMP4(ctx context.Context, f *os.File) (image.Point, error) {
 			} `json:"tags"`
 		} `json:"format"`
 	}
-	if err := json.Unmarshal(output.Bytes(), &media); err != nil {
-		return image.Point{}, fmt.Errorf("read MP4 metadata: %w", err)
+	if err := json.Unmarshal(output.Bytes(), &metadata); err != nil {
+		return media.Size{}, fmt.Errorf("read MP4 metadata: %w", err)
 	}
-	if media.Format.Tags.Brand == "" || media.Format.Tags.Brand == "qt  " || len(media.Streams) != 1 ||
-		media.Streams[0].Type != "video" || media.Streams[0].Codec != "h264" {
-		return image.Point{}, fmt.Errorf("video must contain a single H.264 track without audio")
+	if metadata.Format.Tags.Brand == "" || metadata.Format.Tags.Brand == "qt  " || len(metadata.Streams) != 1 ||
+		metadata.Streams[0].Type != "video" || metadata.Streams[0].Codec != "h264" {
+		return media.Size{}, fmt.Errorf("video must contain a single H.264 track without audio")
 	}
-	return media.Streams[0].displaySize()
+	return metadata.Streams[0].displaySize()
 }
 
 type videoStream struct {
@@ -159,17 +177,18 @@ type videoStream struct {
 	Height   int    `json:"height"`
 	SAR      string `json:"sample_aspect_ratio"`
 	SideData []struct {
-		Rotation int `json:"rotation"`
+		Matrix string `json:"displaymatrix"`
 	} `json:"side_data_list"`
 }
 
-func (stream videoStream) displaySize() (image.Point, error) {
+func (stream videoStream) displaySize() (media.Size, error) {
 	width, height := int64(stream.Width), int64(stream.Height)
 	if width < 1 || height < 1 || width > MaxPixels/height {
-		return image.Point{}, fmt.Errorf("invalid MP4 dimensions")
+		return media.Size{}, fmt.Errorf("invalid MP4 dimensions")
 	}
 	// Normalize the coded horizontal axis to square pixels before rotation.
 	// FFprobe can omit SAR, or report an unspecified ratio as 0:1 or N/A.
+	var subpixels media.Subpixels
 	switch stream.SAR {
 	case "", "N/A", "0:1", "1:1":
 	default:
@@ -177,20 +196,47 @@ func (stream videoStream) displaySize() (image.Point, error) {
 		n, errN := strconv.ParseInt(num, 10, 32)
 		d, errD := strconv.ParseInt(den, 10, 32)
 		if errN != nil || errD != nil || n <= 0 || d <= 0 {
-			return image.Point{}, fmt.Errorf("invalid MP4 sample aspect ratio")
+			return media.Size{}, fmt.Errorf("invalid MP4 sample aspect ratio")
+		}
+		if width*n%d != 0 {
+			subpixels = media.Subpixels{Width: width * n, Height: height * d, PerPixel: d}
 		}
 		width = (width*n + d/2) / d
 		if width < 1 || width > MaxPixels/height {
-			return image.Point{}, fmt.Errorf("invalid MP4 display dimensions")
+			return media.Size{}, fmt.Errorf("invalid MP4 display dimensions")
 		}
 	}
 	for _, data := range stream.SideData {
-		if data.Rotation%180 == 90 || data.Rotation%180 == -90 {
-			width, height = height, width
-			break
+		if data.Matrix == "" {
+			continue
 		}
+		swaps, err := matrixSwapsAxes(data.Matrix)
+		if err != nil {
+			return media.Size{}, err
+		}
+		if swaps {
+			width, height = height, width
+			subpixels.Width, subpixels.Height = subpixels.Height, subpixels.Width
+		}
+		break
 	}
-	return image.Pt(int(width), int(height)), nil
+	return media.Size{Point: image.Pt(int(width), int(height)), Subpixels: subpixels}, nil
+}
+
+// FFmpeg rounds the matrix angle to the nearest degree before choosing its
+// transpose filter. ffprobe's integer "rotation" truncates instead. Other
+// angles rotate inside the original canvas and keep its axes.
+func matrixSwapsAxes(matrix string) (bool, error) {
+	var a, b, u, c, d int32
+	if _, err := fmt.Sscanf(strings.TrimSpace(matrix), "00000000: %d %d %d\n00000001: %d %d", &a, &b, &u, &c, &d); err != nil {
+		return false, fmt.Errorf("invalid MP4 display matrix: %w", err)
+	}
+	scaleX, scaleY := math.Hypot(float64(a), float64(c)), math.Hypot(float64(b), float64(d))
+	if scaleX == 0 || scaleY == 0 {
+		return false, nil
+	}
+	angle := math.Atan2(float64(b)/scaleY, float64(a)/scaleX) * 180 / math.Pi
+	return math.Abs(math.Round(angle)) == 90, nil
 }
 
 type probeOutput struct {

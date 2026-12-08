@@ -101,7 +101,9 @@ func (s *Service) History(ctx context.Context, before string, limit int) (Histor
 		hash := ""
 		if hasMetadata {
 			hash = known.Hash
-			item.Dimensions = &source.Dimensions{Width: known.Width, Height: known.Height}
+			if !known.LegacyVideoDimensions {
+				item.Dimensions = &source.Dimensions{Width: known.Width, Height: known.Height}
+			}
 		}
 		_, present, cacheErr := s.store.CachedImage(ctx, e.Identity.ImageID)
 		if cacheErr == nil && present {
@@ -121,7 +123,7 @@ func (s *Service) History(ctx context.Context, before string, limit int) (Histor
 			item.Availability, item.Reason = "unavailable", "excluded"
 		default:
 			if present && hasMetadata && item.Dimensions != nil {
-				image := ImageInfo{Width: item.Dimensions.Width, Height: item.Dimensions.Height}
+				image := ImageInfo{Width: known.Width, Height: known.Height, subpixels: known.Subpixels}
 				if !rules.matches(image, ratio) {
 					item.Availability, item.Reason = "unavailable", "filter_mismatch"
 				}
