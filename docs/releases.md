@@ -129,6 +129,12 @@ its signer does not expire the previous publication. On the first transition
 from the unbounded feed, APT preserves the full prior index and its packages;
 the second new release reaches the normal three-package bound.
 
+If **Publish package repositories** fails or is canceled after staging, retry
+**Publish release** for the same tag and verify its Pages deployment succeeds.
+The next tag waits for that deployment before staging, keeping the currently
+served index and its packages available through rollover. A deployment retry
+requires an artifact from the current `gh-pages` revision.
+
 The publisher checks the entire staged website before saving either feed and
 again before uploading the Pages artifact. Its budget is **800,000,000 bytes**,
 leaving headroom below GitHub Pages' 1 GB published-site limit for assets and
