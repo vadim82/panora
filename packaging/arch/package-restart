@@ -33,20 +33,18 @@ if ! managers=$(timeout -k 1s 5s systemctl --system --no-pager --no-ask-password
   exit 1
 fi
 
-result=0
-while read -r manager _; do
-  [[ $manager =~ ^user@([0-9]+)\.service$ ]] || continue
-  user_id=${BASH_REMATCH[1]}
-  user_ctl=(systemctl --user --machine="$user_id@.host" --no-pager --no-ask-password)
-
+# Inspect again after every startup wait: unit overrides, process ownership and
+# the executable may change while the package transaction is in progress.
+declare -A stock=()
+inspect_stock_unit() {
   if ! properties=$(timeout -k 1s 5s "${user_ctl[@]}" show --all \
     --property=Id,ActiveState,LoadState,FragmentPath,DropInPaths,NeedDaemonReload,ExecStart,MainPID "$unit" 2>/dev/null); then
     if [[ $operation == stop ]]; then
       echo "Panora could not inspect the user manager for UID $user_id." >&2
     fi
-    continue
+    return 1
   fi
-  declare -A stock=()
+  stock=()
   while IFS='=' read -r key value; do
     case $key in
       Id|ActiveState|LoadState|FragmentPath|DropInPaths|NeedDaemonReload|ExecStart|MainPID) stock[$key]=$value ;;
@@ -56,8 +54,18 @@ while read -r manager _; do
   if [[ ${stock[Id]-} != "$unit" || ${stock[LoadState]-} != loaded ||
     ${stock[FragmentPath]-} != "$fragment" || ${stock[DropInPaths]-unknown} != '' ||
     ${stock[ExecStart]-} != "{ path=$executable ; argv[]=$executable serve --pause-for-setup $session_flag ; "* ]]; then
-    continue
+    return 1
   fi
+
+}
+
+result=0
+while read -r manager _; do
+  [[ $manager =~ ^user@([0-9]+)\.service$ ]] || continue
+  user_id=${BASH_REMATCH[1]}
+  user_ctl=(systemctl --user --machine="$user_id@.host" --no-pager --no-ask-password)
+
+  inspect_stock_unit || continue
 
   pid=${stock[MainPID]-}
   if [[ $operation == stop ]]; then
@@ -79,12 +87,28 @@ while read -r manager _; do
     continue
   fi
 
-  # An already-replaced process points at the current file. A process from a
-  # manual binary or another root reports a different path. Only the old
-  # package executable, unlinked by pacman, is eligible for restart.
-  [[ ${stock[ActiveState]-} == active && ${stock[NeedDaemonReload]-} == no &&
-    $pid =~ ^[1-9][0-9]*$ && $(stat -c %u -- "/proc/$pid" 2>/dev/null) == "$user_id" &&
-    $(readlink -- "/proc/$pid/exe" 2>/dev/null) == "$executable (deleted)" ]] || continue
+  # Type=notify may still be waiting for desktop readiness when the package
+  # replaces its executable. Allow the stock unit's 18-second startup budget
+  # plus a small margin, then leave it alone if it never becomes active.
+  startup_deadline=$((SECONDS + 20))
+  eligible=false
+  while :; do
+    # An already-updated PID, another root or a manual executable is ineligible.
+    pid=${stock[MainPID]-}
+    [[ ${stock[NeedDaemonReload]-} == no &&
+      $pid =~ ^[1-9][0-9]*$ && $(stat -c %u -- "/proc/$pid" 2>/dev/null) == "$user_id" &&
+      / -ef /proc/$pid/root &&
+      $(readlink -- "/proc/$pid/exe" 2>/dev/null) == "$executable (deleted)" ]] || break
+    case ${stock[ActiveState]-} in
+      active) eligible=true; break ;;
+      activating) ;;
+      *) break ;;
+    esac
+    (( SECONDS < startup_deadline )) || break
+    sleep 1
+    inspect_stock_unit || break
+  done
+  [[ $eligible == true ]] || continue
 
   # A concurrent Stop takes precedence over this refresh. try-restart also
   # leaves an already-stopped unit inactive and preserves login enablement.
