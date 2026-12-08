@@ -1,3 +1,11 @@
+export function visibleWindowFrames(windows, applicationTypes) {
+    // A configured Wayland toplevel can belong to this workspace before it
+    // attaches its first buffer. Only mapped compositor actors cover pixels.
+    return windows.filter(w => applicationTypes.has(w.get_window_type()) &&
+        w.showing_on_its_workspace() && w.get_compositor_private()?.is_mapped())
+        .map(w => w.get_frame_rect());
+}
+
 // Window frames and logical monitors share Mutter's stage coordinate space.
 function coveredPercent(monitor, windows) {
     const {x, y, width, height} = monitor;

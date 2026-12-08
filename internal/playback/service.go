@@ -659,8 +659,11 @@ func (s *Service) applyWithPreparation(ctx, preparation context.Context, backend
 	defer func() { s.pendingImageID = 0 }()
 	options := s.request.Options
 	_, isOmarchy := backend.(desktop.OmarchyBackend)
-	if localfiles.IsMP4(choice.path) && !desktop.LocalVideo(ctx, backend).Available {
-		return &Error{Code: "apply_failed", Message: "local video wallpaper is unavailable on the selected desktop"}
+	if localfiles.IsMP4(choice.path) {
+		// GNOME negotiates the lease protocol in its own pre-dispatch check.
+		if _, isGNOME := backend.(desktop.GNOMEBackend); !isGNOME && !desktop.LocalVideo(preparation, backend).Available {
+			return &Error{Code: "apply_failed", Message: "local video wallpaper is unavailable on the selected desktop"}
+		}
 	}
 	if isOmarchy && choice.identity.ProviderID == omarchyProvider &&
 		(options.Fit == "" || options.Fit == "auto") && !options.Upscale {

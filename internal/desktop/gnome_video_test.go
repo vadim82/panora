@@ -13,6 +13,7 @@ func TestGNOMEVideoReadinessAndLease(t *testing.T) {
 	fakeBackendCommands(t, map[string]string{
 		"gdbus": `test "$4" = org.gnome.Shell || exit 1
 case "$8" in
+  *.CoverageReady) echo 'Error: GDBus.Error:org.freedesktop.DBus.Error.UnknownMethod: legacy' >&2; exit 1 ;;
   io.github.vadim82.Panora.Video1.Ready) printf '(%s,)\n' "$TEST_READY" ;;
   io.github.vadim82.Panora.Video1.Play)
     test "$9" = 3 && test "${10}" = 4 && test -S /dev/fd/4 || exit 1
@@ -98,7 +99,11 @@ func TestGNOMECoverageNegotiationAndAcceptedLease(t *testing.T) {
 	fakeBackendCommands(t, map[string]string{
 		"ffmpeg": "exit 0", "ffprobe": "exit 0",
 		"gdbus": `case "$8" in
-  *.CoverageReady) [ "$TEST_COMPATIBLE" = yes ] || exit 1 ;;
+  *.CoverageReady) case "$TEST_COMPATIBLE" in
+      yes) ;;
+      no) echo 'Error: GDBus.Error:org.freedesktop.DBus.Error.UnknownMethod: legacy' >&2; exit 1 ;;
+      *) exit 1 ;;
+    esac ;;
   *.Ready) ;;
   *.PlayWithCoverage)
     [ "$9" = 3 ] && [ "${10}" = 4 ] && [ "${11}" = 85 ] || exit 1
@@ -124,8 +129,18 @@ echo '(true,)'`,
 	if cap := backend.LocalVideo(t.Context()); !cap.Available || !cap.CoveragePause {
 		t.Fatalf("compatible renderer: %+v", cap)
 	}
-	if err := v.play(t.Context(), path); err != nil {
+	if err := backend.SetWallpaperWithPreparation(t.Context(), t.Context(), path, DisplayOptions{}, func() error {
+		// Dispatch must reuse the negotiation completed before this callback.
+		t.Setenv("TEST_COMPATIBLE", "transport-error")
+		return nil
+	}); err != nil {
 		t.Fatal(err)
+	}
+	if err := backend.SetWallpaperWithPreparation(t.Context(), t.Context(), path, DisplayOptions{}, func() error {
+		t.Fatal("probe failure recorded an intent or downgraded to legacy Play")
+		return nil
+	}); err == nil {
+		t.Fatal("missing negotiation failure")
 	}
 	v.SetCoverage(0)
 	select {
@@ -141,7 +156,7 @@ echo '(true,)'`,
 	if cap := backend.LocalVideo(t.Context()); !cap.Available || cap.CoveragePause {
 		t.Fatalf("legacy renderer: %+v", cap)
 	}
-	if err := v.play(t.Context(), path); err != nil {
+	if err := backend.SetWallpaper(t.Context(), path, DisplayOptions{}); err != nil {
 		t.Fatal(err)
 	}
 	v.SetCoverage(75)

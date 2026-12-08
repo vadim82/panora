@@ -39,18 +39,18 @@ func (b GNOMEBackend) LocalVideo(ctx context.Context) VideoCapability {
 	}
 	probe, cancel := context.WithTimeout(ctx, time.Second)
 	defer cancel()
-	if gnomeCoverageReady(probe) {
-		return VideoCapability{Available: true, CoveragePause: true}
+	reply, err := gnomeVideoCall(probe, nil, "CoverageReady")
+	if err == nil {
+		ready := strings.TrimSpace(reply) == "(true,)"
+		return VideoCapability{Available: ready, CoveragePause: ready}
 	}
-	reply, err := gnomeVideoCall(probe, nil, "Ready")
+	// Only a missing method identifies the legacy protocol. A timeout or
+	// other transport failure must not silently disable live coverage control.
+	if !strings.Contains(err.Error(), "GDBus.Error:org.freedesktop.DBus.Error.UnknownMethod:") {
+		return VideoCapability{}
+	}
+	reply, err = gnomeVideoCall(probe, nil, "Ready")
 	return VideoCapability{Available: err == nil && strings.TrimSpace(reply) == "(true,)"}
-}
-
-// A positive response negotiates the extended Play method. A legacy renderer
-// still supports Ready and Play but treats any data on its lease as a stop.
-func gnomeCoverageReady(ctx context.Context) bool {
-	reply, err := gnomeVideoCall(ctx, nil, "CoverageReady")
-	return err == nil && strings.TrimSpace(reply) == "(true,)"
 }
 
 const gnomeVideoBusName = "io.github.vadim82.Panora.Video1"
@@ -113,7 +113,7 @@ func gnomeVideoCall(ctx context.Context, files []*os.File, method string, argume
 // ErrGNOMEVideoRejected means the renderer confirmed that it kept the previous wallpaper.
 var ErrGNOMEVideoRejected = errors.New("GNOME video renderer rejected the replacement before presenting its first frame")
 
-func (v *GNOMEVideo) play(ctx context.Context, path string) error {
+func (v *GNOMEVideo) play(ctx context.Context, path string, controlled bool, beforeDispatch func() error) error {
 	v.mu.Lock()
 	defer v.mu.Unlock()
 	clip, err := localfiles.OpenRegular(path)
@@ -126,10 +126,13 @@ func (v *GNOMEVideo) play(ctx context.Context, path string) error {
 		return fmt.Errorf("open GNOME video lifetime socket: %w", err)
 	}
 	defer lease.Close()
+	if err := beforeDispatch(); err != nil {
+		owner.Close()
+		return err
+	}
 	ctx, cancel := context.WithTimeout(ctx, 4*time.Second)
 	defer cancel()
 	// gdbus transfers typed handle arguments from its inherited descriptor table.
-	controlled := gnomeCoverageReady(ctx)
 	method, arguments := "Play", []string{"3", "4"}
 	if controlled {
 		method = "PlayWithCoverage"

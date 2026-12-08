@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {shouldPause} from './coverage.js';
+import {shouldPause, visibleWindowFrames} from './coverage.js';
 
 const rect = (x, y, width, height) => ({x, y, width, height});
 const single = [rect(0, 0, 100, 100)];
@@ -31,4 +31,21 @@ test('uses three percentage points of hysteresis, floored at one percent', () =>
     assert.equal(covered(100, 0, true), false);
     assert.equal(shouldPause([], [], 85, true), false);
     assert.equal(shouldPause(single, Array(257).fill(single[0]), 85, true), false);
+});
+
+test('a configured toplevel only contributes its frame while its actor is mapped', () => {
+    const app = {
+        get_window_type: () => 'normal',
+        showing_on_its_workspace: () => true,
+        get_compositor_private: () => ({is_mapped: () => true}),
+        get_frame_rect: () => single[0],
+    };
+    const windows = [
+        {...app, get_compositor_private: () => null},
+        {...app, get_compositor_private: () => ({is_mapped: () => false})},
+        {...app, showing_on_its_workspace: () => false},
+        {...app, get_window_type: () => 'desktop'},
+        app,
+    ];
+    assert.deepEqual(visibleWindowFrames(windows, new Set(['normal'])), single);
 });

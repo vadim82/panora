@@ -8,7 +8,7 @@ import St from 'gi://St';
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import {decoderCommand, readFrameHeader, cropFrame, videoProfile} from './frames.js';
-import {shouldPause} from './coverage.js';
+import {shouldPause, visibleWindowFrames} from './coverage.js';
 
 const applicationWindowTypes = new Set([
     Meta.WindowType.NORMAL, Meta.WindowType.DIALOG, Meta.WindowType.MODAL_DIALOG,
@@ -100,10 +100,7 @@ class Renderer {
     sampleCoverage() {
         const workspace = global.workspace_manager.get_active_workspace();
         // Mutter includes sticky windows in this workspace list.
-        const windows = workspace.list_windows()
-            .filter(w => applicationWindowTypes.has(w.get_window_type()) &&
-                w.showing_on_its_workspace() && w.get_compositor_private()?.is_mapped())
-            .map(w => w.get_frame_rect());
+        const windows = visibleWindowFrames(workspace.list_windows(), applicationWindowTypes);
         this.covered = shouldPause(Main.layoutManager.monitors, windows, this.threshold, this.covered);
     }
 

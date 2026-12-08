@@ -133,6 +133,7 @@ func TestGNOMEVideoRestoreAcknowledgement(t *testing.T) {
 		"gsettings": "echo true",
 		"ffprobe":   "exit 1", "ffmpeg": "exit 1",
 		"gdbus": `case "$8" in
+    *.CoverageReady) echo 'Error: GDBus.Error:org.freedesktop.DBus.Error.UnknownMethod: legacy' >&2; exit 1 ;;
     *.NameHasOwner|*.Ready) echo '(true,)' ;;
     *.Play) echo play >> "$TEST_PLAYS"; echo "$TEST_PLAY_REPLY" ;;
     *) exit 1 ;;
