@@ -8,9 +8,12 @@ for formats and providers. The CLI and desktop app share the same service.
 | Platform | Available | Coverage limits |
 | --- | --- | --- |
 | [Omarchy on Arch x86-64](arch.md) | Native Wayland window, graphical user service, static rotation, centered Fit on one unrotated monitor, and optional bar controls. Installed first use passed on a physical desktop. A KVM guest passed global crop rotation and virtual output reconnect on a mixed layout. | Physical sleep with the packaged service, physical dock reconnect, broader display and GPU coverage, and assistive technology. |
-| [Ubuntu 26.04 LTS amd64](ubuntu.md) | Native .deb with GNOME Wayland static rotation, optional Panora Panel with Cover Flow and an AppIndicator fallback, optional login startup, and a shared wallpaper across light and dark appearance. Match monitor supports one unrotated output. The optional GNOME Shell 50 extension plays a single video across active Wayland displays with two quality profiles. | GNOME owns still framing. Physical multi-display playback, physical sleep, and Ubuntu 24.04 remain outside the verified scope. |
+| [Ubuntu 26.04 LTS amd64](ubuntu.md) | Native .deb with GNOME Wayland static rotation, AppIndicator panel controls, optional login startup, and a shared wallpaper across light and dark appearance. Match monitor supports one unrotated output. The optional GNOME Shell 50 extension plays a single video across active Wayland displays with two quality profiles. | GNOME owns still framing. Physical multi-display playback, physical sleep, and Ubuntu 24.04 remain outside the verified scope. |
 | [macOS on Apple silicon](macos.md) | Build from source for the build host's macOS version. Installed playback, native window and menu bar, login startup, Fit at 2× and restoration on two ordinary Desktops passed in a macOS 27.2 guest. Physical recovery checks used a foreground service on macOS 27.2.1. | External display reconnect, full-screen Spaces, broader display coverage and assistive technology. A public signed and notarized binary is not yet available. |
 | Niri with Noctalia | Experimental global static-wallpaper adapter. One wallpaper change was observed. | Installed rotation, service lifecycle, presentation and restoration. |
+
+On Ubuntu, the optional [Panora Panel](ubuntu.md#use-the-top-panel) adds
+Cover Flow and image actions to the top panel.
 
 See [desktop integration](desktop.md) for adapter behavior and
 [verification](verification.md) for the scope of the trials.
