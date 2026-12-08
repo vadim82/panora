@@ -147,9 +147,10 @@ tasks:
     desc: Run tooling tests and Go race tests in both modules
     cmds:
       - python3 -m unittest discover -s tools -p 'test_*.py'
-      - node --test integrations/gnome/video/*.test.js
+      - node --test integrations/gnome/video/frames.test.js
       - go test -race ./...
       - go -C ui test -race ./...
+      - node --test integrations/gnome/video/coverage.test.js
 
   vet:
     desc: Run go vet in both modules

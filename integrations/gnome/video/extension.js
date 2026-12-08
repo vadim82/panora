@@ -101,7 +101,8 @@ class Renderer {
         const workspace = global.workspace_manager.get_active_workspace();
         // Mutter includes sticky windows in this workspace list.
         const windows = workspace.list_windows()
-            .filter(w => applicationWindowTypes.has(w.get_window_type()) && w.showing_on_its_workspace())
+            .filter(w => applicationWindowTypes.has(w.get_window_type()) &&
+                w.showing_on_its_workspace() && w.get_compositor_private()?.is_mapped())
             .map(w => w.get_frame_rect());
         this.covered = shouldPause(Main.layoutManager.monitors, windows, this.threshold, this.covered);
     }
