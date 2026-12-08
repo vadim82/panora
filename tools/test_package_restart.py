@@ -3,6 +3,7 @@
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -12,6 +13,8 @@ import unittest
 HELPER = Path(__file__).resolve().parents[1] / "packaging/arch/package-restart"
 
 
+@unittest.skipUnless(sys.platform == "linux" and shutil.which("bash") and shutil.which("timeout"),
+                     "requires Linux /proc, Bash and timeout")
 class PackageRestartTest(unittest.TestCase):
     def run_helper(self, snapshots, operation="restart", action_status=0):
         with tempfile.TemporaryDirectory() as directory:
