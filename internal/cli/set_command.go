@@ -77,7 +77,7 @@ Originals are never overwritten.`,
 	}
 	addConfigFlag(setCmd, &configPath)
 	setCmd.Flags().StringVar(&options.Fit, "fit", "auto", "display mode: auto, contain (centered Fit), or crop")
-	setCmd.Flags().BoolVar(&options.Upscale, "upscale", false, "allow enlarging smaller images in Omarchy/macOS Fit mode")
+	setCmd.Flags().BoolVar(&options.Upscale, "upscale", false, "allow enlarging smaller images in supported Fit modes")
 	return setCmd
 }
 

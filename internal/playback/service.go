@@ -658,14 +658,7 @@ func (s *Service) applyWithPreparation(ctx, preparation context.Context, backend
 	}
 	defer func() { s.pendingImageID = 0 }()
 	options := s.request.Options
-	if validator, ok := backend.(interface {
-		ValidateDisplayOptions(desktop.DisplayOptions) error
-	}); ok {
-		if err := validator.ValidateDisplayOptions(options); err != nil {
-			return &Error{Code: "apply_failed", Message: err.Error()}
-		}
-	}
-	native, isOmarchy := backend.(desktop.OmarchyBackend)
+	_, isOmarchy := backend.(desktop.OmarchyBackend)
 	if localfiles.IsMP4(choice.path) && !desktop.LocalVideo(ctx, backend).Available {
 		return &Error{Code: "apply_failed", Message: "local video wallpaper is unavailable on the selected desktop"}
 	}
@@ -675,7 +668,9 @@ func (s *Service) applyWithPreparation(ctx, preparation context.Context, backend
 		options.Fit = "crop"
 	}
 	var err error
-	if isOmarchy {
+	if native, ok := backend.(interface {
+		SetWallpaperWithPreparation(context.Context, context.Context, string, desktop.DisplayOptions, func() error) error
+	}); ok {
 		err = native.SetWallpaperWithPreparation(ctx, preparation, choice.path, options, begin)
 	} else if err = begin(); err == nil {
 		err = backend.SetWallpaper(ctx, choice.path, options)
