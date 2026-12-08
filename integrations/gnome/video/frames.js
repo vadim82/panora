@@ -3,9 +3,17 @@ export function videoProfile(higherQuality) {
 }
 
 export function decoderCommand({width, height, fps}) {
+    // FFmpeg autorotates before scaling. Fit the square-pixel display aspect
+    // (dar) inside both the oriented source and the profile, on an even grid.
+    const evenLimit = (input, cap) => `clip(2*trunc(${input}/2),2,${cap})`;
+    const maxWidth = evenLimit('iw', width);
+    const maxHeight = evenLimit('ih', height);
+    const even = expression => `'max(2,2*round((${expression})/2))'`;
+    const frameWidth = even(`min(${maxWidth},${maxHeight}*dar)`);
+    const frameHeight = even(`min(${maxHeight},${maxWidth}/dar)`);
     // Decode ahead of the renderer's presentation clock. Real-time input pacing
     // can stall the fps filter until a slideshow's next source frame.
-    const filter = `fps=${fps},scale=${width}:${height}:force_original_aspect_ratio=decrease:force_divisible_by=2:reset_sar=1`;
+    const filter = `fps=${fps},scale=${frameWidth}:${frameHeight}:reset_sar=1`;
     return ['/usr/bin/ffmpeg', '-nostdin', '-v', 'error', '-xerror',
         '-max_alloc', '33554432', '-protocol_whitelist', 'file', '-f', 'mov', '-enable_drefs', '0',
         '-threads', '2', '-stream_loop', '-1', '-i', '/proc/self/fd/3',

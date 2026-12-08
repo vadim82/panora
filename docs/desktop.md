@@ -69,9 +69,13 @@ With the optional GNOME Shell 50 extension enabled, Wayland outputs share a
 looping silent H.264 MP4. The renderer decodes one stream and crops the frame
 independently to each output. The default caps decoding at 960 × 540 and
 20 frames per second. **Higher quality** in the extension preferences caps
-the stream at 1280 × 720 and 30 frames per second. The renderer suspends
-decoding when fullscreen windows cover every output, in Overview,
-while locked, and when the session prepares for sleep. GNOME does not expose
+the stream at 1280 × 720 and 30 frames per second. For example, a 320 × 180
+square-pixel clip produces 320 × 180 RGB frames in either profile. The
+decoder accounts for rotation and pixel aspect ratio, rounding to even
+dimensions. GNOME scales each copy to fill its output.
+
+The renderer suspends decoding when fullscreen windows cover every output,
+in Overview, while locked, and when the session prepares for sleep. GNOME does not expose
 the adjustable window coverage threshold. History and the rotation interval
 stay with the service. Switching to a still, disabling the extension or
 stopping the service removes the video layer. The service restores the accepted
