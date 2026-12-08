@@ -84,21 +84,27 @@ test('a slow slideshow decodes its first complete frame before the acknowledgeme
     assert.ok(first - started < 3000, 'first frame missed the renderer acknowledgement deadline');
 });
 
-test('both profiles cap square-pixel sources at their original or profile size', needsDecoder, t => {
+test('both profiles fit source detail to even pixels within their caps', needsDecoder, t => {
     const dir = mkdtempSync(join(tmpdir(), 'panora-profile-'));
     t.after(() => rmSync(dir, {recursive: true, force: true}));
-    for (const [source, standard, high] of [
+    for (const [source, standard, high, sar = '1'] of [
         ['320x180', [320, 180], [320, 180]],
         ['960x540', [960, 540], [960, 540]],
         ['1280x720', [960, 540], [1280, 720]],
         ['1920x1080', [960, 540], [1280, 720]],
         ['640x800', [432, 540], [576, 720]],
-        ['99x1', [98, 2], [98, 2]],
+        // For odd axes the nearest even dimension is at most one pixel away.
+        ['5x3', [6, 4], [6, 4]],
+        // Grow both axes together when an accurate frame would be less than two pixels tall or wide.
+        ['99x1', [198, 2], [198, 2]],
+        ['64x64', [2, 128], [2, 128], '1/64'],
+        // Even a two-pixel short axis cannot represent this aspect inside either profile.
+        ['1000x1', [960, 2], [1280, 2]],
     ]) {
         const clip = join(dir, `${source}.mp4`);
         execFileSync(ffmpeg, ['-nostdin', '-v', 'error', '-f', 'lavfi', '-i',
             `testsrc=size=${source}:rate=1`, '-frames:v', '1', '-an', '-threads', '1',
-            '-pix_fmt', 'yuv444p', '-c:v', 'libx264', clip]);
+            '-vf', `setsar=${sar}`, '-pix_fmt', 'yuv444p', '-c:v', 'libx264', clip]);
         for (const [higherQuality, expected] of [[false, standard], [true, high]]) {
             const {frame} = decodeOneFrame(clip, videoProfile(higherQuality));
             assert.deepEqual([frame.width, frame.height], expected, source);

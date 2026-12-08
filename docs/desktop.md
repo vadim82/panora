@@ -71,8 +71,11 @@ independently to each output. The default caps decoding at 960 × 540 and
 20 frames per second. **Higher quality** in the extension preferences caps
 the stream at 1280 × 720 and 30 frames per second. For example, a 320 × 180
 square-pixel clip produces 320 × 180 RGB frames in either profile. The
-decoder accounts for rotation and pixel aspect ratio, rounding to even
-dimensions. GNOME scales each copy to fill its output.
+decoder accounts for rotation and pixel aspect ratio. If the shorter side
+would be under two pixels, both sides grow proportionally up to the profile
+limit. The decoder rounds each side to the nearest even dimension, at least
+two pixels. Rounding can change the shape of very small frames. GNOME scales
+each copy to fill its output.
 
 The renderer suspends decoding when fullscreen windows cover every output,
 in Overview, while locked, and when the session prepares for sleep. GNOME does not expose
