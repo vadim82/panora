@@ -47,8 +47,8 @@ install -Dm644 LICENSE "$package/usr/share/doc/panora/copyright"
 node ui/tools/bundled-notices.mjs "$package/usr/bin/panora" "$package/usr/bin/panora-ui" \
     "$stage/THIRD-PARTY-NOTICES" "$package/usr/lib/panora/panora-indicator"
 install -Dm644 "$stage/THIRD-PARTY-NOTICES" "$package/usr/share/doc/panora/THIRD-PARTY-NOTICES"
-desktop-file-install --dir="$package/usr/share/applications" --set-key=DBusActivatable --set-value=true \
-    packaging/arch/io.github.vadim82.panora.desktop
+install -Dm644 packaging/arch/io.github.vadim82.panora.desktop \
+    "$package/usr/share/applications/io.github.vadim82.panora.desktop"
 install -Dm644 packaging/ubuntu/io.github.vadim82.panora.service \
     "$package/usr/share/dbus-1/services/io.github.vadim82.panora.service"
 install -Dm644 packaging/ubuntu/panora-window.service "$package/usr/lib/systemd/user/panora-window.service"

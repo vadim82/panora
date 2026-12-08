@@ -18,7 +18,7 @@ const quitInterface = "io.github.vadim82.panora.Window"
 const quitPath = dbus.ObjectPath("/io/github/vadim82/panora/Window")
 
 func quitBusName(socket string, managed bool) string {
-	return quitInterface + "." + strings.ReplaceAll(windowIdentity(socket, managed), ".", "_")
+	return quitInterface + "." + strings.ReplaceAll(activation.WindowIdentity(socket, managed), ".", "_")
 }
 
 type desktopQuit func()

@@ -55,7 +55,7 @@ func run(ctx context.Context, socket, instance string) error {
 	defer bus.Close()
 
 	menu := newPlaybackMenu(bus.Context(), bus, path, instance, func(ctx context.Context, token string) error {
-		return activation.Open(ctx, bus, token)
+		return activation.Open(ctx, bus, path, token)
 	})
 	if err := exportIndicator(bus, menu); err != nil {
 		return fmt.Errorf("export the Panora indicator: %w", err)

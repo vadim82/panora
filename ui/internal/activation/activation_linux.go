@@ -4,7 +4,9 @@ package activation
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/godbus/dbus/v5"
@@ -16,14 +18,51 @@ const (
 	iface = "org.freedesktop.Application"
 )
 
-func Open(ctx context.Context, bus *dbus.Conn, token string) error {
+func Open(ctx context.Context, bus *dbus.Conn, socket, token string) error {
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
 	platform := map[string]dbus.Variant{}
 	if token != "" {
 		platform["activation-token"] = dbus.MakeVariant(token)
 	}
-	return bus.Object(name, path).CallWithContext(ctx, iface+".Activate", 0, platform).Err
+	target := bus.Object(name, path)
+	activate := func(flags dbus.Flags) error {
+		return target.CallWithContext(ctx, iface+".Activate", flags, platform).Err
+	}
+	if err := activate(dbus.FlagNoAutoStart); !noOwner(err) {
+		return err
+	}
+
+	// An already open window from before D-Bus activation still owns the
+	// Wails single-instance name. Let it handle a relaunch without starting a
+	// process that would exit before claiming the application name.
+	wailsID := "wails_app_" + strings.ReplaceAll(WindowIdentity(socket, true), ".", "_")
+	wailsName := "org." + wailsID + ".SingleInstance"
+	var owner string
+	err := bus.BusObject().CallWithContext(ctx, "org.freedesktop.DBus.GetNameOwner", 0, wailsName).Store(&owner)
+	if noOwner(err) {
+		return activate(0)
+	}
+	if err != nil {
+		return err
+	}
+	// A window that is finishing startup can claim both names between calls.
+	if err := activate(dbus.FlagNoAutoStart); !noOwner(err) {
+		return err
+	}
+	legacy := bus.Object(owner, dbus.ObjectPath("/org/"+wailsID+"/SingleInstance"))
+	const relaunch = `{"Args":[],"WorkingDirectory":"/"}`
+	err = legacy.CallWithContext(ctx, wailsName+".SendMessage", dbus.FlagNoAutoStart, relaunch).Err
+	if noOwner(err) {
+		return activate(0)
+	}
+	return err
+}
+
+func noOwner(err error) bool {
+	var failure dbus.Error
+	return errors.As(err, &failure) && (failure.Name == "org.freedesktop.DBus.Error.NameHasNoOwner" ||
+		failure.Name == "org.freedesktop.DBus.Error.ServiceUnknown")
 }
 
 type application struct {

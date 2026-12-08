@@ -82,8 +82,9 @@ the extension or stopping the service reveals the last GNOME still wallpaper.
 While Panora’s packaged service is running, choose the Panora icon in the GNOME
 top panel to see the rotation state, go to the next or previous wallpaper,
 pause or resume rotation, or open the Panora window. **Open Panora** raises
-the existing window, including when minimized or on another workspace. The menu
-refreshes when you open it so changes from the window or CLI are reflected.
+the existing window, including when minimized or on another workspace. A
+window left open during an upgrade gains this behavior when you reopen it.
+The menu refreshes when you open it so changes from the window or CLI are reflected.
 The controls stay available after you close the window and return when the
 service restarts. If Panora reports invalid settings, you can still pause
 rotation while you repair them.

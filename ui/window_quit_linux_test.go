@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -57,8 +58,38 @@ func TestDesktopActivationTargetsOnlyTheInstalledWindow(t *testing.T) {
 		t.Fatal("register connect-only window")
 	}
 	defer closeEditor()
-	if err := activation.Open(ctx, bus, "unclaimed"); !dbusErrorIs(err, "ServiceUnknown") {
+	legacyCalls := make(chan string, 2)
+	registerLegacy := func(managed bool) {
+		t.Helper()
+		id := "wails_app_" + strings.ReplaceAll(activation.WindowIdentity(socket, managed), ".", "_")
+		name := "org." + id + ".SingleInstance"
+		path := dbus.ObjectPath("/org/" + id + "/SingleInstance")
+		if err := bus.Export(legacyWindow(func(message string) { legacyCalls <- message }), path, name); err != nil {
+			t.Fatal(err)
+		}
+		if reply, err := bus.RequestName(name, dbus.NameFlagDoNotQueue); err != nil || reply != dbus.RequestNameReplyPrimaryOwner {
+			t.Fatalf("claim legacy Wails name: %v, %v", reply, err)
+		}
+	}
+	registerLegacy(false)
+	if err := activation.Open(ctx, bus, socket, "unclaimed"); !dbusErrorIs(err, "ServiceUnknown") {
 		t.Fatalf("connect-only window claimed installed activation: %v", err)
+	}
+	registerLegacy(true)
+	if err := activation.Open(ctx, bus, socket, "for-existing-legacy-window"); err != nil {
+		t.Fatalf("activate the legacy managed window: %v", err)
+	}
+	select {
+	case got := <-legacyCalls:
+		var request struct {
+			Args             []string
+			WorkingDirectory string
+		}
+		if err := json.Unmarshal([]byte(got), &request); err != nil || len(request.Args) != 0 || !filepath.IsAbs(request.WorkingDirectory) {
+			t.Fatalf("invalid legacy Wails relaunch %q: %v", got, err)
+		}
+	case <-ctx.Done():
+		t.Fatal("legacy window did not receive a relaunch")
 	}
 	closeManaged := serveDesktopWindow(ctx, socket, true, func() {}, present)
 	if closeManaged == nil {
@@ -66,7 +97,7 @@ func TestDesktopActivationTargetsOnlyTheInstalledWindow(t *testing.T) {
 	}
 	defer closeManaged()
 	for _, token := range []string{"panel-click-token", ""} {
-		if err := activation.Open(ctx, bus, token); err != nil {
+		if err := activation.Open(ctx, bus, socket, token); err != nil {
 			t.Fatal(err)
 		}
 		select {
@@ -78,6 +109,16 @@ func TestDesktopActivationTargetsOnlyTheInstalledWindow(t *testing.T) {
 			t.Fatal("window did not receive activation")
 		}
 	}
+	if len(legacyCalls) != 0 {
+		t.Fatal("the managed application endpoint did not take precedence over Wails")
+	}
+}
+
+type legacyWindow func(string)
+
+func (window legacyWindow) SendMessage(message string) *dbus.Error {
+	window(message)
+	return nil
 }
 
 func TestDesktopQuitTargetsExistingWindowsOfAcknowledgedService(t *testing.T) {
