@@ -81,7 +81,7 @@ func TestNativePanelHandoff(t *testing.T) {
 		}
 		return nameOwner(ctx, shell, indicatorName)
 	}
-	for _, prefix := range []string{"", ":1.72"} {
+	for _, prefix := range []string{"", ":1.72@"} {
 		old := fallback()
 		retiring.path.Store(prefix + string(itemPath))
 		claim(panelExtensionName)
