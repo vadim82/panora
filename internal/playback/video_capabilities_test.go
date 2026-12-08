@@ -174,12 +174,27 @@ func TestRotatedVideoMatchesPortraitMonitorAndPreviewsUpright(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = db.Exec(`UPDATE cached_content SET width=320,height=180;
-		ALTER TABLE cached_content DROP COLUMN legacy_video_dimensions;
-		ALTER TABLE cached_content DROP COLUMN subpixel_width;
-		ALTER TABLE cached_content DROP COLUMN subpixel_height;
-		ALTER TABLE cached_content DROP COLUMN subpixels_per_pixel;
-		PRAGMA user_version=6;`)
+	var version, codedWidth, codedHeight int
+	if err := db.QueryRow("PRAGMA user_version").Scan(&version); err != nil || version != 6 {
+		t.Fatalf("prior executable requires schema 6, got %d: %v", version, err)
+	}
+	if err := db.QueryRow("SELECT width,height FROM cached_content WHERE path=?", wide.Path).Scan(&codedWidth, &codedHeight); err != nil ||
+		codedWidth != 320 || codedHeight != 180 {
+		t.Fatalf("prior executable saw %dx%d instead of coded dimensions: %v", codedWidth, codedHeight, err)
+	}
+	// Version 6 used this upsert and left any supplemental tables untouched.
+	if _, err := db.Exec(`INSERT INTO cached_content(hash,path,bytes,width,height,last_used_ms)
+		SELECT hash,path,bytes,width,height,last_used_ms FROM cached_content WHERE path=?
+		ON CONFLICT(hash) DO UPDATE SET width=excluded.width,height=excluded.height`, wide.Path); err != nil {
+		t.Fatal(err)
+	}
+	var displayedWidth, displayedHeight int
+	if err := db.QueryRow(`SELECT v.width,v.height FROM cached_video_display v
+		JOIN cached_content c ON c.hash=v.hash WHERE c.path=?`, wide.Path).Scan(&displayedWidth, &displayedHeight); err != nil ||
+		displayedWidth != 180 || displayedHeight != 101 {
+		t.Fatalf("prior client overwrote displayed dimensions: %dx%d, %v", displayedWidth, displayedHeight, err)
+	}
+	_, err = db.Exec(`DROP TABLE cached_video_display`)
 	db.Close()
 	if err != nil {
 		t.Fatal(err)

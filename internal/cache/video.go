@@ -21,7 +21,7 @@ func (c *Cache) inspectStagedContent(ctx context.Context, f *os.File, size int64
 	if video {
 		if c.options.InspectVideo != nil {
 			dimensions, poster, err := c.inspectNativeVideo(ctx, f.Name(), MaxPreviewDimension)
-			return media.Size{Point: dimensions}, ".mp4", poster, err
+			return media.Size{Point: dimensions, CodedSize: dimensions}, ".mp4", poster, err
 		}
 		dimensions, err := probeMP4(ctx, f)
 		if err != nil {
@@ -220,7 +220,7 @@ func (stream videoStream) displaySize() (media.Size, error) {
 		}
 		break
 	}
-	return media.Size{Point: image.Pt(int(width), int(height)), Subpixels: subpixels}, nil
+	return media.Size{Point: image.Pt(int(width), int(height)), CodedSize: image.Pt(stream.Width, stream.Height), Subpixels: subpixels}, nil
 }
 
 // FFmpeg rounds the matrix angle to the nearest degree before choosing its

@@ -20,14 +20,17 @@ The SQL files define each schema version:
   opaque public references for accepted history entries.
 - [Local scan extension, version 6](../internal/catalog/local_scan_schema.sql):
   scan epochs and the last observation of each membership.
-- [Video display dimensions, version 7](../internal/catalog/video_display_schema.sql):
-  retains fractional display geometry for aspect-ratio rules and marks
-  previously cached MP4 dimensions for revalidation on reuse. Read-only
-  previews can verify retained bytes, and history omits unverified dimensions.
 
-New databases initialize version 1, then upgrade to version 7. Upgrades from
-versions 1–6 run in one transaction. A failure leaves the prior schema and data
+New databases initialize version 1, then upgrade to version 6. Upgrades from
+versions 1–5 run in one transaction. A failure leaves the prior schema and data
 intact.
+
+A [supplemental video table](../internal/catalog/video_display_schema.sql)
+holds displayed dimensions and fractional geometry by content hash. Version 6
+clients can still read and write coded dimensions in `cached_content`.
+Missing supplemental rows are verified on reuse, including after a downgrade
+and upgrade. Read-only previews can inspect retained bytes, and history omits
+unverified dimensions.
 
 Timestamps are UTC Unix milliseconds. JSON fields hold validated provider data,
 not credentials. Foreign keys preserve provenance referenced by history or an

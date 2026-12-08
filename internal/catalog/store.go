@@ -108,7 +108,7 @@ func Open(ctx context.Context, path string) (*Store, error) {
 	if err = db.QueryRowContext(ctx, "PRAGMA user_version").Scan(&version); err != nil {
 		return fail(err)
 	}
-	if version < 0 || version > 7 {
+	if version < 0 || version > 6 {
 		return fail(fmt.Errorf("unsupported SQLite schema version %d", version))
 	}
 	if version == 0 {
@@ -133,7 +133,6 @@ func Open(ctx context.Context, path string) (*Store, error) {
 		"SELECT id,image_id,content_hash,excluded_at_ms FROM image_exclusions LIMIT 0",
 		"SELECT public_ref FROM playback_history LIMIT 0",
 		"SELECT m.seen_epoch,d.scan_epoch,d.complete_epoch FROM input_images m,discovery_progress d LIMIT 0",
-		"SELECT legacy_video_dimensions,subpixel_width,subpixel_height,subpixels_per_pixel FROM cached_content LIMIT 0",
 	}
 	for i, query := range verifySchema[:version] {
 		rows, err := db.QueryContext(ctx, query)
@@ -198,22 +197,30 @@ func Open(ctx context.Context, path string) (*Store, error) {
 			return fail(err)
 		}
 	}
-	upgrades := []string{cacheSchema, retrySchema, exclusionSchema, historySchema, localScanSchema, videoDisplaySchema}
+	upgrades := []string{cacheSchema, retrySchema, exclusionSchema, historySchema, localScanSchema}
 	from := max(version, 1)
-	if from-1 < len(upgrades) {
-		tx, err := db.BeginTx(ctx, nil)
-		if err != nil {
-			return fail(err)
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return fail(err)
+	}
+	for i, script := range upgrades[from-1:] {
+		if _, err := tx.ExecContext(ctx, script); err != nil {
+			tx.Rollback()
+			return fail(fmt.Errorf("upgrade SQLite schema to version %d: %w", from+i+1, err))
 		}
-		for i, script := range upgrades[from-1:] {
-			if _, err := tx.ExecContext(ctx, script); err != nil {
-				tx.Rollback()
-				return fail(fmt.Errorf("upgrade SQLite schema to version %d: %w", from+i+1, err))
-			}
-		}
-		if err := tx.Commit(); err != nil {
-			return fail(err)
-		}
+	}
+	if _, err := tx.ExecContext(ctx, videoDisplaySchema); err != nil {
+		tx.Rollback()
+		return fail(fmt.Errorf("initialize cached video geometry: %w", err))
+	}
+	rows, err := tx.QueryContext(ctx, "SELECT hash,width,height,subpixel_width,subpixel_height,subpixels_per_pixel FROM cached_video_display LIMIT 0")
+	if err != nil {
+		tx.Rollback()
+		return fail(fmt.Errorf("verify cached video geometry: %w", err))
+	}
+	rows.Close()
+	if err := tx.Commit(); err != nil {
+		return fail(err)
 	}
 
 	if version == 0 {

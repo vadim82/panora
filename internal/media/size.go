@@ -11,5 +11,6 @@ type Subpixels struct {
 
 type Size struct {
 	image.Point
+	CodedSize image.Point
 	Subpixels Subpixels
 }

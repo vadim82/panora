@@ -47,6 +47,7 @@ type Result struct {
 	Path, Hash            string
 	Width, Height         int
 	Bytes                 int64
+	CodedSize             image.Point
 	Subpixels             media.Subpixels
 	LegacyVideoDimensions bool
 }
@@ -111,7 +112,8 @@ func (c *Cache) Reuse(ctx context.Context, result Result, protected ...string) (
 		if err != nil {
 			return Result{}, err
 		}
-		result.Width, result.Height, result.Subpixels = dimensions.X, dimensions.Y, dimensions.Subpixels
+		result.Width, result.Height = dimensions.X, dimensions.Y
+		result.CodedSize, result.Subpixels = dimensions.CodedSize, dimensions.Subpixels
 	} else if !localfiles.IsMP4(result.Path) {
 		config, format, err := inspectImage(ctx, f, n)
 		if err != nil {
@@ -358,7 +360,7 @@ func (c *Cache) materialize(ctx context.Context, content source.Content, video b
 		return Result{}, &Error{Stage: "decode", Code: "invalid_content", Err: err}
 	}
 	digest := hex.EncodeToString(hash.Sum(nil))
-	result := Result{Path: filepath.Join(c.options.Dir, digest+ext), Hash: digest, Width: bounds.X, Height: bounds.Y, Bytes: n, Subpixels: bounds.Subpixels}
+	result := Result{Path: filepath.Join(c.options.Dir, digest+ext), Hash: digest, Width: bounds.X, Height: bounds.Y, Bytes: n, CodedSize: bounds.CodedSize, Subpixels: bounds.Subpixels}
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if err := ctx.Err(); err != nil {

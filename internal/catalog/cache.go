@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"image"
 	"os"
 	"path/filepath"
 	"time"
@@ -21,6 +22,7 @@ type CachedFile struct {
 	Path, Hash            string
 	Width, Height         int
 	Bytes                 int64
+	CodedSize             image.Point
 	Subpixels             media.Subpixels
 	LegacyVideoDimensions bool
 }
@@ -62,16 +64,24 @@ func (s *Store) CachedImage(ctx context.Context, imageID int64) (CachedFile, boo
 // KnownCachedImage returns retained validated metadata even after file eviction.
 func (s *Store) KnownCachedImage(ctx context.Context, imageID int64) (CachedFile, bool, error) {
 	var file CachedFile
-	err := s.db.QueryRowContext(ctx, `SELECT c.hash,c.path,c.bytes,c.width,c.height,c.legacy_video_dimensions,
-		c.subpixel_width,c.subpixel_height,c.subpixels_per_pixel
-		FROM image_content m JOIN cached_content c ON c.hash=m.hash WHERE m.image_id=?`, imageID).
-		Scan(&file.Hash, &file.Path, &file.Bytes, &file.Width, &file.Height, &file.LegacyVideoDimensions,
-			&file.Subpixels.Width, &file.Subpixels.Height, &file.Subpixels.PerPixel)
+	var missingGeometry bool
+	err := s.db.QueryRowContext(ctx, `SELECT c.hash,c.path,c.bytes,c.width,c.height,
+		COALESCE(v.width,c.width),COALESCE(v.height,c.height),v.hash IS NULL,
+		COALESCE(v.subpixel_width,0),COALESCE(v.subpixel_height,0),COALESCE(v.subpixels_per_pixel,0)
+		FROM image_content m JOIN cached_content c ON c.hash=m.hash
+		LEFT JOIN cached_video_display v ON v.hash=c.hash WHERE m.image_id=?`, imageID).
+		Scan(&file.Hash, &file.Path, &file.Bytes, &file.CodedSize.X, &file.CodedSize.Y, &file.Width, &file.Height,
+			&missingGeometry, &file.Subpixels.Width, &file.Subpixels.Height, &file.Subpixels.PerPixel)
 	if errors.Is(err, sql.ErrNoRows) {
 		return file, false, nil
 	}
 	if err != nil {
 		return file, false, err
+	}
+	if filepath.Ext(file.Path) == ".mp4" {
+		file.LegacyVideoDimensions = missingGeometry
+	} else {
+		file.CodedSize = image.Point{}
 	}
 	return file, true, nil
 }
@@ -95,16 +105,29 @@ func (s *Store) SaveCachedImage(ctx context.Context, imageID int64, file CachedF
 		return err
 	}
 	defer tx.Rollback()
-	_, err = tx.ExecContext(ctx, `INSERT INTO cached_content(hash,path,bytes,width,height,last_used_ms,
-		subpixel_width,subpixel_height,subpixels_per_pixel) VALUES(?,?,?,?,?,?,?,?,?)
-		ON CONFLICT(hash) DO UPDATE SET path=excluded.path,bytes=excluded.bytes,
-		width=excluded.width,height=excluded.height,last_used_ms=excluded.last_used_ms,
-		legacy_video_dimensions=0,subpixel_width=excluded.subpixel_width,
-		subpixel_height=excluded.subpixel_height,subpixels_per_pixel=excluded.subpixels_per_pixel`,
-		file.Hash, file.Path, file.Bytes, file.Width, file.Height, time.Now().UnixMilli(),
-		file.Subpixels.Width, file.Subpixels.Height, file.Subpixels.PerPixel)
+	// Keep the version 6 projection readable by previous releases. The
+	// supplemental row is immutable in meaning for the same content hash.
+	coded := file.CodedSize
+	if coded == (image.Point{}) {
+		coded = image.Pt(file.Width, file.Height)
+	}
+	_, err = tx.ExecContext(ctx, `INSERT INTO cached_content(hash,path,bytes,width,height,last_used_ms) VALUES(?,?,?,?,?,?)
+		ON CONFLICT(hash) DO UPDATE SET path=excluded.path,bytes=excluded.bytes,width=excluded.width,
+		height=excluded.height,last_used_ms=excluded.last_used_ms`,
+		file.Hash, file.Path, file.Bytes, coded.X, coded.Y, time.Now().UnixMilli())
 	if err != nil {
 		return err
+	}
+	if filepath.Ext(file.Path) == ".mp4" {
+		_, err = tx.ExecContext(ctx, `INSERT INTO cached_video_display
+			(hash,width,height,subpixel_width,subpixel_height,subpixels_per_pixel) VALUES(?,?,?,?,?,?)
+			ON CONFLICT(hash) DO UPDATE SET width=excluded.width,height=excluded.height,
+			subpixel_width=excluded.subpixel_width,subpixel_height=excluded.subpixel_height,
+			subpixels_per_pixel=excluded.subpixels_per_pixel`, file.Hash, file.Width, file.Height,
+			file.Subpixels.Width, file.Subpixels.Height, file.Subpixels.PerPixel)
+		if err != nil {
+			return err
+		}
 	}
 	_, err = tx.ExecContext(ctx, `INSERT INTO image_content(image_id,hash) VALUES(?,?) ON CONFLICT(image_id) DO UPDATE SET hash=excluded.hash`, imageID, file.Hash)
 	if err != nil {

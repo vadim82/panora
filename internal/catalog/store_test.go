@@ -183,7 +183,7 @@ func TestRejectUnsupportedDatabasesWithoutReset(t *testing.T) {
 				t.Fatal(err)
 			}
 			if version == 7 {
-				if _, err := db.Exec("PRAGMA user_version=8"); err != nil {
+				if _, err := db.Exec("PRAGMA user_version=7"); err != nil {
 					t.Fatal(err)
 				}
 			}

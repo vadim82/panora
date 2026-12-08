@@ -195,9 +195,11 @@ func (s *Store) Candidates(ctx context.Context, provider, input, revision string
 	if limit < 0 {
 		return nil, ErrCandidateLimit
 	}
-	rows, err := s.db.QueryContext(ctx, `SELECT m.image_id,m.candidate_json,COALESCE(x.hash,''),CASE WHEN c.legacy_video_dimensions=0 THEN c.width ELSE 0 END,CASE WHEN c.legacy_video_dimensions=0 THEN c.height ELSE 0 END FROM input_images m
+	rows, err := s.db.QueryContext(ctx, `SELECT m.image_id,m.candidate_json,COALESCE(x.hash,''),COALESCE(v.width,CASE WHEN c.path GLOB '*.mp4' THEN 0 ELSE c.width END,0),
+ COALESCE(v.height,CASE WHEN c.path GLOB '*.mp4' THEN 0 ELSE c.height END,0) FROM input_images m
  LEFT JOIN image_content x ON x.image_id=m.image_id
  LEFT JOIN cached_content c ON c.hash=x.hash
+ LEFT JOIN cached_video_display v ON v.hash=c.hash
  LEFT JOIN discovery_progress d ON d.provider_id=m.provider_id AND d.input_id=m.input_id AND d.settings_revision=m.settings_revision
  WHERE m.provider_id=? AND m.input_id=? AND m.settings_revision=?
  AND (m.provider_id<>'local' OR m.seen_epoch>=COALESCE(d.complete_epoch,0))

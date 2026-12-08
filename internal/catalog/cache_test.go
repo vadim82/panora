@@ -33,7 +33,7 @@ func TestVersionOneMigrationRetainsPlaybackAndOrigin(t *testing.T) {
 	}
 	defer store.Close()
 	var version int
-	if err = store.db.QueryRow("PRAGMA user_version").Scan(&version); err != nil || version != 7 {
+	if err = store.db.QueryRow("PRAGMA user_version").Scan(&version); err != nil || version != 6 {
 		t.Fatalf("version %d: %v", version, err)
 	}
 	state, err := store.LoadState(t.Context())
