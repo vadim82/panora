@@ -1,9 +1,19 @@
-.panora-popup { spacing: 8px; padding: 8px 16px; }
-.panora-strip, .panora-controls { spacing: 6px; }
-.panora-card { spacing: 4px; padding: 4px; border-radius: 8px; }
-.panora-card:focus, .panora-card:hover { background-color: rgba(128,128,128,0.25); }
-.panora-card StLabel { text-align: center; }
-.panora-card-image { border-radius: 6px; background-color: rgba(128,128,128,0.16); }
-.panora-current { font-weight: bold; }
+.panora-popup { spacing: 8px; padding: 4px 12px 8px; }
+.panora-card-image { border-radius: 6px; background-color: rgba(128,128,128,0.25); }
+.panora-arrow {
+    padding: 4px;
+    border-radius: 12px;
+    color: white;
+    background-color: rgba(0,0,0,0.65);
+}
+.panora-card:focus .panora-arrow, .panora-card:hover .panora-arrow {
+    background-color: rgba(255,255,255,0.88);
+    color: black;
+}
+.panora-current { font-size: 1.1em; font-weight: bold; }
 .panora-subtitle { font-size: 0.9em; }
-.panora-controls StButton { padding: 6px 10px; }
+.panora-current, .panora-subtitle { max-width: 348px; text-align: center; }
+.panora-preview-message { text-align: center; }
+.panora-controls { spacing: 6px; }
+.panora-action { width: 38px; height: 34px; padding: 0; }
+.panora-open { padding: 6px 10px; }

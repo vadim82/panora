@@ -10,11 +10,41 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/vadim82/panora/internal/desktop"
 	"github.com/vadim82/panora/internal/source"
 )
+
+func TestLookaheadPreviewRetriesCacheContention(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		calls := 0
+		preview, err := readLookaheadPreview(t.Context(), 17, func(_ context.Context, id int64) (ImagePreview, error) {
+			calls++
+			if calls < 3 {
+				return ImagePreview{}, &Error{Code: "busy"}
+			}
+			return ImagePreview{Available: true, ImageID: id}, nil
+		})
+		if err != nil || !preview.Available || preview.ImageID != 17 || calls != 3 {
+			t.Fatalf("preview=%+v err=%v reads=%d, want a warm preview after two busy reads", preview, err, calls)
+		}
+	})
+
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithTimeout(t.Context(), 10*time.Millisecond)
+		defer cancel()
+		calls := 0
+		_, err := readLookaheadPreview(ctx, 17, func(context.Context, int64) (ImagePreview, error) {
+			calls++
+			return ImagePreview{}, &Error{Code: "busy"}
+		})
+		if !errors.Is(err, context.DeadlineExceeded) || calls != 1 {
+			t.Fatalf("err=%v reads=%d, want deadline without another read", err, calls)
+		}
+	})
+}
 
 type lookaheadTestBackend struct {
 	started chan struct{}

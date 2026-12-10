@@ -8,6 +8,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"image"
 	"image/png"
 	"path/filepath"
@@ -38,6 +39,7 @@ type Snapshot struct {
 	Image                *Image     `json:"image,omitempty"`
 	FlowRevision         string     `json:"flow_revision,omitempty"`
 	Flow                 *Flow      `json:"flow,omitempty"`
+	PreviewRetry         bool       `json:"preview_retry,omitempty"`
 }
 
 type Image struct {
@@ -77,6 +79,7 @@ func Read(ctx context.Context, path string, preview, coverFlow bool) Snapshot {
 	}
 	result.Image.PreviewState = "unavailable"
 	thumbnail, err := control.ReadPreview(ctx, path, status.Current.ImageID)
+	result.PreviewRetry = retryablePreview(err)
 	if err == nil && thumbnail.Available {
 		if (status.CurrentPreviewContent == "" || thumbnail.ContentRevision == status.CurrentPreviewContent) &&
 			validShellPreview(thumbnail, status.Current.ImageID) {
@@ -86,8 +89,9 @@ func Read(ctx context.Context, path string, preview, coverFlow bool) Snapshot {
 			result.Image.PreviewState = "invalid"
 		}
 	}
+	var retryFlow bool
 	if coverFlow {
-		result.Flow = readShellFlow(ctx, path, status)
+		result.Flow, retryFlow = readShellFlow(ctx, path, status)
 	}
 	// The service/image may have changed while the preview was read.
 	// Discard all old detail data; the client can request the new identity once.
@@ -104,9 +108,11 @@ func Read(ctx context.Context, path string, preview, coverFlow bool) Snapshot {
 	fresh := projectShellStatus(latest)
 	if fresh.Connected {
 		fresh.Image = result.Image
+		fresh.PreviewRetry = result.PreviewRetry
 		labelShellImage(fresh.Image, latest.CurrentImage)
 		if fresh.FlowRevision == result.FlowRevision {
 			fresh.Flow = result.Flow
+			fresh.PreviewRetry = fresh.PreviewRetry || retryFlow
 		}
 	}
 	return fresh
@@ -144,24 +150,31 @@ func labelShellImage(image *Image, entry *playback.CurrentImage) {
 	}
 }
 
-func readShellFlow(ctx context.Context, path string, status playback.Status) *Flow {
+func retryablePreview(err error) bool {
+	var failure *control.Error
+	return errors.Is(err, context.DeadlineExceeded) ||
+		errors.As(err, &failure) && (failure.Code == "busy" || failure.Code == "timeout")
+}
+
+func readShellFlow(ctx context.Context, path string, status playback.Status) (*Flow, bool) {
 	flow := &Flow{}
 	if status.Uncertain || status.SetupRequired || status.LastError != nil {
-		return flow
+		return flow, false
 	}
-	flow.Previous = readShellNeighbor(ctx, path, status.PreviousHistory)
+	var retryPrevious, retryNext bool
+	flow.Previous, retryPrevious = readShellNeighbor(ctx, path, status.PreviousHistory)
 	next := status.ForwardHistory
 	if status.PreparedNextImageID > 0 && (next == nil || next.ImageID != status.PreparedNextImageID ||
 		next.ContentRevision != status.PreparedNextPreviewContent) {
 		next = &playback.HistoryReference{ImageID: status.PreparedNextImageID, ContentRevision: status.PreparedNextPreviewContent}
 	}
-	flow.Next = readShellNeighbor(ctx, path, next)
-	return flow
+	flow.Next, retryNext = readShellNeighbor(ctx, path, next)
+	return flow, retryPrevious || retryNext
 }
 
-func readShellNeighbor(ctx context.Context, path string, ref *playback.HistoryReference) *Neighbor {
+func readShellNeighbor(ctx context.Context, path string, ref *playback.HistoryReference) (*Neighbor, bool) {
 	if ref == nil || ref.ImageID <= 0 || len(ref.ID) > 64 {
-		return nil
+		return nil, false
 	}
 	ctx, cancel := context.WithTimeout(ctx, time.Second)
 	defer cancel()
@@ -174,12 +187,12 @@ func readShellNeighbor(ctx context.Context, path string, ref *playback.HistoryRe
 	}
 	if err != nil || !thumbnail.Available || (ref.ContentRevision != "" && thumbnail.ContentRevision != ref.ContentRevision) ||
 		!validShellPreview(thumbnail, ref.ImageID) {
-		return nil
+		return nil, retryablePreview(err)
 	}
 	return &Neighbor{
 		ID: strconv.FormatInt(ref.ImageID, 10), HistoryID: ref.ID,
 		DataURI: "data:image/png;base64," + base64.StdEncoding.EncodeToString(thumbnail.Data),
-	}
+	}, false
 }
 
 // Hash only the fields that scope preview reuse. The status-only snapshot

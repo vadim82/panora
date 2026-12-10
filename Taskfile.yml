@@ -149,6 +149,7 @@ tasks:
       - python3 -m unittest discover -s tools -p 'test_*.py'
       - node --check integrations/gnome/panel/extension.js
       - node --test integrations/gnome/panel/*.test.js
+      - node --check integrations/gnome/video/extension.js
       - node --test integrations/gnome/video/frames.test.js
       - go test -race ./...
       - go -C ui test -race ./...

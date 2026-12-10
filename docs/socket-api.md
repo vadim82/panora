@@ -582,6 +582,8 @@ Optional `image.data_uri` is a
 PNG data URI only after validating the response version, image ID, MIME, decoded
 size (at most 2 MiB) and dimensions (at most 512×512). Missing/invalid previews use
 `unavailable`/`invalid`; the client can keep controls usable without a thumbnail.
+An optional `preview_retry:true` flags a busy or timed-out thumbnail read so
+clients can retry it sooner than normal periodic revalidation.
 An identity change during those reads discards the old details. No paths, raw
 provider diagnostics, settings, secrets or original file bytes are projected.
 

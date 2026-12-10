@@ -54,7 +54,7 @@ func shellPNG(t *testing.T) []byte {
 }
 
 func TestShellSnapshotRejectsStaleOrMalformedPreviews(t *testing.T) {
-	for _, name := range []string{"wrong-image", "wrong-mime", "wrong-size", "oversized", "corrupt", "new-instance", "new-image", "disconnected-after-preview"} {
+	for _, name := range []string{"wrong-image", "wrong-mime", "wrong-size", "oversized", "corrupt", "busy", "missing", "new-instance", "new-image", "disconnected-after-preview"} {
 		t.Run(name, func(t *testing.T) {
 			var reads atomic.Int32
 			thumbnail := playback.ImagePreview{Version: 1, ImageID: 1, Available: true, MIMEType: "image/png", Width: 2, Height: 2, Data: shellPNG(t)}
@@ -91,6 +91,14 @@ func TestShellSnapshotRejectsStaleOrMalformedPreviews(t *testing.T) {
 					}
 					_ = json.NewEncoder(w).Encode(status)
 				case "/v1/images/1/preview":
+					if name == "busy" {
+						w.WriteHeader(http.StatusConflict)
+						_, _ = w.Write([]byte(`{"version":1,"error":{"code":"busy","message":"cache busy"}}`))
+						return
+					}
+					if name == "missing" {
+						thumbnail.Available = false
+					}
 					_ = json.NewEncoder(w).Encode(thumbnail)
 				default:
 					t.Errorf("unexpected path %s", r.URL.Path)
@@ -102,6 +110,9 @@ func TestShellSnapshotRejectsStaleOrMalformedPreviews(t *testing.T) {
 			}
 			if got.Image != nil && got.Image.DataURI != "" {
 				t.Fatal("unsafe or stale preview was retained")
+			}
+			if got.PreviewRetry != (name == "busy") {
+				t.Fatalf("incorrect retry hint: %+v", got)
 			}
 			if name == "disconnected-after-preview" && (got.Connected || got.Image != nil) {
 				t.Fatalf("disconnection retained a current preview: %+v", got)
@@ -135,7 +146,7 @@ func TestShellDisconnectedAndUntrustedLabels(t *testing.T) {
 }
 
 func TestShellCoverFlowReadsOnlyMatchingCachedNeighbors(t *testing.T) {
-	for _, scenario := range []string{"forward", "prepared", "prepared-over-forward", "unavailable", "changed", "failed"} {
+	for _, scenario := range []string{"forward", "prepared", "prepared-over-forward", "unavailable", "busy", "changed", "failed"} {
 		t.Run(scenario, func(t *testing.T) {
 			var statusReads, previousReads, nextReads atomic.Int32
 			pngData := shellPNG(t)
@@ -185,6 +196,11 @@ func TestShellCoverFlowReadsOnlyMatchingCachedNeighbors(t *testing.T) {
 						t.Errorf("next read has wrong history scope: %s", r.URL)
 					}
 					thumbnail.ImageID, thumbnail.ContentRevision = 3, "prepared-content"
+					if scenario == "busy" {
+						w.WriteHeader(http.StatusConflict)
+						_, _ = w.Write([]byte(`{"version":1,"error":{"code":"busy","message":"cache busy"}}`))
+						return
+					}
 					if scenario == "unavailable" {
 						thumbnail.ContentRevision = "other-content"
 					}
@@ -202,6 +218,9 @@ func TestShellCoverFlowReadsOnlyMatchingCachedNeighbors(t *testing.T) {
 			if open.Image == nil || open.Image.PreviewState != "available" || statusReads.Load() != 3 {
 				t.Fatalf("open popup lost the accepted preview: %+v", open)
 			}
+			if open.PreviewRetry != (scenario == "busy") {
+				t.Fatalf("incorrect retry hint: %+v", open)
+			}
 			switch scenario {
 			case "changed":
 				if open.Flow != nil || open.FlowRevision == closed.FlowRevision {
@@ -218,9 +237,9 @@ func TestShellCoverFlowReadsOnlyMatchingCachedNeighbors(t *testing.T) {
 					t.Fatalf("missing or repeated neighbor reads: %+v", open)
 				}
 				next := open.Flow.Next
-				if scenario == "unavailable" {
+				if scenario == "unavailable" || scenario == "busy" {
 					if next != nil {
-						t.Fatalf("returned a thumbnail for different bytes: %+v", next)
+						t.Fatalf("returned an unavailable thumbnail: %+v", next)
 					}
 				} else if next == nil || next.ID != "3" || (next.HistoryID != "") != (scenario == "forward") {
 					t.Fatalf("wrong next preview: %+v", next)

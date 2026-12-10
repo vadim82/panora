@@ -96,6 +96,31 @@ APT removal during playback drained the packaged service, indicator, renderer
 observer and decoder. The private socket and package lifetime file disappeared.
 The saved configuration retained its SHA-256.
 
+A follow-up on Ubuntu 26.04.1 with GNOME Shell 50.1 Wayland used separate QEMU
+VirtIO graphics devices for 1280 × 800 and 768 × 1280 outputs. The installed
+package from `0ec61fa3f28a` rendered visibly changing frames on both outputs
+before deep suspend. On wake, the same service instance, accepted video,
+History length and cursor, and running rotation deadline were preserved.
+After unlocking, GNOME screenshots showed changing frames on both outputs.
+Both QEMU framebuffers stayed black after wake, including in a control trial
+with a GNOME still wallpaper, the Panora service stopped and its extensions
+disabled. Physical monitor output after wake still needs verification.
+Package SHA-256 `3b1569bd09faac41b071c27ffbd332f23ab283f99e075b9988a1a3fe3cba06a2`.
+
+An installed package from `5657c0f9c906` passed still Crop rotation on the
+same guest base with 1280 × 800 and 768 × 1280 VirtIO outputs. Framebuffer
+samples confirmed the center marker and expected wallpaper color on both
+outputs after manual Next and an eight-second timed change. Disabling and
+re-enabling the portrait output through Mutter restored the expected pixels
+and preserved the accepted image, History cursor and length, and active
+rotation deadline.
+
+On the same package, setting Mutter's display power to off in an unlocked
+session stopped consumption of video frames. FFmpeg used 50 CPU ticks during
+three seconds with the displays on, zero while off, and 44 after they turned
+back on. The decoder process, accepted clip, History, and rotation deadline
+survived the cycle.
+
 ### GNOME display matching and video profiles
 
 In an Ubuntu Desktop 26.04.1 KVM guest with GNOME Shell 50.1 and FFmpeg 8.0.1,
@@ -132,8 +157,8 @@ output at scale 1 and an additional headless output at scale 1.25 rotated by
 outputs changed on manual Next and the following 10-second scheduled change.
 Removing and re-adding the headless output restored the accepted wallpaper's
 pixels on both outputs while paused, with the History cursor and length
-unchanged. Physical sleep and reconnect and macOS display changes require
-separate trials.
+unchanged. Installed Apple silicon multi-display and physical wake and dock
+checks are tracked in [#191](https://github.com/vadim82/panora/issues/191).
 
 ### Now preview angles
 

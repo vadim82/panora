@@ -98,12 +98,14 @@ discovers the extension. You can also enable it from your GNOME session:
 gnome-extensions enable panel@panora.vadim82.github.io
 ```
 
-The center card shows the accepted wallpaper. Select a side card to go back or
-forward, or press **Left** or **Right** with focus in the preview strip.
-A missing-image icon means a cached thumbnail is unavailable. **Tab** moves
-between controls, **Space** or **Enter** activates a button, and **Esc** closes
-the popup. **Save** copies the displayed wallpaper to the Save folder in
-Settings. **Exclude** skips it in future rotations. If the service restarts or
+The center card shows the accepted wallpaper. Select an angled side card to go
+back or forward, or press **Left** or **Right** with focus in the preview strip.
+The panel gives just-changed previews a short retry while the next wallpaper
+is prepared. A side card with only an arrow can still navigate. **Tab** moves
+between controls and reveals the focused icon's action. **Space** or **Enter**
+activates a button, and **Esc** closes the popup. **Save** copies the displayed
+wallpaper to the Save folder in Settings. **Exclude** skips it in future
+rotations. If the service restarts or
 the accepted image changes before an image action runs, reopen or refresh the
 popup and review the wallpaper before trying again.
 
@@ -125,6 +127,10 @@ give an allow decision, the upgrade completes and the current service keeps
 running until it stops or restarts. Panora keeps your sources, preferences,
 history, and login setting. For direct downloads, verify and install each new
 .deb the same way.
+
+Close and reopen Panora to load the updated window. If you use Panora Panel or
+Panora Video Wallpapers, sign out of GNOME and back in to load the updated
+extensions.
 
 The APT feed lists the current and previous release. For recovery, run
 `apt list --all-versions panora` and pick a previous version.

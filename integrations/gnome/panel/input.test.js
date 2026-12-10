@@ -1,10 +1,27 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {bindPanelAction} from './input.js';
+import {bindPanelAction, readPanelNavigation} from './input.js';
 
 const types = {BUTTON_PRESS: 1, BUTTON_RELEASE: 2, TOUCH_BEGIN: 3, TOUCH_END: 4, TOUCH_CANCEL: 5,
     ENTER: 6, LEAVE: 7, KEY_PRESS: 8, KEY_RELEASE: 9};
 const space = 10;
+
+test('plain arrows navigate once per key press and modified shortcuts remain available', () => {
+    const ModifierType = {SHIFT_MASK: 1, LOCK_MASK: 2, CONTROL_MASK: 4, MOD1_MASK: 8,
+        MOD4_MASK: 64, SUPER_MASK: 1 << 26, HYPER_MASK: 1 << 27, META_MASK: 1 << 28};
+    const Clutter = {KEY_Left: 11, KEY_Right: 12, EventFlags: {FLAG_REPEATED: 4}, ModifierType};
+    const key = (symbol, state = 0, flags = 0) => readPanelNavigation({
+        get_key_symbol: () => symbol, get_state: () => state, get_flags: () => flags,
+    }, Clutter);
+    assert.deepEqual(key(Clutter.KEY_Left), {action: 'previous'});
+    assert.deepEqual(key(Clutter.KEY_Right, ModifierType.LOCK_MASK), {action: 'next'});
+    assert.deepEqual(key(Clutter.KEY_Right, 0, Clutter.EventFlags.FLAG_REPEATED), {action: null});
+    assert.equal(key(space), null);
+    for (const [name, modifier] of Object.entries(ModifierType)) {
+        if (name !== 'LOCK_MASK')
+            assert.equal(key(Clutter.KEY_Left, modifier), null, name);
+    }
+});
 
 function fixture() {
     const handlers = {}, applied = [];

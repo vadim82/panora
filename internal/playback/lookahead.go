@@ -127,7 +127,7 @@ func (s *Service) prepareLookahead() {
 	// Verify retained previews under the cache lock before protecting their originals.
 	nextIndex := index + 1
 	for i, ready := range choices {
-		preview, err := s.Preview(ctx, ready.identity.ImageID)
+		preview, err := readLookaheadPreview(ctx, ready.identity.ImageID, s.Preview)
 		if err != nil {
 			return
 		}
@@ -173,7 +173,7 @@ func (s *Service) prepareLookahead() {
 				return
 			}
 		}
-		preview, err := s.Preview(ctx, choice.identity.ImageID)
+		preview, err := readLookaheadPreview(ctx, choice.identity.ImageID, s.Preview)
 		if err != nil || !preview.Available {
 			return
 		}
@@ -181,6 +181,25 @@ func (s *Service) prepareLookahead() {
 		selection.protected = append(selection.protected, choice.path)
 		if !s.publishLookahead(ctx, key, choices) {
 			return
+		}
+	}
+}
+
+// A panel preview can briefly own the cache lock. Keep warming within the
+// current pass instead of requiring a new navigation or discovery wakeup.
+func readLookaheadPreview(ctx context.Context, imageID int64, read func(context.Context, int64) (ImagePreview, error)) (ImagePreview, error) {
+	for {
+		preview, err := read(ctx, imageID)
+		var failure *Error
+		if !errors.As(err, &failure) || failure.Code != "busy" {
+			return preview, err
+		}
+		timer := time.NewTimer(50 * time.Millisecond)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return ImagePreview{}, ctx.Err()
+		case <-timer.C:
 		}
 	}
 }
