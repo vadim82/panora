@@ -155,7 +155,7 @@ class Panel {
         content.add_child(controls);
         this.toggle = this.actionButton(controls, 'media-playback-pause', 'Pause rotation',
             () => this.snapshot?.paused ? 'resume' : 'pause');
-        this.save = this.actionButton(controls, 'go-bottom', 'Save wallpaper', () => 'save');
+        this.save = this.actionButton(controls, 'document-save', 'Save wallpaper', () => 'save');
         this.exclude = this.actionButton(controls, 'action-unavailable', 'Exclude wallpaper', () => 'exclude');
         this.state = new St.Label({style_class: 'panora-subtitle', x_align: Clutter.ActorAlign.CENTER});
         content.add_child(this.state);
