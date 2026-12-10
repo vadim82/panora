@@ -47,8 +47,8 @@ const sdkLabel = `Go toolchain ${goVersion}`;
 collectNotices(sdkLabel, goRoot);
 const archGo = goRoot === '/usr/lib/go';
 // Arch installs LICENSE separately and can omit PATENTS. The pinned
-// upstream copy is byte-identical for Go 1.27.3 and 1.27.4.
-const verifiedPatentsVersion = ['go1.27.3', 'go1.27.4'].includes(goVersion.split('-')[0]);
+// upstream copy is byte-identical for Go 1.27.3 through 1.27.5.
+const verifiedPatentsVersion = ['go1.27.3', 'go1.27.4', 'go1.27.5'].includes(goVersion.split('-')[0]);
 const sdkFallbacks = {
   LICENSE: archGo ? '/usr/share/licenses/go/LICENSE' : null,
   PATENTS: archGo && verifiedPatentsVersion

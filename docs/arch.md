@@ -232,9 +232,10 @@ unconfirmed for any distribution that includes the npm tarball.
 
 The generator requires the Go toolchain's LICENSE and PATENTS. On Arch it
 uses the Go package's copy of LICENSE and, when PATENTS is absent from the
-SDK, the pinned upstream text for Go 1.27.3 and 1.27.4. Both versions have
-byte-identical PATENTS texts. [Go 1.27.3](https://github.com/golang/go/blob/go1.27.3/PATENTS) ·
-[Go 1.27.4](https://github.com/golang/go/blob/go1.27.4/PATENTS)
+SDK, the pinned upstream text for Go 1.27.3 through 1.27.5. Those versions
+have byte-identical PATENTS texts. [Go 1.27.3](https://github.com/golang/go/blob/go1.27.3/PATENTS) ·
+[Go 1.27.4](https://github.com/golang/go/blob/go1.27.4/PATENTS) ·
+[Go 1.27.5](https://github.com/golang/go/blob/go1.27.5/PATENTS)
 
 The notice file covers code bundled in the Arch binaries. System libraries
 such as GTK and WebKitGTK come from Arch packages. Review the source archive
