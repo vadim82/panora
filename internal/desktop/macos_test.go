@@ -50,7 +50,7 @@ func TestMacOSGeometryCommandReadsBoundedBackingPixels(t *testing.T) {
 	}{
 		{`[{"name":"Retina","width":3024,"height":1964,"scale":2,"transform":0}]`, "known", 1},
 		{`[]`, "unavailable", 0},
-		{`[{"name":"A","width":1920,"height":1080,"scale":1},{"name":"B","width":1920,"height":1080,"scale":1}]`, "ambiguous", 2},
+		{`[{"name":"Landscape","width":1920,"height":1080,"scale":1},{"name":"Portrait","width":1512,"height":1964,"scale":2}]`, "ambiguous", 2},
 	} {
 		fakeBackendCommands(t, map[string]string{macOSHelperName: "[ \"$*\" = geometry ] || exit 9\nprintf '%s' '" + test.body + "'"})
 		geometry, err := macOSGeometry(t.Context())
@@ -59,6 +59,12 @@ func TestMacOSGeometryCommandReadsBoundedBackingPixels(t *testing.T) {
 		}
 		if test.displays == 1 && geometry.Displays[0].Width != 3024 {
 			t.Fatal("backing pixels were multiplied by scale")
+		}
+		if test.displays == 2 {
+			portrait := geometry.Displays[1]
+			if portrait.Width != 1512 || portrait.Height != 1964 || portrait.Scale != 2 {
+				t.Fatalf("mixed geometry changed the portrait backing pixels: %+v", portrait)
+			}
 		}
 	}
 	for _, body := range []string{"ready", `[{"name":"bad","width":3024,"height":1964,"scale":0}]`} {

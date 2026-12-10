@@ -11,6 +11,7 @@ import unittest
 
 
 HELPER = Path(__file__).resolve().parents[1] / "packaging/arch/package-restart"
+UBUNTU_POSTINST = HELPER.parents[1] / "ubuntu/postinst"
 
 
 @unittest.skipUnless(sys.platform == "linux" and shutil.which("bash") and shutil.which("timeout"),
@@ -120,6 +121,57 @@ if name == "systemctl" and ("try-restart" in sys.argv or "stop" in sys.argv):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(state["shows"], 1)
         self.assertEqual(state["actions"][0][-2:], ["stop", "panora.service"])
+
+
+@unittest.skipUnless(sys.platform == "linux", "requires Linux /proc and stat")
+class UbuntuPackageSetupTest(unittest.TestCase):
+    def configure(self, reload_status=0, invalid_marker=False):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            marker = root / "marker"
+            if invalid_marker:
+                marker.symlink_to(root / "missing")
+            reload_service = root / "deb-systemd-invoke"
+            reload_service.write_text(
+                f"#!/bin/sh\nprintf '%s\\n' \"$*\"\nexit {reload_status}\n"
+            )
+            restart = root / "package-restart"
+            restart.write_text(
+                "#!/bin/sh\nprintf '%s\\n' \"$*\"\n"
+                "echo 'Panora could not restart after a conflicting job.' >&2\nexit 1\n"
+            )
+            for executable in (reload_service, restart):
+                executable.chmod(0o755)
+            # Redirect package state and commands to fixtures. No host managers
+            # or administrator restart policy should be used by this check.
+            postinst = (UBUNTU_POSTINST.read_text()
+                         .replace("${DPKG_ROOT:-}/var/lib/panora-package-lifetime", '"$PANORA_TEST_ROOT/marker"')
+                         .replace("'0:644:1'", f"'{os.getuid()}:644:1'")
+                         .replace("/proc/1/root", "/proc/self/root")
+                         .replace("/run/systemd/system", '"$PANORA_TEST_ROOT"')
+                         .replace("/usr/sbin/policy-rc.d", '"$PANORA_TEST_ROOT/policy-rc.d"')
+                         .replace("/usr/lib/panora/package-restart", '"$PANORA_TEST_ROOT/package-restart"'))
+            env = os.environ | {"DPKG_ROOT": "", "PANORA_TEST_ROOT": str(root),
+                                "PATH": f"{root}:{os.environ['PATH']}"}
+            return subprocess.run(["sh", "-c", postinst, "postinst", "configure", "0.17.0-1"],
+                                  env=env, capture_output=True, text=True, timeout=10)
+
+    def test_restart_conflict_warns_without_failing_package_setup(self):
+        result = self.configure()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.splitlines(), ["--user daemon-reload", "--gnome-session"])
+        self.assertIn("Panora could not restart", result.stderr)
+
+    def test_manager_reload_failure_still_fails_package_setup(self):
+        result = self.configure(reload_status=1)
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertEqual(result.stdout.splitlines(), ["--user daemon-reload"])
+
+    def test_invalid_marker_still_fails_package_setup(self):
+        result = self.configure(invalid_marker=True)
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(result.stdout, "")
+        self.assertIn("could not verify the package lifetime file", result.stderr)
 
 
 if __name__ == "__main__":

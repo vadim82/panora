@@ -100,6 +100,11 @@ jobs:
       - name: Test APT repository staging
         if: runner.os == 'Linux'
         run: python3 -m unittest discover -s tools -p 'test_stage_apt_repository.py'
+      - name: Test GNOME panel
+        if: runner.os == 'Linux'
+        run: |
+          node --check integrations/gnome/panel/extension.js
+          node --test integrations/gnome/panel/*.test.js
       - name: Test GNOME video renderer
         if: runner.os == 'Linux'
         run: node --test integrations/gnome/video/*.test.js

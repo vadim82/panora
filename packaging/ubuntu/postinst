@@ -34,6 +34,8 @@ if [ -z "${DPKG_ROOT:-}" ] && [ / -ef /proc/1/root ] && [ -d /run/systemd/system
                     ;;
             esac
         fi
-        /usr/lib/panora/package-restart --gnome-session
+        # The package is configured even if a user's service cannot restart.
+        # The helper already reports restart failures and recovery commands.
+        /usr/lib/panora/package-restart --gnome-session || :
     fi
 fi

@@ -27,6 +27,10 @@ const interfaceXML = `<node><interface name="io.github.vadim82.Panora.Video1">
         <arg name="lease" type="h" direction="in"/><arg type="b" direction="out"/></method>
 </interface></node>`;
 const objectPath = '/io/github/vadim82/Panora/Video';
+const displayConfig = 'org.gnome.Mutter.DisplayConfig';
+const displayPath = '/org/gnome/Mutter/DisplayConfig';
+const properties = 'org.freedesktop.DBus.Properties';
+const powerProperty = 'PowerSaveMode';
 
 class Renderer {
     constructor(extension, invocation, threshold) {
@@ -260,6 +264,7 @@ export default class PanoraVideo extends Extension {
         this.renderers = new Set();
         this.active = null;
         this.sleeping = false;
+        this.displayPowerSave = false;
         this.settings = this.getSettings();
         this.signals = [];
         const connect = (object, signal, callback) => {
@@ -296,6 +301,44 @@ export default class PanoraVideo extends Extension {
         this.dbus.export(Gio.DBus.session, objectPath);
         this.nameID = Gio.bus_own_name_on_connection(Gio.DBus.session, busName,
             Gio.BusNameOwnerFlags.NONE, null, null);
+        this.stopDisplayPowerWatch = this.watchDisplayPower(sessionReady);
+    }
+
+    watchDisplayPower(sessionReady) {
+        const connection = Gio.DBus.session;
+        const cancel = new Gio.Cancellable();
+        const modeType = GLib.VariantType.new('i');
+        let receivedChange = false;
+        const update = value => {
+            const mode = value.get_int32();
+            // Mutter uses 0 for on, -1 for unavailable, and 1–3 for power saving.
+            const powerSave = mode >= 1 && mode <= 3;
+            if (powerSave !== this.displayPowerSave) {
+                this.displayPowerSave = powerSave;
+                sessionReady();
+            }
+        };
+        const signal = connection.signal_subscribe(displayConfig, properties, 'PropertiesChanged',
+            displayPath, displayConfig, Gio.DBusSignalFlags.NONE, (_bus, _sender, _path, _iface, _name, parameters) => {
+                const value = parameters.get_child_value(1).lookup_value(powerProperty, modeType);
+                if (value && !cancel.is_cancelled()) {
+                    receivedChange = true;
+                    update(value);
+                }
+            });
+        // Mutter is in this Shell process. A synchronous property read would block it.
+        connection.call(displayConfig, displayPath, properties, 'Get', new GLib.Variant('(ss)', [displayConfig, powerProperty]),
+            GLib.VariantType.new('(v)'), Gio.DBusCallFlags.NO_AUTO_START, 1000, cancel, (bus, result) => {
+                let value;
+                try { value = bus.call_finish(result).get_child_value(0).get_variant(); }
+                catch { return; } // Other visibility signals still work without this property.
+                if (!cancel.is_cancelled() && !receivedChange && value.is_of_type(modeType))
+                    update(value);
+            });
+        return () => {
+            cancel.cancel();
+            connection.signal_unsubscribe(signal);
+        };
     }
 
     Ready() {
@@ -308,7 +351,7 @@ export default class PanoraVideo extends Extension {
     }
 
     sessionHidden() {
-        return this.sleeping || Main.sessionMode.isLocked || Main.overview.visible ||
+        return this.sleeping || this.displayPowerSave || Main.sessionMode.isLocked || Main.overview.visible ||
             Main.layoutManager.monitors.length === 0;
     }
 
@@ -347,6 +390,7 @@ export default class PanoraVideo extends Extension {
     }
 
     disable() {
+        this.stopDisplayPowerWatch();
         Gio.bus_unown_name(this.nameID);
         this.dbus.unexport();
         this.dbus = null;

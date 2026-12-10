@@ -89,10 +89,12 @@ running to bound work on the Shell thread.
 
 Change **Pause video at screen coverage (%)** under **Settings → Desktop
 integration**. The change takes effect on the current clip. Use 0 to keep
-animating even behind fullscreen windows. Overview, lock and sleep still
-suspend decoding. Older service or extension versions retain fullscreen-only
-window detection. History and the rotation interval stay with the service. Switching to a still, disabling the extension or
-stopping the service removes the video layer. The service restores the accepted
+animating even behind fullscreen windows. Overview, lock and system sleep
+still suspend decoding. Mutter's display power-saving modes also hold the
+frame, including while the session is unlocked. Older service or extension
+versions retain fullscreen-only window detection. History and the rotation
+interval stay with the service. Switching to a still, disabling the extension
+or stopping the service removes the video layer. The service restores the accepted
 clip from cache when the renderer returns after startup, unlock or re-enabling
 the extension. If a replacement cannot present its first frame and explicitly
 reports failure, the previous selection, pause setting and history stay in
