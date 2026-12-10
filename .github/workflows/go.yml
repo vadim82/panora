@@ -107,7 +107,9 @@ jobs:
           node --test integrations/gnome/panel/*.test.js
       - name: Test GNOME video renderer
         if: runner.os == 'Linux'
-        run: node --test integrations/gnome/video/*.test.js
+        run: |
+          node --check integrations/gnome/video/extension.js
+          node --test integrations/gnome/video/*.test.js
       - name: Test Go modules
         run: |
           go test ./...

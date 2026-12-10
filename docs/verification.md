@@ -107,12 +107,19 @@ with a GNOME still wallpaper, the Panora service stopped and its extensions
 disabled. Physical monitor output after wake still needs verification.
 Package SHA-256 `3b1569bd09faac41b071c27ffbd332f23ab283f99e075b9988a1a3fe3cba06a2`.
 
-The same Ubuntu guest base with two VirtIO outputs also passed still Crop
-rotation at 1280 × 800 and 768 × 1280. Framebuffer samples confirmed the
-center marker and expected wallpaper color on both outputs after manual Next
-and an eight-second timed change. Disabling and re-enabling the portrait
-output through Mutter restored the expected pixels and preserved the accepted
-image, History cursor and length, and active rotation deadline.
+An installed package from `5657c0f9c906` passed still Crop rotation on the
+same guest base with 1280 × 800 and 768 × 1280 VirtIO outputs. Framebuffer
+samples confirmed the center marker and expected wallpaper color on both
+outputs after manual Next and an eight-second timed change. Disabling and
+re-enabling the portrait output through Mutter restored the expected pixels
+and preserved the accepted image, History cursor and length, and active
+rotation deadline.
+
+On the same package, setting Mutter's display power to off in an unlocked
+session stopped consumption of video frames. FFmpeg used 50 CPU ticks during
+three seconds with the displays on, zero while off, and 44 after they turned
+back on. The decoder process, accepted clip, History, and rotation deadline
+survived the cycle.
 
 ### GNOME display matching and video profiles
 
