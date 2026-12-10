@@ -16,7 +16,7 @@ static NSString *shownInstance, *shownHistory;
 static int64_t shownImage;
 static NSString *announcedFeedback;
 static uint64_t viewGeneration;
-static id keyMonitor;
+static id localEventMonitor, globalMouseMonitor;
 
 int panoraIsMenuBundle(void) {
     return [[NSBundle mainBundle].bundleIdentifier isEqualToString:@"org.panora.menu"];
@@ -176,7 +176,20 @@ static void showNotice(NSString *status, NSString *feedback) {
     showDetails(nil, nil, nil);
     showImageActions(NO, NO, nil, nil, 0);
     showNotice(nil, nil);
-    keyMonitor = [NSEvent addLocalMonitorForEventsMatchingMask:NSEventMaskKeyDown handler:^NSEvent *(NSEvent *event) {
+    NSEventMask mouseDown = NSEventMaskLeftMouseDown | NSEventMaskRightMouseDown | NSEventMaskOtherMouseDown;
+    // An accessory app can show the popover while another app remains active.
+    // Observe that app's clicks without consuming them.
+    globalMouseMonitor = [NSEvent addGlobalMonitorForEventsMatchingMask:mouseDown handler:^(NSEvent *event) {
+        if (!trackingMenu) [popover performClose:nil];
+    }];
+    localEventMonitor = [NSEvent addLocalMonitorForEventsMatchingMask:NSEventMaskKeyDown | mouseDown handler:^NSEvent *(NSEvent *event) {
+        if (event.type != NSEventTypeKeyDown) {
+            // The status button handles its own click on mouse-up.
+            if (!trackingMenu && event.window != openButton.window && event.window != statusItem.button.window) {
+                [popover performClose:nil];
+            }
+            return event;
+        }
         if (event.window != openButton.window) return event;
         NSString *key = event.charactersIgnoringModifiers;
         if ([key isEqualToString:@"\033"]) {
@@ -203,9 +216,10 @@ static void showNotice(NSString *status, NSString *feedback) {
 }
 
 - (void)popoverWillClose:(NSNotification *)notification {
+    if (globalMouseMonitor) [NSEvent removeMonitor:globalMouseMonitor];
+    if (localEventMonitor) [NSEvent removeMonitor:localEventMonitor];
+    globalMouseMonitor = localEventMonitor = nil;
     viewGeneration = panoraMenuVisibility(0);
-    [NSEvent removeMonitor:keyMonitor];
-    keyMonitor = nil;
     [coverFlow reset];
     showDetails(nil, nil, nil);
     showImageActions(NO, NO, nil, nil, 0);
