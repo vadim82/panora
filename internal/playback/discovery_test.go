@@ -11,6 +11,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/vadim82/panora/internal/catalog"
 	"github.com/vadim82/panora/internal/source"
 	"github.com/vadim82/panora/internal/sources/local"
 )
@@ -557,6 +558,128 @@ func TestLocalFallbackRequestsRecoveryAfterOneOfSeveralBadOriginals(t *testing.T
 		synctest.Wait()
 		if listings.Load() != 2 || resolves.Load() != 1 || backend.calls != 1 || s.Status().Current.SourceID != "home" {
 			t.Fatalf("no recovery across fallback: listings=%d resolves=%d applies=%d", listings.Load(), resolves.Load(), backend.calls)
+		}
+	})
+}
+
+func TestActiveDiscoveryRecovery(t *testing.T) {
+	for _, tc := range []struct {
+		name, code string
+		failures   int32
+		delays     []int
+	}{
+		{"recover", "unavailable", 2, []int{5, 10}},
+		{"quota", "rate_limited", 1, []int{45}},
+		{"pause", "unavailable", 1, nil},
+		{"exhaust", "timeout", 6, []int{5, 10, 20, 40, 80}},
+		{"credentials", "auth_rejected", 1, nil},
+		{"settings", "invalid_config", 1, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				backend := &fakeWallpaperBackend{}
+				s, root := testService(t, backend)
+				defer s.Close()
+				if err := os.WriteFile(s.request.ConfigPath, []byte(localTOML(root)+remoteSearchFixture), 0600); err != nil {
+					t.Fatal(err)
+				}
+				var calls atomic.Int32
+				s.request.Providers = map[string]source.Provider{"wallhaven": metadataProvider{changedProvider{listing: func(context.Context, source.DiscoverParams) (source.Page, error) {
+					if calls.Add(1) <= tc.failures {
+						if tc.code == "rate_limited" {
+							hint := int64(45)
+							return source.Page{}, &source.Error{Code: tc.code, RetryAfterSeconds: &hint}
+						}
+						if tc.code == "timeout" {
+							return source.Page{}, context.DeadlineExceeded
+						}
+						return source.Page{}, source.Failure(tc.code, "fixture")
+					}
+					return source.Page{Candidates: []source.Candidate{metadataCandidate("recovered")}, NextCursor: json.RawMessage("null")}, nil
+				}}}}
+				if _, err := s.Action(t.Context(), "resume"); err != nil {
+					t.Fatal(err)
+				}
+				s.StartDiscovery()
+				synctest.Wait()
+				if tc.name == "pause" {
+					if _, err := s.Action(t.Context(), "pause"); err != nil {
+						t.Fatal(err)
+					}
+					time.Sleep(time.Minute)
+					synctest.Wait()
+					if calls.Load() != 1 {
+						t.Fatal("retried while paused")
+					}
+					if _, err := s.Action(t.Context(), "resume"); err != nil {
+						t.Fatal(err)
+					}
+					time.Sleep(time.Second)
+					synctest.Wait()
+					if calls.Load() != 2 || len(s.Status().RefreshWarnings) != 0 {
+						t.Fatal("did not recover after resume")
+					}
+					return
+				}
+				for i, delay := range tc.delays {
+					time.Sleep(time.Duration(delay)*time.Second - time.Millisecond)
+					synctest.Wait()
+					status := s.Status()
+					if calls.Load() != int32(i+1) || len(status.RefreshWarnings) != 0 || status.Providers[1].Inputs[0].Failure == nil {
+						t.Fatalf("before retry %d: calls=%d health=%+v warnings=%v", i+1, calls.Load(), status.Providers, status.RefreshWarnings)
+					}
+					time.Sleep(time.Millisecond)
+					synctest.Wait()
+				}
+				time.Sleep(10 * time.Minute)
+				synctest.Wait()
+				status := s.Status()
+				if calls.Load() != int32(len(tc.delays)+1) || backend.calls != 0 || (len(status.RefreshWarnings) > 0) != (tc.failures >= calls.Load()) {
+					t.Fatalf("calls=%d applies=%d warnings=%v", calls.Load(), backend.calls, status.RefreshWarnings)
+				}
+				if tc.name == "exhaust" {
+					if _, err := s.Action(t.Context(), "next"); err != nil {
+						t.Fatal(err)
+					}
+					synctest.Wait()
+					status = s.Status()
+					if calls.Load() != 7 || len(status.RefreshWarnings) != 0 {
+						t.Fatalf("demand recovery: calls=%d warnings=%v", calls.Load(), status.RefreshWarnings)
+					}
+				}
+				if tc.failures < calls.Load() && status.Providers[1].State != "ready" {
+					t.Fatalf("failed to recover: %+v", status.Providers)
+				}
+			})
+		})
+	}
+}
+
+func TestSharedLimitRecoveryBeyondWorkerCapacity(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		s, _ := testService(t, &fakeWallpaperBackend{})
+		defer s.Close()
+		body := "version=1\n" + remoteSearchFixture
+		for i := range maxDiscoveryWorkers {
+			body += fmt.Sprintf("[[providers.searches]]\nid='extra-%d'\nquery='nature'\n", i)
+		}
+		if err := os.WriteFile(s.request.ConfigPath, []byte(body), 0600); err != nil {
+			t.Fatal(err)
+		}
+		s.request.Providers = map[string]source.Provider{"wallhaven": metadataProvider{changedProvider{listing: func(context.Context, source.DiscoverParams) (source.Page, error) {
+			return source.Page{Candidates: []source.Candidate{}, NextCursor: json.RawMessage("null")}, nil
+		}}}}
+		s.observeRetry(catalog.RetryKey{ProviderID: "wallhaven", InputID: "other", Revision: "prior", Scope: "discovery"}, "discovery", &source.Error{Code: "rate_limited"})
+		if _, err := s.Action(t.Context(), "resume"); err != nil {
+			t.Fatal(err)
+		}
+		s.StartDiscovery()
+		synctest.Wait()
+		time.Sleep(6 * time.Second)
+		synctest.Wait()
+		status := s.Status()
+		if len(status.Providers) != 1 || status.Providers[0].State != "empty" || len(status.RefreshWarnings) != 0 {
+			t.Fatalf("queued searches lost after first success: %+v", status.RefreshWarnings)
 		}
 	})
 }

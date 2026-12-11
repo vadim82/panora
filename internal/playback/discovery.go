@@ -32,12 +32,42 @@ func (s *Service) StartDiscovery() {
 }
 
 type discoverySchedule struct {
-	provider ProviderConfig
-	input    providerInput
-	next     time.Time
-	cancel   context.CancelFunc
-	health   InputRefreshHealth
-	used     int
+	provider   ProviderConfig
+	input      providerInput
+	next       time.Time
+	cancel     context.CancelFunc
+	health     InputRefreshHealth
+	used       int
+	retryAt    time.Time
+	recovering bool
+}
+
+func (job *discoverySchedule) deadline() time.Time {
+	if job.recovering {
+		return job.retryAt
+	}
+	return job.next
+}
+
+func transientDiscovery(code string) bool {
+	switch code {
+	case "unavailable", "timeout", "discovery_failed", "rate_limited":
+		return true
+	}
+	return false
+}
+
+// The persisted input counter bounds background retries across restarts.
+// A provider-wide delay can postpone a retry without resetting that budget.
+func (s *Service) canRecoverDiscovery(key catalog.RetryKey, gate catalog.RetryState) bool {
+	if !transientDiscovery(gate.Code) {
+		return false
+	}
+	input := gate
+	if gate.Scope != "discovery" {
+		input = s.retryGate(key, "")
+	}
+	return input.Attempts <= 5 && (input.Attempts == 0 || transientDiscovery(input.Code))
 }
 
 type discoveryResult struct {
@@ -244,26 +274,18 @@ func (s *Service) runDiscovery() {
 					remoteActive++
 				}
 			}
-			// Due jobs are ordered by deadline and key so a busy input cannot
-			// jump ahead of an input waiting for its reserved worker capacity.
+			s.statusMu.RLock()
+			paused := s.status.Paused
+			s.statusMu.RUnlock()
 			keys := make([]string, 0, len(jobs))
-			for key := range jobs {
-				keys = append(keys, key)
-			}
-			slices.SortFunc(keys, func(a, b string) int {
-				if order := jobs[a].next.Compare(jobs[b].next); order != 0 {
-					return order
-				}
-				return strings.Compare(a, b)
-			})
-			for _, key := range keys {
-				job := jobs[key]
-				local := job.provider.ID == "local"
-				gate := s.retryGate(catalog.RetryKey{ProviderID: job.provider.ID, InputID: job.input.id, Revision: job.input.revision, Scope: "discovery"}, "provider_metadata")
+			now := time.Now()
+			for key, job := range jobs {
+				retryKey := catalog.RetryKey{ProviderID: job.provider.ID, InputID: job.input.id, Revision: job.input.revision, Scope: "discovery"}
+				gate := s.retryGate(retryKey, "provider_metadata")
 				if job.provider.ID == source.AlphaCodersID && gate.NextAt.IsZero() && job.health.Failure != nil &&
 					(job.health.Failure.Code == "auth_required" || job.health.Failure.Code == "auth_rejected") &&
 					s.request.inputProviderAvailable(job.provider.ID) {
-					job.next = time.Now()
+					job.next = now
 				}
 				if !job.next.IsZero() && time.Now().Before(gate.NextAt) {
 					// An already-closed gate consumes this request. Expiry alone
@@ -271,9 +293,39 @@ func (s *Service) runDiscovery() {
 					job.next, job.health.State = time.Time{}, "failed"
 					job.health.Failure = failureForCode(gate.Stage, gate.Code)
 				}
-				if job.next.IsZero() || active[key] != nil || time.Now().Before(job.next) || local && localActive >= 1 || !local && remoteActive >= maxDiscoveryWorkers-1 {
+				// Keep automatic recovery separate from explicit demand so a pause
+				// during backoff stops retries without blocking manual Next.
+				// Keep the due time for queued searches even if a sibling
+				// succeeds and clears their shared provider limit first.
+				if job.health.State != "failed" {
+					job.retryAt = time.Time{}
+				} else if !gate.NextAt.IsZero() {
+					if s.canRecoverDiscovery(retryKey, gate) {
+						job.retryAt = gate.NextAt
+					} else {
+						job.retryAt = time.Time{}
+					}
+				}
+				job.recovering = !paused && !job.retryAt.IsZero()
+				due := job.deadline()
+				if !due.IsZero() && active[key] == nil && !now.Before(due) {
+					keys = append(keys, key)
+				}
+			}
+			slices.SortFunc(keys, func(a, b string) int {
+				if order := jobs[a].deadline().Compare(jobs[b].deadline()); order != 0 {
+					return order
+				}
+				return strings.Compare(a, b)
+			})
+			for _, key := range keys {
+				job := jobs[key]
+				local := job.provider.ID == "local"
+				if local && localActive >= 1 || !local && remoteActive >= maxDiscoveryWorkers-1 {
 					continue
 				}
+				job.retryAt = time.Time{}
+				job.recovering = false
 				ctx, cancel := context.WithTimeout(s.ctx, 3*time.Second)
 				job.cancel = cancel
 				job.next = time.Time{}

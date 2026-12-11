@@ -35,6 +35,7 @@ type Snapshot struct {
 	CanPrevious          bool       `json:"can_previous"`
 	CurrentExcluded      bool       `json:"current_excluded,omitempty"`
 	Warning              bool       `json:"warning"`
+	WarningProvider      string     `json:"warning_provider,omitempty"`
 	NextAt               *time.Time `json:"next_at,omitempty"`
 	Image                *Image     `json:"image,omitempty"`
 	FlowRevision         string     `json:"flow_revision,omitempty"`
@@ -223,6 +224,33 @@ func shellFlowRevision(status playback.Status) string {
 	return hex.EncodeToString(digest[:])
 }
 
+// Only label an unambiguous source warning. Never pass provider diagnostics
+// or user-configured names through the compact shell view.
+func warningProvider(status playback.Status) string {
+	if len(status.RefreshWarnings) == 0 || len(status.Warnings) > 0 || status.LastError != nil || status.ConfigurationInvalid {
+		return ""
+	}
+	var id string
+	for _, provider := range status.Providers {
+		if provider.State != "failed" {
+			continue
+		}
+		if id != "" {
+			return ""
+		}
+		id = provider.ID
+	}
+	switch id {
+	case "wallhaven":
+		return "Wallhaven"
+	case "alpha-coders":
+		return "Alpha Coders"
+	case "local":
+		return "Local folders"
+	}
+	return ""
+}
+
 func projectShellStatus(status playback.Status) Snapshot {
 	if status.Version != 1 || status.InstanceID == "" || len(status.InstanceID) > 128 ||
 		status.HistoryLength < 0 || status.HistoryLength > playback.HistoryLimit ||
@@ -233,8 +261,9 @@ func projectShellStatus(status playback.Status) Snapshot {
 		Paused: status.Paused, Busy: status.Busy, Uncertain: status.Uncertain,
 		SetupRequired: status.SetupRequired, CanPrevious: status.HistoryCursor > 0,
 		CurrentExcluded: status.CurrentExcluded, ConfigurationInvalid: status.ConfigurationInvalid,
-		Warning: len(status.Warnings) > 0 || len(status.RefreshWarnings) > 0 || status.LastError != nil,
-		NextAt:  status.NextAt}
+		WarningProvider: warningProvider(status),
+		Warning:         len(status.Warnings) > 0 || len(status.RefreshWarnings) > 0 || status.LastError != nil,
+		NextAt:          status.NextAt}
 	if status.Current != nil {
 		if status.Current.ImageID <= 0 || status.Current.ID == "" || len(status.Current.ID) > 64 {
 			return Snapshot{Version: 1, Code: "invalid_status"}

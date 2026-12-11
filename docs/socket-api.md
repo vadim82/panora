@@ -546,7 +546,9 @@ Provider summaries prioritize failed → refreshing → pending → ready → em
 disabled and include omitted inputs. Ready means metadata committed; empty means
 zero candidates committed. Neither proves a matching decoded image. Failed
 refreshes retain last success; health timestamps/counts reset on restart while
-retry gates persist.
+retry gates persist. During automatic recovery the failed input and its retry
+details stay visible, but its entry in `refresh_warnings` is deferred until the
+retry budget runs out. Errors requiring user action appear immediately.
 
 Retry stages distinguish discovery, resolve, download and decode. Provider scopes
 separate metadata/download quota gates; input scopes separate discovery and
@@ -570,7 +572,9 @@ uses `code:invalid_status`. Consumers must check `version` and `connected`.
 
 Version 1 exposes `instance_id`, `paused`, `busy`, `uncertain`, `setup_required`,
 `can_previous`, and `warning`. Optional fields include `configuration_invalid`,
-`current_excluded`, `next_at`, and `image`. Image contains
+`current_excluded`, `next_at`, `warning_provider` and `image`. The shell can
+name a single failed built-in provider with `warning_provider` when there are
+no competing playback warnings. Image contains
 string `id` and `history_id`, a bounded plain-text `title`/`origin`, optional
 `source_name` and `width`/`height`, and `preview_state`. Status-only polling uses
 generic image labels and `preview_state:not_requested`; retain details only for the matching service,

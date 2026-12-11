@@ -106,6 +106,7 @@ func (s *Service) publishDiscoveryHealth(projected []discoveryProvider, jobs map
 			summary.State = "empty"
 		}
 		for _, input := range inputs {
+			recovering := false
 			health := InputRefreshHealth{ID: input.id, Revision: input.revision, State: "disabled"}
 			if p.Enabled && !input.disabled {
 				health.State = "pending"
@@ -115,6 +116,7 @@ func (s *Service) publishDiscoveryHealth(projected []discoveryProvider, jobs map
 				}
 				if job := jobs[discoveryKey(p.ID, input.id)]; job != nil {
 					health = job.health
+					recovering = job.recovering
 					health.Retries = inputRetries[discoveryKey(p.ID, input.id)+"/"+input.revision]
 					until := s.retryUntil(catalog.RetryKey{ProviderID: p.ID, InputID: input.id, Revision: input.revision, Scope: "discovery"}, "provider_metadata")
 					if time.Now().Before(until) && job.cancel == nil {
@@ -135,7 +137,7 @@ func (s *Service) publishDiscoveryHealth(projected []discoveryProvider, jobs map
 			if healthPriority(health.State) > healthPriority(summary.State) {
 				summary.State = health.State
 			}
-			if health.Failure != nil && len(warnings) < 20 {
+			if !recovering && health.Failure != nil && len(warnings) < 20 {
 				warnings = append(warnings, fmt.Sprintf("%s/%s [%s]: %s", p.ID, input.id, health.Failure.Code, health.Failure.Message))
 			}
 			if remaining > 0 {

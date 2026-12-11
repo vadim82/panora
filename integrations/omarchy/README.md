@@ -165,6 +165,11 @@ Panora clients.
 
 ## Requests and keyboard controls
 
+During rotation, the popup suppresses transient source warnings while Panora
+[retries discovery](../../docs/architecture.md#provider-retry-policy). A remaining
+warning names the affected built-in provider when possible. **Check status**
+rereads the service state without starting a retry.
+
 The controller runs at most one bounded subprocess. It observes small JSON v1
 snapshots every five seconds while closed and two seconds while open. While the
 preview is open, it requests the accepted image and cached neighbors on open,

@@ -266,3 +266,18 @@ func TestShellSourceLabels(t *testing.T) {
 		}
 	}
 }
+
+func TestShellDiscoveryWarning(t *testing.T) {
+	status := playback.Status{Version: 1, InstanceID: "test", Providers: []playback.ProviderRefreshHealth{{ID: "wallhaven", State: "failed"}}}
+	if got := projectShellStatus(status); got.Warning || got.WarningProvider != "" {
+		t.Fatalf("recovering: %+v", got)
+	}
+	status.RefreshWarnings = []string{"private diagnostics"}
+	if got := projectShellStatus(status); !got.Warning || got.WarningProvider != "Wallhaven" {
+		t.Fatalf("exhausted: %+v", got)
+	}
+	status.Warnings = []string{"another problem"}
+	if got := projectShellStatus(status); !got.Warning || got.WarningProvider != "" {
+		t.Fatalf("mixed: %+v", got)
+	}
+}

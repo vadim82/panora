@@ -35,6 +35,7 @@
   "uncertain": "Application uncertain",
   "setup": "Add a source in Panora to begin",
   "nextAt": "Next change: %1",
+  "providerWarning": "Couldn’t refresh %1. Open Panora for details.",
   "warning": "A source or playback action needs attention. Local and cached images may remain usable. Open Panora for details.",
   "disconnectedNotice": "Controls are unavailable. The last known image is shown. Check status after starting the service.",
   "uncertainNotice": "The last application could not be confirmed. Check the desktop, then use Next or Previous to recover. Automatic rotation remains paused.",
