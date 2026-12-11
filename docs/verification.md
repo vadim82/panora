@@ -3,6 +3,23 @@
 See [platform status](status.md), [development checks](../CONTRIBUTING.md#run-checks)
 and [installed release checks](installed-release-checklist.md).
 
+## Reusing pull request checks
+
+Every push to `main` still checks the diff. For a single two-parent merge,
+the first run can reuse the full Go workflow from a same-repository PR.
+The workflow records the temporary merge SHA in the PR run name because
+the Actions API reports the branch tip as the run's head. Both parents and
+the Git tree of the tested merge must match the pushed merge. The PR must
+have merged into `main` at that commit.
+
+The scope job checks the latest PR run for that head. It requires a successful
+first attempt with every expected job present and successful. Keep the job
+names in `tools/ci_reuse.py` aligned with `.github/workflows/go.yml`. Missing
+evidence, a changed base, skipped jobs or API errors leave the normal app
+checks enabled. A main rerun bypasses reuse. The job summary links to the
+original run. Release packaging still builds from the actual main commit and
+requires its successful workflow before staging.
+
 ## Ubuntu
 
 An amd64 Ubuntu Desktop 26.04.1 guest ran GNOME Shell 50.1 on Wayland

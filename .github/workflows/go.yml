@@ -1,4 +1,6 @@
 name: Go
+run-name: >-
+  ${{ github.event_name == 'pull_request' && format('PR #{0} merge {1}', github.event.number, github.sha) || github.event.head_commit.message }}
 
 on:
   push:
@@ -17,8 +19,12 @@ jobs:
   scope:
     name: Determine app check scope
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
     outputs:
-      run_app: ${{ steps.scope.outputs.run_app }}
+      run_app: ${{ steps.reuse.outputs.reuse == 'true' && 'false' || steps.scope.outputs.run_app }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -29,6 +35,14 @@ jobs:
         env:
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: python3 tools/ci_scope.py "$BASE" "$GITHUB_SHA" >> "$GITHUB_OUTPUT"
+
+      - name: Verify matching pull request checks
+        id: reuse
+        if: github.event_name == 'push' && github.run_attempt == 1 && steps.scope.outputs.run_app == 'true'
+        env:
+          BASE: ${{ github.event.before }}
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/ci_reuse.py "$BASE" "$GITHUB_SHA"
 
   frontend:
     name: Native client frontend
