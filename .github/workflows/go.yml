@@ -5,6 +5,11 @@ on:
     branches: [main]
   pull_request:
 
+# Keep every main revision available to the release workflow.
+concurrency:
+  group: go-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 permissions:
   contents: read
 

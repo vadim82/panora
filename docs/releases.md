@@ -13,11 +13,13 @@ the release notes. Notarized releases require Developer ID signing.
 
 ## Draft a release on GitHub
 
-Once the **Go** workflow passes on `main`, open **Actions → Draft release →
+As soon as the release commit lands on `main`, open **Actions → Draft release →
 Run workflow**. Select `main` and enter the version as `X.Y.Z`. The workflow
-builds the same commit for Arch x86-64, Ubuntu 26.04 amd64, and Apple silicon,
-checks the platform receipts,
-and attaches the packages, source archive, and checksums to one draft. The
+builds the same commit for Arch x86-64, Ubuntu 26.04 amd64, and Apple silicon
+while **Go** checks run. Before staging assets, it waits up to 45 minutes for
+a successful **Go** run on that exact `main` commit. Failed or canceled checks
+block the draft. The workflow checks the platform receipts and attaches the
+packages, source archive, and checksums to one draft. The
 draft job refuses to reuse an existing release or tag. For a rehearsal,
 select **Build and stage artifacts without creating a GitHub draft** and
 download the staged files from the workflow run.
