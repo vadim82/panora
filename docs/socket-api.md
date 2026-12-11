@@ -398,7 +398,7 @@ claiming that it shows verified desktop pixels or the selected Fit rendering.
 | `available: false`, `reason: "content_unavailable"` | Its recorded cache file is missing, evicted, changed, unsupported or unsafe to decode |
 | `preview_not_found` (404) | Unknown image ID; reload history |
 | `invalid_request` (400) | Invalid/path-like ID, query parameters or body |
-| `busy` (409) | Another operation owns the cache; request a preview later |
+| `busy` (409) | Another operation still owns the cache after a brief wait. Request a preview later. |
 | `canceled` (408), `timeout` (504) | Request/service cancellation or the three-second cooperative work budget expired |
 
 Preview reads only retained cache content. A missing result stays unavailable
@@ -587,7 +587,12 @@ PNG data URI only after validating the response version, image ID, MIME, decoded
 size (at most 2 MiB) and dimensions (at most 512×512). Missing/invalid previews use
 `unavailable`/`invalid`; the client can keep controls usable without a thumbnail.
 An optional `preview_retry:true` flags a busy or timed-out thumbnail read so
-clients can retry it sooner than normal periodic revalidation.
+clients can retry it sooner than normal periodic revalidation. The flags
+`image.retry`, `flow.previous_retry` and `flow.next_retry` identify which
+reads to retry. Keep a matching thumbnail only for a temporary failure on
+that card. For the center, match service, image and history IDs plus the
+opaque `image.preview_revision`. For neighbors also match `flow_revision`.
+A missing or invalid image without its own retry flag clears that thumbnail.
 An identity change during those reads discards the old details. No paths, raw
 provider diagnostics, settings, secrets or original file bytes are projected.
 

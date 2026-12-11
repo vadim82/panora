@@ -391,6 +391,8 @@ publication failure and uncertain-save handling.
 
 A cache-budget edit applies under the playback action lock after publication.
 The shared cache mutex serializes it with preview reads, publication and eviction.
+Preview and dimension reads wait for short lock conflicts with cancelable
+delays of 5, 10, 20, 40 and 80 ms. Longer conflicts return `busy`.
 Playback's cache owns a separate, bounded in-memory store of encoded thumbnails.
 Full-size cache identity and content are verified before serving a thumbnail,
 including when the encoded bytes are already in memory.

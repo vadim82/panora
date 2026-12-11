@@ -174,7 +174,11 @@ The controller runs at most one bounded subprocess. It observes small JSON v1
 snapshots every five seconds while closed and two seconds while open. While the
 preview is open, it requests the accepted image and cached neighbors on open,
 on a preview identity change, or when the user selects **Check status**. It
-revalidates the strip about every ten seconds while open. Closing drops the
+revalidates the strip about every ten seconds while open. A busy or timed-out
+read keeps the matching thumbnail, or shows **Loading preview…** if there
+is none. The widget retries after 150 and 300 ms, then on its two-second
+open poll while the service requests a retry. A missing or invalid thumbnail
+shows **Image preview unavailable**. Closing drops the
 neighbor images and cancels an in-progress preview read. Response retention
 stops at 3 MiB for ordinary requests and 9 MiB for Cover Flow reads, with a
 7.5-second read deadline. Stderr is drained without retention and

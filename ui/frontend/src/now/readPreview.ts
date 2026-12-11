@@ -35,7 +35,7 @@ export async function readPreparedPreview(imageID: number, canceled: () => boole
     () => readSidePreview(() => bridge('Preview', [imageID]), canceled),
     canceled,
     preparedDelays,
-    (result) => result.code === 'busy',
+    transient,
   );
 }
 

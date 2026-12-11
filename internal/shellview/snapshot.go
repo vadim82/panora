@@ -44,20 +44,24 @@ type Snapshot struct {
 }
 
 type Image struct {
-	ID           string `json:"id"`
-	HistoryID    string `json:"history_id"`
-	Title        string `json:"title"`
-	Origin       string `json:"origin"`
-	SourceName   string `json:"source_name,omitempty"`
-	Width        int    `json:"width,omitempty"`
-	Height       int    `json:"height,omitempty"`
-	PreviewState string `json:"preview_state"`
-	DataURI      string `json:"data_uri,omitempty"`
+	PreviewRevision string `json:"preview_revision,omitempty"`
+	Retry           bool   `json:"retry"`
+	ID              string `json:"id"`
+	HistoryID       string `json:"history_id"`
+	Title           string `json:"title"`
+	Origin          string `json:"origin"`
+	SourceName      string `json:"source_name,omitempty"`
+	Width           int    `json:"width,omitempty"`
+	Height          int    `json:"height,omitempty"`
+	PreviewState    string `json:"preview_state"`
+	DataURI         string `json:"data_uri,omitempty"`
 }
 
 type Flow struct {
-	Previous *Neighbor `json:"previous,omitempty"`
-	Next     *Neighbor `json:"next,omitempty"`
+	PreviousRetry bool      `json:"previous_retry,omitempty"`
+	NextRetry     bool      `json:"next_retry,omitempty"`
+	Previous      *Neighbor `json:"previous,omitempty"`
+	Next          *Neighbor `json:"next,omitempty"`
 }
 
 type Neighbor struct {
@@ -80,7 +84,8 @@ func Read(ctx context.Context, path string, preview, coverFlow bool) Snapshot {
 	}
 	result.Image.PreviewState = "unavailable"
 	thumbnail, err := control.ReadPreview(ctx, path, status.Current.ImageID)
-	result.PreviewRetry = retryablePreview(err)
+	result.Image.Retry = retryablePreview(err)
+	result.PreviewRetry = result.Image.Retry
 	if err == nil && thumbnail.Available {
 		if (status.CurrentPreviewContent == "" || thumbnail.ContentRevision == status.CurrentPreviewContent) &&
 			validShellPreview(thumbnail, status.Current.ImageID) {
@@ -162,15 +167,14 @@ func readShellFlow(ctx context.Context, path string, status playback.Status) (*F
 	if status.Uncertain || status.SetupRequired || status.LastError != nil {
 		return flow, false
 	}
-	var retryPrevious, retryNext bool
-	flow.Previous, retryPrevious = readShellNeighbor(ctx, path, status.PreviousHistory)
+	flow.Previous, flow.PreviousRetry = readShellNeighbor(ctx, path, status.PreviousHistory)
 	next := status.ForwardHistory
 	if status.PreparedNextImageID > 0 && (next == nil || next.ImageID != status.PreparedNextImageID ||
 		next.ContentRevision != status.PreparedNextPreviewContent) {
 		next = &playback.HistoryReference{ImageID: status.PreparedNextImageID, ContentRevision: status.PreparedNextPreviewContent}
 	}
-	flow.Next, retryNext = readShellNeighbor(ctx, path, next)
-	return flow, retryPrevious || retryNext
+	flow.Next, flow.NextRetry = readShellNeighbor(ctx, path, next)
+	return flow, flow.PreviousRetry || flow.NextRetry
 }
 
 func readShellNeighbor(ctx context.Context, path string, ref *playback.HistoryReference) (*Neighbor, bool) {
@@ -269,7 +273,8 @@ func projectShellStatus(status playback.Status) Snapshot {
 			return Snapshot{Version: 1, Code: "invalid_status"}
 		}
 		result.FlowRevision = shellFlowRevision(status)
-		result.Image = &Image{ID: strconv.FormatInt(status.Current.ImageID, 10),
+		digest := sha256.Sum256([]byte(status.CurrentPreviewContent))
+		result.Image = &Image{PreviewRevision: hex.EncodeToString(digest[:]), ID: strconv.FormatInt(status.Current.ImageID, 10),
 			HistoryID: status.Current.ID, Title: "Accepted image", Origin: "Configured source", PreviewState: "not_requested"}
 	}
 	return result

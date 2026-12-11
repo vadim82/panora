@@ -804,7 +804,7 @@ describe('Now', () => {
       const count = (attempts.get(id) || 0) + 1;
       attempts.set(id, count);
       return count < 3
-        ? { code: 'busy' }
+        ? { code: count === 1 ? 'busy' : 'timeout' }
         : { preview: { image_id: id, available: true, mime_type: 'image/png', data: 'AAAA' } };
     });
     mount();

@@ -1,6 +1,13 @@
 function flowKey(snapshot) {
-    return JSON.stringify([snapshot.instance_id, snapshot.image?.id,
-        snapshot.image?.history_id, snapshot.flow_revision]);
+    return {
+        current: JSON.stringify([snapshot.instance_id, snapshot.image?.id,
+            snapshot.image?.history_id, snapshot.image?.preview_revision || snapshot.flow_revision]),
+        flow: snapshot.flow_revision,
+    };
+}
+
+function sameFlow(a, b) {
+    return !!b && a.current === b.current && a.flow === b.flow;
 }
 
 export function previewPending(snapshot) {
@@ -14,16 +21,23 @@ export async function readPanelPreview(read, retainedKey, expired) {
     let snapshot;
     if (retainedKey && !expired) {
         const status = await read(false);
-        if (flowKey(status) === retainedKey)
+        if (sameFlow(flowKey(status), retainedKey))
             return {snapshot: status, key: retainedKey, details: false};
         if (!status.image)
             snapshot = status;
     }
     snapshot ??= await read(true);
     const key = flowKey(snapshot);
-    const retainMissing = !!snapshot.preview_retry && key === retainedKey;
-    return {snapshot, key: !retainMissing && snapshot.image && !snapshot.flow ? null : key,
-        details: true, retainMissing};
+    const matched = sameFlow(key, retainedKey);
+    const retainMissing = !!snapshot.preview_retry && matched;
+    const retryCurrent = snapshot.image?.retry ?? !!snapshot.preview_retry;
+    const keep = {
+        current: retryCurrent && key.current === retainedKey?.current,
+        previous: retainMissing && !!snapshot.flow?.previous_retry,
+        next: retainMissing && !!snapshot.flow?.next_retry,
+    };
+    return {snapshot, key: !snapshot.flow && snapshot.image && !snapshot.preview_retry
+        ? null : matched ? retainedKey : key, details: true, keep};
 }
 
 export function cachedPreviewPixels(cache, uri, decode) {

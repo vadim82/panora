@@ -150,14 +150,19 @@ func TestPreviewOnlyPublishesCurrentAcceptance(t *testing.T) {
 	})
 }
 
-func TestPreviewRetriesBusyCacheWhileOpen(t *testing.T) {
+func TestPreviewRetriesBusyAndTimeoutWhileOpen(t *testing.T) {
 	var previews atomic.Int32
 	path, _ := testSocket(t, func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/v1/status":
 			_ = json.NewEncoder(w).Encode(previewStatus("accepted", "revision"))
 		case "/v1/images/7/preview":
-			if previews.Add(1) == 1 {
+			switch previews.Add(1) {
+			case 2:
+				w.WriteHeader(http.StatusGatewayTimeout)
+				_, _ = w.Write([]byte(`{"version":1,"error":{"code":"timeout","message":"timed out"}}`))
+				return
+			case 1:
 				w.WriteHeader(http.StatusConflict)
 				_, _ = w.Write([]byte(`{"version":1,"error":{"code":"busy","message":"cache is busy"}}`))
 				return
@@ -172,7 +177,7 @@ func TestPreviewRetriesBusyCacheWhileOpen(t *testing.T) {
 	visibility, states := startPreviewSession(t, path, nil)
 	opened := visibility.Set(true)
 	got := waitState(t, states, func(s State) bool { return s.View == opened && len(s.Preview.Data) != 0 })
-	if string(got.Preview.Data) != "cached thumbnail" || previews.Load() != 2 {
+	if string(got.Preview.Data) != "cached thumbnail" || previews.Load() != 3 {
 		t.Fatalf("got %q after %d thumbnail reads", got.Preview.Data, previews.Load())
 	}
 }

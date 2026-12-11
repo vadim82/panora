@@ -86,15 +86,16 @@ func readNeighbor(ctx context.Context, socket string, ref playback.HistoryRefere
 	if ref.ImageID <= 0 {
 		return nil
 	}
-	ctx, cancel := context.WithTimeout(ctx, time.Second)
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
-	var preview playback.ImagePreview
-	var err error
-	if ref.ID == "" {
-		preview, err = control.ReadPreview(ctx, socket, ref.ImageID)
-	} else {
-		preview, err = control.ReadNeighborPreview(ctx, socket, ref.ImageID, ref.ID)
-	}
+	preview, err := readThumbnail(ctx, func(ctx context.Context) (playback.ImagePreview, error) {
+		attempt, done := context.WithTimeout(ctx, time.Second)
+		defer done()
+		if ref.ID == "" {
+			return control.ReadPreview(attempt, socket, ref.ImageID)
+		}
+		return control.ReadNeighborPreview(attempt, socket, ref.ImageID, ref.ID)
+	})
 	if err != nil || !validThumbnail(preview, ref.ImageID, ref.ContentRevision) {
 		return nil
 	}

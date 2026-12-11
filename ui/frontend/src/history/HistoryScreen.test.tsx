@@ -421,7 +421,7 @@ describe('History and Excluded', () => {
       await within(blocked).findByText('Preview busy. Reload history to try again.'),
     ).toBeVisible();
     expect(within(missing).getByText('Preview unavailable')).toBeVisible();
-    expect(mock.Preview.mock.calls).toEqual([[1], [2]]);
+    expect(mock.Preview.mock.calls).toEqual([[1], [2], [1]]);
   });
 
   it('discards late thumbnails when a new service reuses an image id', async () => {

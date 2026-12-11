@@ -103,34 +103,41 @@ func (p *previewRequest) stop() {
 	}
 }
 
+// Retry only read-only thumbnail requests. The caller limits total time and
+// cancels on dismissal or a change to the accepted entry.
+func readThumbnail(ctx context.Context, read func(context.Context) (playback.ImagePreview, error)) (playback.ImagePreview, error) {
+	for delay := 100 * time.Millisecond; ; delay = min(2*time.Second, delay*2) {
+		if ctx.Err() != nil {
+			return playback.ImagePreview{}, ctx.Err()
+		}
+		response, err := read(ctx)
+		var typed *control.Error
+		if !errors.Is(err, context.DeadlineExceeded) && (!errors.As(err, &typed) || (typed.Code != "busy" && typed.Code != "timeout")) {
+			return response, err
+		}
+		timer := time.NewTimer(delay)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return playback.ImagePreview{}, ctx.Err()
+		case <-timer.C:
+		}
+	}
+}
+
 func (p *previewRequest) start(ctx context.Context, s *Session, visibility *Visibility, worker *sync.WaitGroup) {
-	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, 12*time.Second)
 	result := make(chan previewResult, 1)
 	p.cancel, p.result = cancel, result
 	key, view := p.key, p.view
 	worker.Go(func() {
 		defer cancel()
-		var response playback.ImagePreview
-		var err error
-		for delay := 100 * time.Millisecond; ; delay *= 2 {
-			if ctx.Err() != nil || visibility.current() != view {
-				result <- previewResult{}
-				return
+		response, err := readThumbnail(ctx, func(ctx context.Context) (playback.ImagePreview, error) {
+			if visibility.current() != view {
+				return playback.ImagePreview{}, context.Canceled
 			}
-			response, err = control.ReadPreview(ctx, s.socket, key.image)
-			var typed *control.Error
-			if delay > 800*time.Millisecond || !errors.As(err, &typed) || typed.Code != "busy" {
-				break
-			}
-			timer := time.NewTimer(delay)
-			select {
-			case <-ctx.Done():
-				timer.Stop()
-				result <- previewResult{}
-				return
-			case <-timer.C:
-			}
-		}
+			return control.ReadPreview(ctx, s.socket, key.image)
+		})
 		if err != nil || !validThumbnail(response, key.image, key.revision) {
 			result <- previewResult{}
 			return

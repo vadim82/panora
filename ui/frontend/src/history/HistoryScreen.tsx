@@ -254,7 +254,11 @@ export function HistoryScreen() {
     const isCurrent = () =>
       !canceled && navigationRef.current === navigation && revision.current === pageRevision;
     void (async () => {
-      for (const entry of recent.page?.entries || []) {
+      // Give every visible thumbnail a chance before retrying a busy cache.
+      const entries = recent.page?.entries || [];
+      const pending = [...entries];
+      for (const [index, entry] of pending.entries()) {
+        if (index === entries.length) await new Promise((resolve) => setTimeout(resolve, 150));
         // An old visit can no longer publish, but its read still holds this service's cache lock.
         await previewReads.current.get(scope)?.catch(() => undefined);
         if (!isCurrent()) break;
@@ -266,7 +270,13 @@ export function HistoryScreen() {
             const result = await request;
             const src = previewImage(result, entry.image_id);
             if (src) thumbnail = { src };
-            else if (result.code === 'busy') thumbnail = 'busy';
+            else if (result.code === 'busy' || result.code === 'timeout') {
+              if (index < entries.length) {
+                pending.push(entry);
+                continue;
+              }
+              thumbnail = 'busy';
+            }
           } finally {
             previewReads.current.delete(scope);
           }

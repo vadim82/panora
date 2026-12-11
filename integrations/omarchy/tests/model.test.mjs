@@ -54,3 +54,12 @@ assert.equal(model.aspectRatio(1920, 0), '');
 
 const named = {...snapshot, image: {...snapshot.image, source_name: 'Night skies'}};
 assert.equal(model.parse(JSON.stringify(named)).image.source_name, 'Night skies');
+
+const pending = model.parse(JSON.stringify({...snapshot, preview_retry:true, image:{
+    ...snapshot.image, preview_revision:'c'.repeat(64), preview_state:'unavailable', retry:true}}));
+assert.equal(pending.preview_retry, true);
+assert.equal(model.retainPreview(pending.image,{data_uri:dataURI}).data_uri,dataURI);
+assert.notEqual(model.previewKey(pending),model.previewKey(snapshot));
+const missed = model.parse(JSON.stringify({...snapshot, preview_retry:true,image:{
+    ...snapshot.image,preview_state:'unavailable',retry:false}}));
+assert.equal(model.retainPreview(missed.image,{data_uri:dataURI}).data_uri,undefined);

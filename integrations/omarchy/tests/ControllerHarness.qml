@@ -27,6 +27,21 @@ Scope {
             } else if (test.scenario === "incomplete" && test.elapsed > 300 && !controller.observing) {
                 console.log("PANORA_TEST " + JSON.stringify({pass: !controller.snapshot.connected}));
                 Qt.quit();
+            } else if (test.scenario === "preview-retry") {
+                if (!test.clicked && controller.snapshot.connected && !controller.observing) {
+                    test.clicked = true;
+                    controller.previewWanted = true;
+                } else if (test.clicked && controller.displayedImage && controller.displayedImage.data_uri) {
+                    const available = controller.displayedImage.data_uri;
+                    const busy = {connected:true,instance_id:"one",flow_revision:"a".repeat(64),
+                        image:{id:"1",history_id:"history-1",preview_state:"unavailable",retry:true}};
+                    controller.accept(busy);
+                    const retained = controller.displayedImage.data_uri === available;
+                    controller.accept({connected:true,instance_id:"two",flow_revision:busy.flow_revision,
+                        image:{id:"1",history_id:"history-1",preview_state:"unavailable",retry:true}});
+                    console.log("PANORA_TEST " + JSON.stringify({pass: test.elapsed < 1900 && retained && !controller.displayedImage.data_uri}));
+                    Qt.quit();
+                }
             } else if (test.scenario === "instance-change") {
                 if (!test.clicked && controller.snapshot.connected && !controller.observing) {
                     test.clicked = true;

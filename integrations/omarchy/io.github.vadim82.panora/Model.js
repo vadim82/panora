@@ -55,6 +55,7 @@ function parse(raw, coverFlow) {
         result[flags[i]] = value[flags[i]];
     }
     result.warning_provider = text(value.warning_provider, 64);
+    result.preview_retry = value.preview_retry === true;
     result.current_excluded = value.current_excluded === true;
     result.next_at = text(value.next_at, 40);
     if (value.image !== undefined) {
@@ -66,6 +67,10 @@ function parse(raw, coverFlow) {
             origin: text(image.origin, 128), source_name: text(image.source_name, 128), preview_state: image.preview_state,
             width: Number.isSafeInteger(image.width) && image.width > 0 ? image.width : 0,
             height: Number.isSafeInteger(image.height) && image.height > 0 ? image.height : 0};
+        result.image.preview_revision = typeof image.preview_revision === "string" && /^[a-f0-9]{64}$/.test(image.preview_revision)
+            ? image.preview_revision : "";
+        result.image.retry = image.retry === true || (image.retry === undefined && result.preview_retry
+            && image.preview_state === "unavailable");
         if (image.preview_state === "available") {
             if (!previewURI(image.data_uri)) return null;
             result.image.data_uri = image.data_uri;
@@ -75,9 +80,19 @@ function parse(raw, coverFlow) {
         result.flow_revision = value.flow_revision;
     if (coverFlow && result.image && result.flow_revision && value.flow &&
         typeof value.flow === "object" && !Array.isArray(value.flow)) {
-        result.flow = {previous: flowNeighbor(value.flow.previous, true), next: flowNeighbor(value.flow.next, false)};
+        result.flow = {previous_retry: value.flow.previous_retry === true, next_retry: value.flow.next_retry === true,
+            previous: flowNeighbor(value.flow.previous, true), next: flowNeighbor(value.flow.next, false)};
     }
     return result;
+}
+function previewKey(snapshot) {
+    var key = imageKey(snapshot);
+    return key ? key + "/" + (snapshot.image.preview_revision || snapshot.flow_revision || "") : "";
+}
+function retainPreview(value, prior) {
+    if (value && value.retry && prior && prior.data_uri && value.preview_state === "unavailable")
+        value.data_uri = prior.data_uri;
+    return value;
 }
 function allowed(snapshot, action) {
     if (!snapshot.connected) return false;
