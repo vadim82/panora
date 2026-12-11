@@ -11,6 +11,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/vadim82/panora/internal/catalog"
 	"github.com/vadim82/panora/internal/source"
 	"github.com/vadim82/panora/internal/sources/local"
 )
@@ -652,4 +653,33 @@ func TestActiveDiscoveryRecovery(t *testing.T) {
 			})
 		})
 	}
+}
+
+func TestSharedLimitRecoveryBeyondWorkerCapacity(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		s, _ := testService(t, &fakeWallpaperBackend{})
+		defer s.Close()
+		body := "version=1\n" + remoteSearchFixture
+		for i := range maxDiscoveryWorkers {
+			body += fmt.Sprintf("[[providers.searches]]\nid='extra-%d'\nquery='nature'\n", i)
+		}
+		if err := os.WriteFile(s.request.ConfigPath, []byte(body), 0600); err != nil {
+			t.Fatal(err)
+		}
+		s.request.Providers = map[string]source.Provider{"wallhaven": metadataProvider{changedProvider{listing: func(context.Context, source.DiscoverParams) (source.Page, error) {
+			return source.Page{Candidates: []source.Candidate{}, NextCursor: json.RawMessage("null")}, nil
+		}}}}
+		s.observeRetry(catalog.RetryKey{ProviderID: "wallhaven", InputID: "other", Revision: "prior", Scope: "discovery"}, "discovery", &source.Error{Code: "rate_limited"})
+		if _, err := s.Action(t.Context(), "resume"); err != nil {
+			t.Fatal(err)
+		}
+		s.StartDiscovery()
+		synctest.Wait()
+		time.Sleep(6 * time.Second)
+		synctest.Wait()
+		status := s.Status()
+		if len(status.Providers) != 1 || status.Providers[0].State != "empty" || len(status.RefreshWarnings) != 0 {
+			t.Fatalf("queued searches lost after first success: %+v", status.RefreshWarnings)
+		}
+	})
 }

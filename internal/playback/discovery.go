@@ -38,7 +38,15 @@ type discoverySchedule struct {
 	cancel     context.CancelFunc
 	health     InputRefreshHealth
 	used       int
+	retryAt    time.Time
 	recovering bool
+}
+
+func (job *discoverySchedule) deadline() time.Time {
+	if job.recovering {
+		return job.retryAt
+	}
+	return job.next
 }
 
 func transientDiscovery(code string) bool {
@@ -266,24 +274,12 @@ func (s *Service) runDiscovery() {
 					remoteActive++
 				}
 			}
-			// Due jobs are ordered by deadline and key so a busy input cannot
-			// jump ahead of an input waiting for its reserved worker capacity.
-			keys := make([]string, 0, len(jobs))
-			for key := range jobs {
-				keys = append(keys, key)
-			}
-			slices.SortFunc(keys, func(a, b string) int {
-				if order := jobs[a].next.Compare(jobs[b].next); order != 0 {
-					return order
-				}
-				return strings.Compare(a, b)
-			})
 			s.statusMu.RLock()
 			paused := s.status.Paused
 			s.statusMu.RUnlock()
-			for _, key := range keys {
-				job := jobs[key]
-				local := job.provider.ID == "local"
+			keys := make([]string, 0, len(jobs))
+			now := time.Now()
+			for key, job := range jobs {
 				retryKey := catalog.RetryKey{ProviderID: job.provider.ID, InputID: job.input.id, Revision: job.input.revision, Scope: "discovery"}
 				gate := s.retryGate(retryKey, "provider_metadata")
 				if job.provider.ID == source.AlphaCodersID && gate.NextAt.IsZero() && job.health.Failure != nil &&
@@ -299,14 +295,37 @@ func (s *Service) runDiscovery() {
 				}
 				// Keep automatic recovery separate from explicit demand so a pause
 				// during backoff stops retries without blocking manual Next.
-				job.recovering = !paused && job.health.State == "failed" && s.canRecoverDiscovery(retryKey, gate)
-				due := job.next
-				if job.recovering {
-					due = gate.NextAt
+				// Keep the due time for queued searches even if a sibling
+				// succeeds and clears their shared provider limit first.
+				if job.health.State != "failed" {
+					job.retryAt = time.Time{}
+				} else if !gate.NextAt.IsZero() {
+					if s.canRecoverDiscovery(retryKey, gate) {
+						job.retryAt = gate.NextAt
+					} else {
+						job.retryAt = time.Time{}
+					}
 				}
-				if due.IsZero() || active[key] != nil || time.Now().Before(due) || local && localActive >= 1 || !local && remoteActive >= maxDiscoveryWorkers-1 {
+				job.recovering = !paused && !job.retryAt.IsZero()
+				due := job.deadline()
+				if !due.IsZero() && active[key] == nil && !now.Before(due) {
+					keys = append(keys, key)
+				}
+			}
+			slices.SortFunc(keys, func(a, b string) int {
+				if order := jobs[a].deadline().Compare(jobs[b].deadline()); order != 0 {
+					return order
+				}
+				return strings.Compare(a, b)
+			})
+			for _, key := range keys {
+				job := jobs[key]
+				local := job.provider.ID == "local"
+				if local && localActive >= 1 || !local && remoteActive >= maxDiscoveryWorkers-1 {
 					continue
 				}
+				job.retryAt = time.Time{}
+				job.recovering = false
 				ctx, cancel := context.WithTimeout(s.ctx, 3*time.Second)
 				job.cancel = cancel
 				job.next = time.Time{}
