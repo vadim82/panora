@@ -2,8 +2,8 @@ class Panora < Formula
   desc "Wallpaper rotation and playback controls"
   homepage "https://github.com/vadim82/panora"
   url "https://github.com/vadim82/panora.git",
-      tag:      "v0.18.2",
-      revision: "712342bf55220bf9fa7a496ffac9abc548f9be48"
+      tag:      "v0.18.3",
+      revision: "78ba02230d72fdf966f7370d838d3e90dc27fbc3"
   license "MIT"
 
   depends_on "corepack" => :build
