@@ -69,7 +69,11 @@ Changes limited to README, this guide, or Markdown under `docs/` skip the app
 jobs. A Homebrew formula change confined to the release tag and pinned commit
 also skips the app jobs. The Homebrew workflow still verifies installation and
 the archive on formula pull requests. Changes to workflow files, docs fixtures,
-or other code run the full app checks.
+or other code run the full app checks on the pull request.
+
+On a merge to `main`, the scope job can [reuse verified PR checks](docs/verification.md#reusing-pull-request-checks)
+and links the original run in its summary. Choose **Re-run all jobs** on the
+main run to force fresh app checks for a code change.
 
 `mise exec -- task setup` installs the prek pre-commit hook. It checks staged Go formatting, frontend formatting and
 lint, and diff whitespace without rewriting files. Use

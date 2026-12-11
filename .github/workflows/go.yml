@@ -1,4 +1,6 @@
 name: Go
+run-name: >-
+  ${{ github.event_name == 'pull_request' && format('PR #{0} merge {1}', github.event.number, github.sha) || github.event.head_commit.message }}
 
 on:
   push:
@@ -17,8 +19,12 @@ jobs:
   scope:
     name: Determine app check scope
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
     outputs:
-      run_app: ${{ steps.scope.outputs.run_app }}
+      run_app: ${{ steps.reuse.outputs.reuse == 'true' && 'false' || steps.scope.outputs.run_app }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -29,6 +35,14 @@ jobs:
         env:
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: python3 tools/ci_scope.py "$BASE" "$GITHUB_SHA" >> "$GITHUB_OUTPUT"
+
+      - name: Verify matching pull request checks
+        id: reuse
+        if: github.event_name == 'push' && github.run_attempt == 1 && steps.scope.outputs.run_app == 'true'
+        env:
+          BASE: ${{ github.event.before }}
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/ci_reuse.py "$BASE" "$GITHUB_SHA"
 
   frontend:
     name: Native client frontend
@@ -98,8 +112,14 @@ jobs:
       - name: Install Linux test and native client dependencies
         if: runner.os == 'Linux'
         run: |
-          sudo apt-get update
-          sudo apt-get install --no-install-recommends -y apt-utils ffmpeg libgtk-3-dev libwebkit2gtk-4.1-dev
+          # Panora's test dependencies come from Ubuntu. Ignore unrelated
+          # vendor feeds on the hosted runner without modifying its sources.
+          sources=/etc/apt/sources.list.d/ubuntu.sources
+          if [[ ! -s "$sources" ]]; then sources=/etc/apt/sources.list; fi
+          test -s "$sources"
+          apt_options=(-o "Dir::Etc::sourcelist=$sources" -o "Dir::Etc::sourceparts=-")
+          sudo apt-get "${apt_options[@]}" update
+          sudo apt-get "${apt_options[@]}" install --no-install-recommends -y apt-utils ffmpeg libgtk-3-dev libwebkit2gtk-4.1-dev
           command -v ffmpeg
           command -v ffprobe
       - name: Test APT repository staging
