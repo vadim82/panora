@@ -64,7 +64,9 @@ wallpaper appears in the center with its name, source, resolution and aspect
 ratio when available. Angled cards show cached Previous and Next previews.
 Previous comes from History. Next shows the prepared wallpaper or, when no
 choice is prepared, the next entry in History. Panora reads thumbnails only
-while the popover is open. A missing thumbnail leaves the corresponding button
+while the popover is open. It retries busy or timed-out reads for up to
+12 seconds for the center and three seconds for each neighbor. Closing
+the popover cancels these reads. A missing thumbnail leaves the corresponding button
 available whenever the service can navigate in that direction.
 
 Click a side card, or press **Left Arrow** or **Right Arrow** while

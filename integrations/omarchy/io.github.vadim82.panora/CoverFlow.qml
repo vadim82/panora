@@ -18,6 +18,7 @@ Item {
     property string nextLabel: ""
     property string currentLabel: ""
     property string fallback: ""
+    property string loadingText: ""
     signal navigate(string action)
 
     readonly property real peek: width * .175
@@ -188,8 +189,11 @@ Item {
             anchors.margins: Commons.Style.space(14)
             horizontalAlignment: Text.AlignHCenter
             verticalAlignment: Text.AlignVCenter
+            objectName: "previewMessage"
             visible: picture.status !== Image.Ready
-            text: root.fallback
+            text: picture.status === Image.Loading || (picture.status === Image.Null && root.current &&
+                (root.current.retry || root.current.preview_state === "not_requested"))
+                ? root.loadingText : root.fallback
         }
     }
 

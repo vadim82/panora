@@ -200,3 +200,22 @@ func TestNeighborsStayClearedAfterFailedNavigation(t *testing.T) {
 		t.Fatalf("external acceptance failed to recover preview: %+v; %d preview reads", recovered, reads.Load())
 	}
 }
+
+func TestNeighborRetriesTransientFailureWithSameHistory(t *testing.T) {
+	var calls atomic.Int32
+	path, _ := testSocket(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/v1/images/8/preview" || r.URL.Query().Get("history") != "neighbor" {
+			t.Errorf("unexpected request %s", r.URL)
+		}
+		if calls.Add(1) == 1 {
+			w.WriteHeader(http.StatusConflict)
+			_, _ = w.Write([]byte(`{"version":1,"error":{"code":"busy","message":"try later"}}`))
+			return
+		}
+		emitThumbnail(w, 8, "content")
+	})
+	got := readNeighbor(t.Context(), path, playback.HistoryReference{ImageID: 8, ID: "neighbor", ContentRevision: "content"})
+	if string(got) != "content" || calls.Load() != 2 {
+		t.Fatalf("got %q after %d calls", got, calls.Load())
+	}
+}

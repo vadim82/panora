@@ -7,6 +7,7 @@
   "showPopup": "Show Panora popup",
   "close": "Close popup",
   "lastKnown": "Last known accepted image",
+  "previewLoading": "Loading preview…",
   "previewUnavailable": "Image preview unavailable",
   "noImage": "No accepted image yet",
   "previewDescription": "Preview of the last accepted image; not a measurement of the desktop",

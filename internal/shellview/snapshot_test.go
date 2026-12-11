@@ -111,7 +111,7 @@ func TestShellSnapshotRejectsStaleOrMalformedPreviews(t *testing.T) {
 			if got.Image != nil && got.Image.DataURI != "" {
 				t.Fatal("unsafe or stale preview was retained")
 			}
-			if got.PreviewRetry != (name == "busy") {
+			if got.PreviewRetry != (name == "busy") || (got.Image != nil && got.Image.Retry != got.PreviewRetry) {
 				t.Fatalf("incorrect retry hint: %+v", got)
 			}
 			if name == "disconnected-after-preview" && (got.Connected || got.Image != nil) {
@@ -218,7 +218,7 @@ func TestShellCoverFlowReadsOnlyMatchingCachedNeighbors(t *testing.T) {
 			if open.Image == nil || open.Image.PreviewState != "available" || statusReads.Load() != 3 {
 				t.Fatalf("open popup lost the accepted preview: %+v", open)
 			}
-			if open.PreviewRetry != (scenario == "busy") {
+			if open.PreviewRetry != (scenario == "busy") || open.Image.Retry || (open.Flow != nil && (open.Flow.PreviousRetry || open.Flow.NextRetry != open.PreviewRetry)) {
 				t.Fatalf("incorrect retry hint: %+v", open)
 			}
 			switch scenario {

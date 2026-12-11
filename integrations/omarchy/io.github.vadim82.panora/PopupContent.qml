@@ -129,6 +129,7 @@ FocusScope {
             previousLabel: strings.t("previousWallpaper")
             nextLabel: strings.t("next")
             currentLabel: strings.t("previewDescription")
+            loadingText: strings.t("previewLoading")
             fallback: root.image ? strings.t("previewUnavailable") : strings.t("noImage")
             onNavigate: function(action) { root.controller.act(action); }
         }

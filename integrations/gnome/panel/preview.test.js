@@ -33,13 +33,13 @@ test('a changed image between the status and Cover Flow reads binds its own thum
     const retry = await read(moved.key, b, busy, true);
     assert.deepEqual(retry.reads, [true]);
     assert.equal(retry.details, true);
-    assert.equal(retry.retainMissing, true);
+    assert.equal(retry.keep.current, true);
     assert.equal(retry.snapshot.image.data_uri, 'thumbnail-b');
     assert.equal(retry.key, moved.key);
 
     const changedWhileBusy = await read(moved.key, a, {...a, flow: {}, preview_retry: true});
     assert.equal(changedWhileBusy.details, true);
-    assert.equal(changedWhileBusy.retainMissing, false);
+    assert.equal(changedWhileBusy.keep.current, false);
     assert.notEqual(changedWhileBusy.key, moved.key);
 });
 
@@ -70,4 +70,16 @@ test('decoded pixels follow exact bytes across cards and unused sources are boun
     assert.equal(cache.has('previous'), false);
     assert.throws(() => cachedPreviewPixels(cache, 'invalid', () => { throw new Error('not a PNG'); }));
     assert.equal(cache.has('invalid'), false);
+});
+
+test('a busy side never hides a missing center, and neighbor changes preserve only the same center', async () => {
+    const a = {instance_id:'s',image:{id:'7',history_id:'h',preview_revision:'a'},flow_revision:'one',flow:{}};
+    const first = await readPanelPreview(async () => a, null, true);
+    const refresh = (retry, revision, flow) => readPanelPreview(async () => ({
+        ...a, image:{...a.image, retry, preview_revision:revision},preview_retry:true,
+        flow_revision:flow, flow:{previous_retry:true},
+    }),first.key,true);
+    assert.deepEqual((await refresh(false,'a','one')).keep,{current:false,previous:true,next:false});
+    assert.deepEqual((await refresh(true,'a','two')).keep,{current:true,previous:false,next:false});
+    assert.equal((await refresh(true,'b','one')).keep.current,false);
 });

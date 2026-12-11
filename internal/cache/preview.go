@@ -74,6 +74,29 @@ func (c *previewCache) remember(key previewKey, preview Preview) {
 	c.bytes += cap(preview.Data)
 }
 
+// Briefly tolerate another read or publication without queuing indefinitely
+// behind downloads. Keep the lock for the entire validated read as before.
+func (c *Cache) lockPreview(ctx context.Context) error {
+	for delay := 5 * time.Millisecond; ; delay *= 2 {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		if c.mu.TryLock() {
+			return nil
+		}
+		if delay > 80*time.Millisecond {
+			return ErrPreviewBusy
+		}
+		timer := time.NewTimer(delay)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return ctx.Err()
+		case <-timer.C:
+		}
+	}
+}
+
 // Preview reads only a known, hash-named cache file. Holding mu through the
 // complete read/encode protects it from eviction and runtime budget edits.
 // No full-size cache file is downloaded, published, evicted or touched here.
@@ -82,11 +105,8 @@ func (c *Cache) Preview(ctx context.Context, known Result) (Preview, error) {
 }
 
 func (c *Cache) preview(ctx context.Context, known Result, edge int) (Preview, error) {
-	if err := ctx.Err(); err != nil {
+	if err := c.lockPreview(ctx); err != nil {
 		return Preview{}, err
-	}
-	if !c.mu.TryLock() {
-		return Preview{}, ErrPreviewBusy
 	}
 	defer c.mu.Unlock()
 	ctx, cancel := context.WithTimeout(ctx, PreviewTimeout)
@@ -155,11 +175,8 @@ func clonePreview(preview Preview) Preview {
 // ValidatedSize returns the dimensions of verified cached bytes without generating a thumbnail or
 // changing recency. The cache lock protects the entire read from eviction.
 func (c *Cache) ValidatedSize(ctx context.Context, known Result) (media.Size, error) {
-	if err := ctx.Err(); err != nil {
+	if err := c.lockPreview(ctx); err != nil {
 		return media.Size{}, err
-	}
-	if !c.mu.TryLock() {
-		return media.Size{}, ErrPreviewBusy
 	}
 	defer c.mu.Unlock()
 	ctx, cancel := context.WithTimeout(ctx, PreviewTimeout)

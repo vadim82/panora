@@ -14,6 +14,7 @@ Item {
     property var flow: null
     property string flowKey: ""
     property double flowReadAt: 0
+    property int quickRetries: 0
     property int previewGeneration: 0
     property string actionError: ""
     property var imageResult: null
@@ -74,6 +75,8 @@ Item {
         if (ready && !process.running) begin("", false);
     }
     function retryPreview() {
+        retryTimer.stop();
+        quickRetries = 0;
         detailKey = "";
         clearFlow();
         actionError = "";
@@ -96,6 +99,7 @@ Item {
         flowReadAt = 0;
     }
     function reset() {
+        retryTimer.stop();
         generation++;
         pendingAction = "";
         pendingInstance = "";
@@ -112,14 +116,16 @@ Item {
     function accept(value) {
         if (value.connected) {
             var key = Model.imageKey(value);
-            if (key !== currentKey) {
+            if (Model.previewKey(value) !== Model.previewKey(snapshot)) {
+                retryTimer.stop();
+                quickRetries = 0;
                 imageResult = null;
                 detailImage = value.image || null;
                 detailKey = "";
             }
             if (value.image && value.image.preview_state !== "not_requested") {
-                detailImage = value.image;
-                detailKey = key;
+                detailImage = Model.retainPreview(value.image, detailImage);
+                detailKey = value.preview_retry ? "" : key;
             }
             if (!value.image) detailImage = null;
         }
@@ -129,6 +135,10 @@ Item {
         snapshot = value;
         if (flowKey !== currentFlowKey) clearFlow();
         if (newFlow) {
+            if (flow && flowKey === currentFlowKey) {
+                if (newFlow.previous_retry && !newFlow.previous) newFlow.previous = flow.previous;
+                if (newFlow.next_retry && !newFlow.next) newFlow.next = flow.next;
+            }
             flow = newFlow;
             flowKey = currentFlowKey;
             flowReadAt = Date.now();
@@ -159,6 +169,14 @@ Item {
         var value = code === 0 && !outputInvalid ? Model.parse(response, requestFlow) : null;
         response = "";
         accept(value || Model.disconnected());
+        if (requestPreview) {
+            retryTimer.stop();
+            if (!snapshot.preview_retry) quickRetries = 0;
+            else if (previewWanted && !pendingAction && quickRetries < 2) {
+                retryTimer.interval = quickRetries++ === 0 ? 150 : 300;
+                retryTimer.start();
+            }
+        }
         if (pendingAction) {
             var action = pendingAction;
             pendingAction = "";
@@ -182,6 +200,7 @@ Item {
     onUiExecutableChanged: if (ready) reset()
     onPreviewWantedChanged: {
         previewGeneration++;
+        retryTimer.stop();
         if (previewWanted) retryPreview();
         else {
             clearFlow();
@@ -219,6 +238,11 @@ Item {
             }
         }
         onExited: function(code, status) { root.finished(status === 0 ? code : -1); }
+    }
+    Timer {
+        id: retryTimer
+        onTriggered: if (root.previewWanted && root.currentKey && !root.actionInFlight && !process.running)
+            root.begin("", true)
     }
     Timer {
         id: deadline

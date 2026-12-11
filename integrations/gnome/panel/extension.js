@@ -72,7 +72,7 @@ function previewCard(sources, title, width, height, side = 0) {
     actor.reactive = true;
     actor.accessible_name = title;
     let displayed;
-    return {actor, show(uri, placeholder = '') {
+    return {actor, get ready() { return !!image.content; }, show(uri, placeholder = '') {
         if (missing) {
             missing.text = placeholder;
             missing.visible = !!placeholder && !image.content;
@@ -265,7 +265,7 @@ class Panel {
                         : GLib.get_monotonic_time() + 20 * GLib.USEC_PER_SEC;
                 }
             }
-            this.display(fresh.snapshot, fresh.details, fresh.retainMissing);
+            this.display(fresh.snapshot, fresh.details, fresh.keep);
         } catch {
             if (this.view === view) {
                 this.loading = false;
@@ -290,7 +290,7 @@ class Panel {
         }
     }
 
-    display(snapshot, details, retainMissing = false) {
+    display(snapshot, details, keep = {}) {
         this.snapshot = snapshot;
         if (details) {
             this.title.text = snapshot?.image?.title ?? (snapshot ? 'No wallpaper selected' : 'Panora');
@@ -300,16 +300,16 @@ class Panel {
             this.subtitle.visible = !!this.subtitle.text;
             const previous = snapshot?.flow?.previous?.data_uri;
             const next = snapshot?.flow?.next?.data_uri;
-            if (!retainMissing || previous)
+            if (!keep.previous || previous)
                 this.previous.show(previous);
-            if (!retainMissing || image?.data_uri) {
-                const placeholder = !image ? '' : snapshot.preview_retry || image.preview_state === 'not_requested'
+            if (!keep.current || !this.current.ready || image?.data_uri) {
+                const placeholder = !image ? '' : (image.retry ?? snapshot.preview_retry) || image.preview_state === 'not_requested'
                     ? 'Loading preview…' : 'Preview unavailable';
-                this.current.show(image?.data_uri, placeholder);
+                this.current.show(image?.data_uri, image?.data_uri ? 'Preview unavailable' : placeholder);
                 this.current.actor.accessible_name = [this.title.text,
-                    image?.data_uri ? 'Current wallpaper' : placeholder].filter(Boolean).join(' — ');
+                    this.current.ready ? 'Current wallpaper' : placeholder].filter(Boolean).join(' — ');
             }
-            if (!retainMissing || next)
+            if (!keep.next || next)
                 this.next.show(next);
         }
         const ready = !!snapshot && !this.working && !snapshot.busy && !snapshot.setup_required;

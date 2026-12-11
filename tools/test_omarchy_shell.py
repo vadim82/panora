@@ -18,7 +18,7 @@ class OmarchyShellTest(unittest.TestCase):
 
     @unittest.skipUnless(shutil.which('qs'), 'Quickshell is optional outside Omarchy; native shell checks run on the target session')
     def test_process_output_bounds_and_action_identity(self):
-        for scenario in ['oversized', 'stderr-oversized', 'timeout', 'incomplete', 'instance-change',
+        for scenario in ['preview-retry', 'oversized', 'stderr-oversized', 'timeout', 'incomplete', 'instance-change',
                          'action-malformed', 'quit-desktop', 'save-displayed', 'exclude-stale-image']:
             with self.subTest(scenario=scenario), tempfile.TemporaryDirectory(prefix='panora-shell-test-') as temporary:
                 base = Path(temporary)
@@ -46,6 +46,16 @@ elif sys.argv[1]=='shell':
   if scenario in ['save-displayed','exclude-stale-image']:
    image='2' if scenario=='exclude-stale-image' and count>1 else '1'
    snapshot['image']={'id':image,'history_id':'history-'+image,'preview_state':'not_requested'}
+  if scenario=='preview-retry':
+   snapshot['flow_revision']='a'*64
+   snapshot['image']={'id':'1','history_id':'history-1','preview_state':'not_requested'}
+   if '--cover-flow' in sys.argv:
+    snapshot['flow']={}
+    if count<=3:
+     snapshot['image'].update(preview_state='unavailable',retry=True)
+     snapshot['preview_retry']=True
+    else:
+     snapshot['image'].update(preview_state='available',data_uri='data:image/png;base64,YQ==')
   print(json.dumps(snapshot))
 elif scenario=='quit-desktop':
  Path(os.environ['PANORA_SHELL_TEST_ACTIONS']).write_text(json.dumps([Path(sys.argv[0]).name,*sys.argv[1:]]))

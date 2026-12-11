@@ -101,7 +101,9 @@ gnome-extensions enable panel@panora.vadim82.github.io
 The center card shows the accepted wallpaper. Select an angled side card to go
 back or forward, or press **Left** or **Right** with focus in the preview strip.
 The panel gives just-changed previews a short retry while the next wallpaper
-is prepared. A side card with only an arrow can still navigate. **Tab** moves
+is prepared. A busy or timed-out read keeps the matching thumbnail while
+the panel retries. Each card handles missing content independently.
+A side card with only an arrow can still navigate. **Tab** moves
 between controls and reveals the focused icon's action. **Space** or **Enter**
 activates a button, and **Esc** closes the popup. **Save** copies the displayed
 wallpaper to the Save folder in Settings. **Exclude** skips it in future

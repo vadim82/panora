@@ -15,6 +15,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/vadim82/panora/internal/source"
@@ -153,6 +154,27 @@ func TestPreviewChecksDecodedHeaderBeforeAllocatingAnOversizedImage(t *testing.T
 	if _, err := c.Preview(t.Context(), known); !errors.Is(err, ErrPreviewUnavailable) {
 		t.Fatalf("oversized header accepted=%v", err)
 	}
+}
+
+func TestPreviewWaitsForBriefContention(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		c := newCache(t, 2, 512<<20)
+		c.mu.Lock()
+		go func() { time.Sleep(25 * time.Millisecond); c.mu.Unlock() }()
+		if err := c.lockPreview(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		defer c.mu.Unlock()
+		ctx, cancel := context.WithTimeout(t.Context(), 10*time.Millisecond)
+		defer cancel()
+		if err := c.lockPreview(ctx); !errors.Is(err, context.DeadlineExceeded) {
+			t.Fatalf("wait ignored deadline: %v", err)
+		}
+		start := time.Now()
+		if err := c.lockPreview(t.Context()); !errors.Is(err, ErrPreviewBusy) || time.Since(start) > 160*time.Millisecond {
+			t.Fatalf("unbounded wait: %v after %v", err, time.Since(start))
+		}
+	})
 }
 
 func TestPreviewCancellationBusyCacheAndEncodedSizeLimit(t *testing.T) {

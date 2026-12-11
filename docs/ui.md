@@ -59,7 +59,8 @@ The title and navigation tabs stay visible as you scroll each section.
   no wallpaper has been displayed.
 - **History** lists accepted images and supports replay. **Excluded** lists
   marked images, including those outside the retained history window. Restore
-  clears its exclusion mark. If the preview is busy, reload History. A preview
+  clears its exclusion mark. History retries busy and timed-out previews
+  once after reading the other cards. Reload History if they remain busy. A preview
   whose cached bytes are missing is shown as unavailable.
 - Now, History and Excluded show saved Wallhaven titles when available.
   Without a title, Now uses the image ID as its heading and names Wallhaven

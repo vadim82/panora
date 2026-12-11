@@ -158,6 +158,14 @@ ShellRoot {
                 compare(window.activeFocusItem.tooltipText, "Resume");
                 var rotation = window.activeFocusItem;
                 compare(rotation.text, "", "Rotation uses an icon");
+                var message = findChild(popup, "previewMessage");
+                transport.displayedImage = {preview_state:"not_requested"};
+                tryCompare(message, "text", "Loading preview…");
+                transport.displayedImage = {preview_state:"unavailable",retry:true};
+                tryCompare(message, "text", "Loading preview…");
+                transport.displayedImage = {preview_state:"unavailable",retry:false};
+                tryCompare(message, "text", "Image preview unavailable");
+                transport.displayedImage = null;
                 var arrows = findChild(popup, "arrowShortcuts");
                 verify(arrows.visible);
                 compare(arrows.text, "← Previous   → Next");
