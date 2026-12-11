@@ -285,7 +285,7 @@ func (s *Service) runDiscovery() {
 				if job.provider.ID == source.AlphaCodersID && gate.NextAt.IsZero() && job.health.Failure != nil &&
 					(job.health.Failure.Code == "auth_required" || job.health.Failure.Code == "auth_rejected") &&
 					s.request.inputProviderAvailable(job.provider.ID) {
-					job.next = time.Now()
+					job.next = now
 				}
 				if !job.next.IsZero() && time.Now().Before(gate.NextAt) {
 					// An already-closed gate consumes this request. Expiry alone
