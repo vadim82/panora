@@ -54,6 +54,7 @@ function parse(raw, coverFlow) {
         if (typeof value[flags[i]] !== "boolean") return null;
         result[flags[i]] = value[flags[i]];
     }
+    result.warning_provider = text(value.warning_provider, 64);
     result.current_excluded = value.current_excluded === true;
     result.next_at = text(value.next_at, 40);
     if (value.image !== undefined) {

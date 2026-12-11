@@ -301,11 +301,18 @@ attempt after a native intro, while the scheduler remains the sole rotation time
 
 ## Provider retry policy
 
-Playback blocks failed work until its retry deadline. Transient discovery,
-resolution, download and cache failures retry after 5 seconds, doubling to a
-five-minute cap; successful
-operations reset their own attempt counter. Failure retries replace the normal
-refresh cadence until recovery. Authentication rejection/requirement, invalid
+Playback blocks failed work until its retry deadline. Transient failures start
+with a five-second delay that doubles to a five-minute cap. Success resets the
+operation's attempt counter.
+
+During active rotation the discovery coordinator retries unavailable, timed-out,
+rate-limited and other transient listing failures up to five times without
+waiting for a wallpaper change. It uses the persisted discovery attempt count
+and checks deadlines on its existing one-second tick. After five retries,
+discovery waits for playback demand. Pausing suspends automatic retries.
+Resolution, download and cache failures remain demand-driven.
+
+Authentication rejection/requirement, invalid
 provider settings, unsupported or missing resources and invalid image bytes use
 a one-hour retry delay. Image-rule mismatches do not create a retry gate, so
 changed rules take effect immediately. Shutdown/request cancellation is not

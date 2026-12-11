@@ -8,6 +8,8 @@ for (const path of ['panora', './panora', '/', '/trusted/panora\0ignored', '/tru
     assert.equal(model.executablePath(path), '');
 }
 const snapshot={version:1,connected:true,instance_id:'one',paused:true,busy:false,uncertain:false,setup_required:false,can_previous:true,warning:false,image:{id:'1',history_id:'history-one',title:'<img src="https://tracker.invalid">',origin:'local',preview_state:'not_requested'}};
+assert.equal(model.parse(JSON.stringify({...snapshot, warning:true, warning_provider:'Wallhaven'})).warning_provider,'Wallhaven');
+assert.equal(model.parse(JSON.stringify(snapshot)).warning_provider,'');
 assert.equal(model.parse(JSON.stringify(snapshot)).image.title,snapshot.image.title);
 assert.equal(model.allowed(snapshot,'next'),true);assert.equal(model.allowed(snapshot,'pause'),false);assert.equal(model.allowed(snapshot,'resume'),true);
 assert.equal(model.allowed({...snapshot,uncertain:true},'resume'),false);assert.equal(model.allowed({...snapshot,uncertain:true},'next'),true);

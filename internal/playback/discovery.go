@@ -32,12 +32,34 @@ func (s *Service) StartDiscovery() {
 }
 
 type discoverySchedule struct {
-	provider ProviderConfig
-	input    providerInput
-	next     time.Time
-	cancel   context.CancelFunc
-	health   InputRefreshHealth
-	used     int
+	provider   ProviderConfig
+	input      providerInput
+	next       time.Time
+	cancel     context.CancelFunc
+	health     InputRefreshHealth
+	used       int
+	recovering bool
+}
+
+func transientDiscovery(code string) bool {
+	switch code {
+	case "unavailable", "timeout", "discovery_failed", "rate_limited":
+		return true
+	}
+	return false
+}
+
+// The persisted input counter bounds background retries across restarts.
+// A provider-wide delay can postpone a retry without resetting that budget.
+func (s *Service) canRecoverDiscovery(key catalog.RetryKey, gate catalog.RetryState) bool {
+	if !transientDiscovery(gate.Code) {
+		return false
+	}
+	input := gate
+	if gate.Scope != "discovery" {
+		input = s.retryGate(key, "")
+	}
+	return input.Attempts <= 5 && (input.Attempts == 0 || transientDiscovery(input.Code))
 }
 
 type discoveryResult struct {
@@ -256,10 +278,14 @@ func (s *Service) runDiscovery() {
 				}
 				return strings.Compare(a, b)
 			})
+			s.statusMu.RLock()
+			paused := s.status.Paused
+			s.statusMu.RUnlock()
 			for _, key := range keys {
 				job := jobs[key]
 				local := job.provider.ID == "local"
-				gate := s.retryGate(catalog.RetryKey{ProviderID: job.provider.ID, InputID: job.input.id, Revision: job.input.revision, Scope: "discovery"}, "provider_metadata")
+				retryKey := catalog.RetryKey{ProviderID: job.provider.ID, InputID: job.input.id, Revision: job.input.revision, Scope: "discovery"}
+				gate := s.retryGate(retryKey, "provider_metadata")
 				if job.provider.ID == source.AlphaCodersID && gate.NextAt.IsZero() && job.health.Failure != nil &&
 					(job.health.Failure.Code == "auth_required" || job.health.Failure.Code == "auth_rejected") &&
 					s.request.inputProviderAvailable(job.provider.ID) {
@@ -271,7 +297,14 @@ func (s *Service) runDiscovery() {
 					job.next, job.health.State = time.Time{}, "failed"
 					job.health.Failure = failureForCode(gate.Stage, gate.Code)
 				}
-				if job.next.IsZero() || active[key] != nil || time.Now().Before(job.next) || local && localActive >= 1 || !local && remoteActive >= maxDiscoveryWorkers-1 {
+				// Keep automatic recovery separate from explicit demand so a pause
+				// during backoff stops retries without blocking manual Next.
+				job.recovering = !paused && job.health.State == "failed" && s.canRecoverDiscovery(retryKey, gate)
+				due := job.next
+				if job.recovering {
+					due = gate.NextAt
+				}
+				if due.IsZero() || active[key] != nil || time.Now().Before(due) || local && localActive >= 1 || !local && remoteActive >= maxDiscoveryWorkers-1 {
 					continue
 				}
 				ctx, cancel := context.WithTimeout(s.ctx, 3*time.Second)

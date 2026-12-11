@@ -174,7 +174,10 @@ images on startup and when enabling or changing a source. After that, a
 scheduled change or **Next** can request discovery for the chosen source when
 its candidate pool runs low. Local folders are checked on playback demand so
 added and removed files can be discovered. Discovery runs in the background
-and honors provider backoff. Idle paused playback starts no recurring checks.
+and honors provider backoff. While rotation runs, failed listings can retry
+automatically after 5, 10, 20, 40 and 80 seconds. Provider limits can extend
+these delays. After five unsuccessful retries, Panora waits for playback demand.
+Idle paused playback starts no recurring checks.
 
 Existing provider, folder, and search `refresh_interval` values are retained for
 compatibility. The playback interval controls discovery throttling instead.

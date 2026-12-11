@@ -247,7 +247,9 @@ FocusScope {
                 anchors.right: parent.right
                 anchors.top: parent.top
                 anchors.margins: Commons.Style.space(10)
-                text: root.noticeKey ? strings.t(root.noticeKey) : ""
+                text: root.noticeKey === "warning" && root.status.warning_provider
+                    ? strings.t("providerWarning").arg(root.status.warning_provider)
+                    : root.noticeKey ? strings.t(root.noticeKey) : ""
                 font.pixelSize: Commons.Style.font.body
                 Accessible.role: Accessible.StaticText
                 Accessible.name: text
