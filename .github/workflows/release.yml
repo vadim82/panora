@@ -23,14 +23,13 @@ jobs:
     name: Verify release revision
     runs-on: ubuntu-latest
     permissions:
-      actions: read
       contents: read
     env:
       VERSION: ${{ inputs.version }}
       ARTIFACT_ONLY: ${{ inputs.artifact_only }}
       GH_TOKEN: ${{ github.token }}
     steps:
-      - name: Check the version and CI status
+      - name: Check the version and release target
         shell: bash
         run: |
           [[ "$GITHUB_REF" == refs/heads/main ]] || {
@@ -40,13 +39,6 @@ jobs:
           version_pattern='^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'
           [[ "$VERSION" =~ $version_pattern ]] || {
             echo "Enter a version in X.Y.Z format." >&2
-            exit 1
-          }
-          result=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow go.yml \
-            --branch main --event push --commit "$GITHUB_SHA" --limit 1 \
-            --json conclusion --jq '.[0].conclusion')
-          [[ "$result" == success ]] || {
-            echo "The Go workflow must pass for $GITHUB_SHA before release." >&2
             exit 1
           }
           if [[ "$ARTIFACT_ONLY" != true ]] && gh release view "v$VERSION" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
@@ -188,10 +180,27 @@ jobs:
     needs: [arch, ubuntu, macos]
     runs-on: ubuntu-latest
     permissions:
+      actions: read
       contents: read
     env:
       VERSION: ${{ inputs.version }}
     steps:
+      - name: Require successful main CI for the packaged commit
+        timeout-minutes: 45
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          while true; do
+            result=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow go.yml \
+              --branch main --event push --commit "$GITHUB_SHA" --limit 1 \
+              --json status,conclusion --jq '.[0] | if .status == "completed" then .conclusion else "pending" end')
+            case "$result" in
+              success) break ;;
+              pending) echo "Waiting for main CI on $GITHUB_SHA"; sleep 15 ;;
+              *) echo "Main CI did not pass for $GITHUB_SHA ($result)" >&2; exit 1 ;;
+            esac
+          done
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
