@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Panora — Wallpaper rotator for Omarchy, macOS, and Ubuntu GNOME</title>
+  <meta name="description" content="Rotate still wallpapers on Omarchy, Apple silicon Macs, and Ubuntu GNOME. Loop local video wallpapers on Omarchy and macOS.">
+  <link rel="canonical" href="https://vadim82.github.io/panora/">
+  <link rel="icon" href="assets/panora.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="site-header wrap">
+    <a class="brand" href="./"><img src="assets/panora.png" alt="" width="36" height="36">Panora</a>
+    <nav aria-label="Main navigation">
+      <a href="#features">Features</a>
+      <a href="#install">Install</a>
+      <a href="https://github.com/vadim82/panora">GitHub</a>
+    </nav>
+  </header>
+
+  <main>
+    <section class="hero wrap" aria-labelledby="hero-title">
+      <div class="hero-copy">
+        <h1 id="hero-title">A fresh desktop, <em>on your schedule.</em></h1>
+        <p class="hero-summary">Panora rotates wallpapers on Omarchy, Apple silicon Macs, and Ubuntu GNOME. Mix local folders with saved Wallhaven and Alpha Coders searches.</p>
+        <div class="actions">
+          <a class="button primary" href="#install-omarchy">Install on Omarchy</a>
+          <a class="button secondary" href="#install-macos">Install on macOS</a>
+          <a class="button secondary" href="#install-ubuntu">Install on Ubuntu</a>
+        </div>
+      </div>
+      <figure class="hero-media">
+        <div class="demo-frame">
+          <img src="assets/desktop.jpg" width="1600" height="900" alt="Panora showing the current Canyon Passage wallpaper between the previous and next wallpaper previews.">
+          <a class="play" id="show-demo" href="assets/panora-demo.mp4"><span aria-hidden="true"></span>Play demo</a>
+        </div>
+        <figcaption>
+          See Cover Flow, Sources, and History in the desktop app.
+          <details class="demo-description">
+            <summary>Read the demo description</summary>
+            <p>The next canyon wallpaper slides into the center of Cover Flow and replaces the desktop background. The Sources tab shows a Wallhaven search with tag and image-size filters. In History, a previous wallpaper is reapplied. The Omarchy bar popup then switches to the next wallpaper.</p>
+          </details>
+        </figcaption>
+      </figure>
+    </section>
+
+    <section class="features wrap" id="features" aria-label="Panora features">
+      <article>
+        <h2>Bring your own sources</h2>
+        <p>Combine local folders and saved searches. On Omarchy, you can also add wallpapers from your active theme.</p>
+      </article>
+      <article>
+        <h2>Animate your desktop</h2>
+        <p>Loop silent MP4 wallpapers on Omarchy and macOS. Set how much of the screen apps can cover before animation pauses.</p>
+      </article>
+      <article>
+        <h2>Preview, skip, replay</h2>
+        <p>See what’s next in Cover Flow, revisit a favorite in History, or exclude a wallpaper from future rotation.</p>
+      </article>
+    </section>
+
+    <section class="sources wrap" aria-labelledby="sources-title">
+      <div>
+        <h2 id="sources-title">Your collection.<br><em>And what you find next.</em></h2>
+        <p>Enable sources individually and set minimum resolution and aspect ratio rules for each. Online discovery is opt-in.</p>
+        <a class="text-link" href="https://github.com/vadim82/panora/blob/main/docs/providers/README.md">Explore wallpaper sources</a>
+      </div>
+      <dl class="source-list">
+        <div><dt>Local folders</dt><dd>JPEG, PNG, and static WebP. Silent H.264 MP4s on Omarchy and macOS.</dd></div>
+        <div><dt>Wallhaven</dt><dd>Saved searches with tags, colors, and categories</dd></div>
+        <div><dt>Alpha Coders</dt><dd>Saved tag searches with your own API key</dd></div>
+        <div><dt>Omarchy theme</dt><dd>Still wallpapers from the active theme</dd></div>
+      </dl>
+    </section>
+
+    <section class="desktop-section" aria-labelledby="platforms-title">
+      <div class="platforms wrap">
+        <h2 id="platforms-title">Desktop previews</h2>
+        <div class="platform-grid">
+          <article>
+            <h3>macOS</h3>
+            <p>On Apple silicon, control Panora from the native window or the menu bar. Turn on Start Panora at login to keep rotation going between sessions.</p>
+            <figure>
+              <img src="assets/macos.png" width="1008" height="664" loading="lazy" alt="Panora’s light macOS appearance with a canyon wallpaper and neighboring Cover Flow previews.">
+              <figcaption>macOS appearance in the browser preview, with sample wallpapers</figcaption>
+            </figure>
+          </article>
+          <article>
+            <h3>Omarchy</h3>
+            <p>Panora follows your theme’s colors and can rotate its wallpapers. On Omarchy 4.5, the bar lets you preview, pause, or skip straight from the desktop.</p>
+            <figure>
+              <video controls playsinline preload="none" poster="assets/bar.jpg" width="776" height="742" aria-label="Panora controls in the Omarchy bar">
+                <source src="assets/panora-bar-cover-flow.mp4" type="video/mp4">
+                <a href="assets/panora-bar-cover-flow.mp4">Watch the Omarchy bar demo</a>
+              </video>
+              <figcaption>
+                Preview and change wallpapers from the Omarchy bar.
+                <details class="demo-description">
+                  <summary>Read the bar demo description</summary>
+                  <p>The bar popup shows the current wallpaper between two angled previews. The right card advances from Canyon Passage to Canyon at Dusk, then the left card returns to Canyon Passage. The popup changes from a dark to a light theme.</p>
+                </details>
+              </figcaption>
+            </figure>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section id="install" class="install wrap" aria-labelledby="install-title">
+      <h2 id="install-title">Install Panora</h2>
+      <div class="install-box">
+        <div class="platform-tabs" role="tablist" aria-label="Operating system" hidden>
+          <button type="button" id="tab-omarchy" role="tab" aria-controls="install-omarchy" aria-selected="true">Omarchy</button>
+          <button type="button" id="tab-macos" role="tab" aria-controls="install-macos" aria-selected="false" tabindex="-1">macOS</button>
+          <button type="button" id="tab-ubuntu" role="tab" aria-controls="install-ubuntu" aria-selected="false" tabindex="-1">Ubuntu</button>
+        </div>
+
+        <section id="install-omarchy" class="setup" aria-labelledby="setup-omarchy-title">
+          <div class="setup-intro">
+            <h3 id="setup-omarchy-title">Omarchy</h3>
+            <p>Arch Linux x86-64 · Signed pacman repository</p>
+          </div>
+          <div class="setup-steps">
+            <section>
+              <h4>Add the signed package repository</h4>
+              <p>Download the <a href="https://vadim82.github.io/panora/arch/panora-signing-key.asc">Panora public key</a> and verify this fingerprint before trusting it.</p>
+              <pre><code>gpg --show-keys --fingerprint ./panora-signing-key.asc</code></pre>
+              <p>Expected fingerprint <code>8E2A 94B8 A2B9 1252 C5B3 47FF 7879 56F9 04D9 C8B6</code></p>
+              <p>After verifying the fingerprint, add the key to your pacman keyring and trust it locally.</p>
+              <pre><code>sudo pacman-key --add ./panora-signing-key.asc
+sudo pacman-key --lsign-key 8E2A94B8A2B91252C5B347FF787956F904D9C8B6</code></pre>
+              <p>If you added the original v0.7.0 key, download the current public key and run <code>sudo pacman-key --add ./panora-signing-key.asc</code> again before upgrading. The updated certificate includes the release signing subkey and keeps the same primary fingerprint.</p>
+              <p>Append this <a href="https://vadim82.github.io/panora/arch/panora.conf">repository entry</a> to <code>/etc/pacman.conf</code>. Panora requires valid signatures for packages and the repository database.</p>
+              <pre><code>[panora]
+SigLevel = Required TrustedOnly
+Server = https://vadim82.github.io/panora/arch/$arch</code></pre>
+            </section>
+            <section>
+              <h4>Find, install, and update</h4>
+              <p>Run <strong>Update → Omarchy</strong> to sync the repository with the rest of your system. You can then find and install Panora.</p>
+              <pre><code>yay -Ss panora
+yay -S panora</code></pre>
+              <p>Open <strong>Panora</strong> from the launcher. On Omarchy 4.5, its service adds a bar button on first use. Use <strong>Update → Omarchy</strong> for future upgrades. If you refresh your pacman configuration, restore the Panora entry or arrange to reapply it with the <a href="https://omarchy.org/manual/dotfiles/#running-scripts-on-system-events">pre-refresh-pacman hook</a>.</p>
+            </section>
+          </div>
+          <p class="install-notes">Prefer to install manually? <a href="https://github.com/vadim82/panora#download-from-github-releases-1">Download and verify the Arch package</a>.</p>
+        </section>
+
+        <section id="install-macos" class="setup" aria-labelledby="setup-macos-title">
+          <div class="setup-intro">
+            <h3 id="setup-macos-title">macOS</h3>
+            <p>Apple silicon · Homebrew or direct download</p>
+          </div>
+          <div class="setup-steps">
+            <section>
+              <h4>Install with Homebrew</h4>
+              <p>Install Xcode Command Line Tools and <a href="https://brew.sh/">Homebrew</a> before running these commands.</p>
+              <pre><code>brew tap vadim82/panora https://github.com/vadim82/panora.git
+brew install vadim82/panora/panora
+open "$(brew --prefix vadim82/panora/panora)/libexec/Panora.app"</code></pre>
+              <p><a href="https://github.com/vadim82/panora/blob/main/docs/macos.md#install-with-homebrew-on-apple-silicon">Homebrew setup, upgrades, and removal</a></p>
+            </section>
+            <section>
+              <h4>Download a preview build</h4>
+              <p>Get the Apple silicon ZIP and its checksum from the latest release. The build is ad-hoc signed and unnotarized. Check the release notes for the minimum macOS version and Gatekeeper instructions.</p>
+              <p><a href="https://github.com/vadim82/panora/releases/latest">View the latest release</a></p>
+            </section>
+          </div>
+        </section>
+
+        <section id="install-ubuntu" class="setup" aria-labelledby="setup-ubuntu-title">
+          <div class="setup-intro">
+            <h3 id="setup-ubuntu-title">Ubuntu</h3>
+            <p>Ubuntu Desktop 26.04 LTS amd64 · GNOME Wayland</p>
+          </div>
+          <div class="setup-steps">
+            <section>
+              <h4>Add the signed APT repository</h4>
+              <p>Follow the <a href="https://github.com/vadim82/panora/blob/main/docs/ubuntu.md#install-with-apt">Ubuntu setup guide</a> to verify the signing key and add Panora’s repository once.</p>
+            </section>
+            <section>
+              <h4>Install and update</h4>
+              <pre><code>sudo apt update && sudo apt install panora</code></pre>
+              <p>Open <strong>Panora</strong> from <strong>Show Apps</strong> and choose a wallpaper folder. Future releases arrive through your regular APT upgrades.</p>
+            </section>
+          </div>
+          <p class="install-notes">For a manual install, <a href="https://github.com/vadim82/panora/blob/main/docs/ubuntu.md#install-a-downloaded-package">download and verify the .deb</a>.</p>
+        </section>
+      </div>
+    </section>
+  </main>
+
+  <footer class="wrap">
+    <a class="brand" href="./"><img src="assets/panora.png" alt="" width="28" height="28">Panora</a>
+    <nav aria-label="Footer navigation">
+      <a href="https://github.com/vadim82/panora/blob/main/docs/status.md">Platform support</a>
+      <a href="https://github.com/vadim82/panora">GitHub</a>
+    </nav>
+  </footer>
+
+  <dialog id="demo" aria-labelledby="demo-title">
+    <header><h2 id="demo-title">Panora desktop demo</h2><form method="dialog"><button class="button secondary" autofocus>Close</button></form></header>
+    <video controls playsinline preload="none" poster="assets/desktop.jpg" width="1600" height="900">
+      <source src="assets/panora-demo.mp4" type="video/mp4">
+      <a href="assets/panora-demo.mp4">Watch the desktop demo</a>
+    </video>
+  </dialog>
+  <script src="site.js"></script>
+</body>
+</html>

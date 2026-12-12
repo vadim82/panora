@@ -14,6 +14,9 @@ on:
 
 permissions: {}
 
+env:
+  PAGES_BASE_URL: https://vadim82.github.io/panora/
+
 concurrency:
   group: publish-release
   cancel-in-progress: false
@@ -31,6 +34,7 @@ jobs:
       contents: write
     outputs:
       tag: ${{ steps.publish.outputs.tag }}
+      source_revision: ${{ steps.publish.outputs.source_revision }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -60,6 +64,7 @@ jobs:
             gh release edit "$TAG" --draft=false
           fi
           printf 'tag=%s\n' "$TAG" >> "$GITHUB_OUTPUT"
+          printf 'source_revision=%s\n' "$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
           printf '[GitHub release %s](%s/%s/releases/tag/%s)\n' \
             "$TAG" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$TAG" >> "$GITHUB_STEP_SUMMARY"
 
@@ -117,16 +122,16 @@ jobs:
     timeout-minutes: 15
     environment: pacman-signing
     outputs:
-      pages_revision: ${{ steps.save.outputs.revision }}
+      baseline: ${{ steps.restore.outputs.baseline }}
+      site_artifact: ${{ steps.stage.outputs.site_artifact }}
     permissions:
-      actions: read
-      contents: write
+      contents: read
     env:
       TAG: ${{ needs.release.outputs.tag }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          ref: refs/heads/main
+          ref: ${{ needs.release.outputs.source_revision }}
           fetch-depth: 0
           persist-credentials: false
       - name: Download and verify the released package
@@ -147,24 +152,23 @@ jobs:
           grep -Fx "Artifact: $package" RELEASE-RECEIPT.arch-x86_64.txt
           awk -v package="$package" '$2 == package { print; count++ } END { if (count != 1) exit 1 }' SHA256SUMS |
             sha256sum --strict --check -
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          ref: gh-pages
-          path: pages
-          fetch-depth: 0
-      - name: Verify the previous Pages release was deployed
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: python3 tools/check_pages_deployment.py pages "$TAG" "$GITHUB_REPOSITORY"
+      - name: Restore the deployed package feeds
+        id: restore
+        shell: bash
+        run: |
+          cp -a packaging/pages "$RUNNER_TEMP/site"
+          install -D -m 0644 packaging/ubuntu/panora-archive-key.asc \
+            "$RUNNER_TEMP/site/apt/panora-archive-key.asc"
+          baseline=$(python3 tools/restore_pages_feed.py "$RUNNER_TEMP/site" "$PAGES_BASE_URL")
+          printf 'baseline=%s\n' "$baseline" >> "$GITHUB_OUTPUT"
       - name: Sign and stage the new package and indexes
+        id: stage
         shell: bash
         env:
           SIGNING_SUBKEY: ${{ secrets.PANORA_PACMAN_SIGNING_SUBKEY }}
           SIGNING_FINGERPRINT: ${{ vars.PANORA_PACMAN_SIGNING_FINGERPRINT }}
         run: |
           [[ -n "$SIGNING_SUBKEY" && "$SIGNING_FINGERPRINT" =~ ^[A-F0-9]{40}$ ]]
-          mkdir "$RUNNER_TEMP/site"
-          git -C pages archive HEAD | tar -x -C "$RUNNER_TEMP/site"
           printf '%s\n' "$SIGNING_SUBKEY" | docker run --rm -i \
             --mount "type=bind,src=$RUNNER_TEMP/site,dst=/site" \
             --mount "type=bind,src=$RUNNER_TEMP/package,dst=/release,readonly" \
@@ -186,21 +190,15 @@ jobs:
               bash /stage-pacman-repository \
                 "/release/panora-${TAG#v}-1-x86_64.pkg.tar.zst" /site "$SIGNING_FINGERPRINT"
             '
-      - name: Save the signed pacman repository
-        id: save
-        shell: bash
-        run: |
-          python3 tools/check_pages_budget.py "$RUNNER_TEMP/site"
-          rsync -a --delete "$RUNNER_TEMP/site/arch/x86_64/" pages/arch/x86_64/
-          git -C pages add -- arch/x86_64
-          if ! git -C pages diff --cached --quiet; then
-            git -C pages -c user.name='github-actions[bot]' \
-              -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
-              commit -m "Publish Panora $TAG to the pacman repository" \
-                -m "$(printf 'Panora-Pages-Tag: %s\nPanora-Pages-Run: %s\n' "$TAG" "$GITHUB_RUN_ID")"
-            git -C pages push origin HEAD:refs/heads/gh-pages
-          fi
-          printf 'revision=%s\n' "$(git -C pages rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          printf 'site_artifact=staged-site-%s\n' "$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ steps.stage.outputs.site_artifact }}
+          path: ${{ runner.temp }}/site
+          if-no-files-found: error
+          include-hidden-files: true
+          retention-days: 1
+          compression-level: 0
 
   apt:
     name: Stage signed APT repository
@@ -209,21 +207,21 @@ jobs:
     timeout-minutes: 15
     environment: apt-signing
     outputs:
-      pages_revision: ${{ steps.save.outputs.revision }}
+      pages_artifact: ${{ steps.site.outputs.pages_artifact }}
     permissions:
-      contents: write
+      contents: read
     env:
       TAG: ${{ needs.release.outputs.tag }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          ref: refs/heads/main
+          ref: ${{ needs.release.outputs.source_revision }}
           fetch-depth: 0
           persist-credentials: false
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          ref: ${{ needs.stage.outputs.pages_revision }}
-          path: pages
+          name: ${{ needs.stage.outputs.site_artifact }}
+          path: ${{ runner.temp }}/site
       - name: Verify the Ubuntu release
         id: ubuntu
         shell: bash
@@ -264,32 +262,22 @@ jobs:
           trap 'gpgconf --kill gpg-agent; rm -rf -- "$GNUPGHOME"' EXIT
           printf '%s\n' "$SIGNING_SUBKEY" | gpg --batch --import
           printf '%s\n' "$SIGNING_PASSPHRASE" |
-            python3 packaging/ubuntu/stage-apt-repository.py "$PACKAGE" pages \
+            python3 packaging/ubuntu/stage-apt-repository.py "$PACKAGE" "$RUNNER_TEMP/site" \
               packaging/ubuntu/panora-archive-key.asc "$SIGNING_FINGERPRINT"
-      - name: Save APT and prepare the website
-        id: save
+      - name: Check and name the website artifact
+        id: site
         shell: bash
         run: |
-          python3 tools/check_pages_budget.py pages
-          if [[ -d pages/apt ]]; then
-            git -C pages add -- apt
-          fi
-          git -C pages -c user.name='github-actions[bot]' \
-            -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
-            commit --allow-empty -m "Stage Panora $TAG website for deployment" \
-              -m "$(printf 'Panora-Pages-Tag: %s\nPanora-Pages-Run: %s\n' "$TAG" "$GITHUB_RUN_ID")"
-          git -C pages push origin HEAD:refs/heads/gh-pages
-          mkdir "$RUNNER_TEMP/website"
-          git -C pages archive HEAD | tar -x -C "$RUNNER_TEMP/website"
-          python3 tools/check_pages_budget.py "$RUNNER_TEMP/website"
-          printf 'revision=%s\n' "$(git -C pages rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          python3 tools/check_pages_budget.py "$RUNNER_TEMP/site"
+          printf 'pages_artifact=github-pages-%s\n' "$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-pages-artifact@7b1f4a764d45c48632c6b24a0339c27f5614fb0b # v4
         with:
-          path: ${{ runner.temp }}/website
+          name: ${{ steps.site.outputs.pages_artifact }}
+          path: ${{ runner.temp }}/site
 
   deploy:
     name: Publish package repositories
-    needs: apt
+    needs: [release, stage, apt]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -300,17 +288,17 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ needs.release.outputs.source_revision }}
+          persist-credentials: false
       - name: Confirm the website artifact is still current
         shell: bash
         env:
-          GH_TOKEN: ${{ github.token }}
-          PAGES_REVISION: ${{ needs.apt.outputs.pages_revision }}
-        run: |
-          current=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/gh-pages" --jq '.object.sha')
-          if [[ -z "$PAGES_REVISION" || "$current" != "$PAGES_REVISION" ]]; then
-            echo '::error::The Pages branch advanced after this artifact was staged. Run Publish release for the current tag.'
-            exit 1
-          fi
+          PAGES_BASELINE: ${{ needs.stage.outputs.baseline }}
+        run: python3 tools/restore_pages_feed.py . "$PAGES_BASE_URL" --check-baseline "$PAGES_BASELINE"
       - name: Deploy the signed repositories
         id: deployment
         uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4
+        with:
+          artifact_name: ${{ needs.apt.outputs.pages_artifact }}
