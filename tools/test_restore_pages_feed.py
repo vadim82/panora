@@ -13,6 +13,9 @@ import tarfile
 import tempfile
 import threading
 import unittest
+from unittest.mock import patch
+
+import restore_pages_feed
 
 
 RESTORE = Path(__file__).with_name("restore_pages_feed.py")
@@ -149,6 +152,17 @@ class RestorePagesFeedTest(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn(b"apt/previous/InRelease", result.stderr)
         self.assertFalse((self.site / APT_DIST / "InRelease").exists())
+
+    def test_accepts_verified_apt_cleartext_without_a_final_newline(self):
+        def run(*args):
+            verified = self.command(*args).stdout
+            return verified.rstrip(b"\n") if args[0] == "gpgv" and "--output" in args else verified
+
+        with patch.object(restore_pages_feed, "run", side_effect=run):
+            restore_pages_feed.restore(self.site, f"{self.base_url}/pages/", f"{self.base_url}/releases/")
+
+        self.assertEqual((self.site / APT_DIST / "InRelease").read_bytes(),
+                         (self.pages / APT_DIST / "InRelease").read_bytes())
 
     def test_rejects_a_changed_previous_apt_by_hash_index(self):
         previous = next(path for path in (self.pages / APT_DIST / APT_INDEX.parent / "by-hash/SHA512").iterdir()

@@ -88,6 +88,8 @@ def file_digest(path):
 
 def apt_release_indexes(site, base_url, release, keyring):
     signed = run("gpgv", "--keyring", keyring, "--output", "-", site / release).decode()
+    # GnuPG versions differ on whether the verified cleartext ends with a newline.
+    signed = signed.rstrip("\n") + "\n"
     contents = {}
     for algorithm, length in (("SHA256", 64), ("SHA512", 128)):
         section = re.search(rf"(?m)^{algorithm}:\n((?: [^\n]+\n)+)", signed)
