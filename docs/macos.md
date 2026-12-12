@@ -69,15 +69,14 @@ while the popover is open. It retries busy or timed-out reads for up to
 the popover cancels these reads. A missing thumbnail leaves the corresponding button
 available whenever the service can navigate in that direction.
 
-Click a side card to close the popover and select the previous or next
-wallpaper. To browse with the popover open, press **Left Arrow** or
-**Right Arrow** while it has focus. The center preview and details follow the
-wallpaper the service accepts, including changes made from the app or CLI.
-Accepted changes slide into place from their navigation direction. macOS
-**Reduce Motion** keeps the transition still. Use **Pause rotation** or
-**Resume rotation** to control automatic playback. **Open Panora** reopens
-the main window. Press **Escape**, click the Panora icon again, or click the
-desktop or another app to dismiss the popover.
+Click a side card, or press **Left Arrow** or **Right Arrow** while
+the popover has focus. The center preview and details follow the wallpaper the
+service accepts, including changes made from the app or CLI. Accepted changes
+slide into place from their navigation direction. macOS **Reduce Motion**
+keeps the transition still. Use **Pause rotation** or **Resume rotation** to
+control automatic playback. **Open Panora** reopens the main window. Press
+**Escape**, click the Panora icon again, or click the desktop or another app
+to dismiss the popover.
 
 Open **⋮** on the center card to **Save** a full-resolution copy of the wallpaper. The
 popover confirms the save or tells you when a copy already exists. Choose or

@@ -154,17 +154,6 @@ static void showNotice(NSString *status, NSString *feedback) {
         if (result != NSAlertFirstButtonReturn) return;
         canStop = NO;
     }
-    if (tag == PanoraPrevious || tag == PanoraNext) {
-        NSEventType eventType = NSApp.currentEvent.type;
-        if (eventType == NSEventTypeLeftMouseDown || eventType == NSEventTypeLeftMouseUp) {
-            // Release the transient popup before applying the wallpaper so a
-            // trackpad gesture immediately after the click can go to macOS.
-            BOOL animates = popover.animates;
-            popover.animates = NO;
-            [popover close];
-            popover.animates = animates;
-        }
-    }
     panoraMenuAction((int)tag);
 }
 
