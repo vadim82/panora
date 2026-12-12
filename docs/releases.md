@@ -86,16 +86,19 @@ whose parent exists. Staging groups the verified artifacts locally.
 The pacman jobs in **Publish release** update the signed package repository.
 It checks the package name, checksum and source commit against the release,
 signs the package and repository indexes, then deploys the signed files
-to Panora's GitHub Pages site. The `gh-pages` branch retains the published
-files. An older release cannot replace a newer index. The staged feed retains
+to Panora's GitHub Pages site. It restores the signed indexes and rollback
+packages from the live publication and GitHub Releases. An older release
+cannot replace a newer index. The staged feed retains
 the current package and two earlier versions, including detached signatures.
 The indexes advertise the current release; install a retained signed package
 URL with `pacman -U` to roll back.
 
 The workflow uses only a dedicated signing subkey in the `pacman-signing`
 environment. Keep the primary key offline. Before rotating the subkey, add
-its public certificate to `arch/panora-signing-key.asc` on `gh-pages` and
-allow existing users time to reimport the updated certificate. Replace the
+its public certificate to
+[`packaging/pages/arch/panora-signing-key.asc`](../packaging/pages/arch/panora-signing-key.asc)
+and publish the current release. Allow existing users time to reimport the
+updated certificate. Replace the
 `PANORA_PACMAN_SIGNING_SUBKEY` environment secret and
 `PANORA_PACMAN_SIGNING_FINGERPRINT` environment variable together. Verify
 the new subkey by dispatching the workflow against the current release.
@@ -133,19 +136,33 @@ its signer does not expire the previous publication. On the first transition
 from the unbounded feed, APT preserves the full prior index and its packages;
 the second new release reaches the normal three-package bound.
 
-If **Publish package repositories** fails or is canceled after staging, retry
-**Publish release** for the same tag and verify its Pages deployment succeeds.
-The next tag waits for that deployment before staging, keeping the currently
-served index and its packages available through rollover. A deployment retry
-requires an artifact from the current `gh-pages` revision.
+The workflow restores the exact signed indexes from the live site and checks
+that the live baseline is still current before deploying. If a publish fails
+or is canceled, run **Publish release** again with the same tag. This starts
+from the live site and preserves the retention window if that tag is already
+live. If the baseline cannot be verified, check the last successful Pages
+deployment and the public feeds before retrying. A clean publish stages both
+feeds together using the homepage and static files in
+[`packaging/pages`](../packaging/pages).
 
-The publisher checks the entire staged website before saving either feed and
-again before uploading the Pages artifact. Its budget is **800,000,000 bytes**,
+The publisher checks the entire staged website before uploading the Pages
+artifact. Its budget is **800,000,000 bytes**,
 leaving headroom below GitHub Pages' 1 GB published-site limit for assets and
 future growth. A failed budget check stops the update before deployment. Keep
 older artifacts in GitHub Releases and review package or website growth before
-retrying; do not raise the budget past the hosting limit. Arch staging copies
-with deletion enabled so pruned packages disappear from the published tree.
+retrying. The artifact includes only the package versions in the retention
+window.
+
+### Retire the package history
+
+After the Actions-only publisher succeeds on the public site, verify fresh
+installs, upgrades and downgrades at the existing APT and pacman URLs. Keep a
+copy of the previous `gh-pages` tip outside the source repository for cutover
+recovery, then remove the remote branch. Compare the packed Git size of normal
+fresh clones before and after the cutover with `git count-objects -vH`.
+Existing clones can run `git fetch --prune` followed by `git gc` to remove the
+obsolete tracking branch and reclaim eligible objects. A fresh clone avoids
+the old history immediately.
 
 Run the signed rollover fixtures with:
 
