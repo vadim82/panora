@@ -128,7 +128,8 @@ at least one selected tag or **All (AND)** to require every selected tag.
 New searches default to Any. Older searches keep their saved behavior. Enter
 a tag name and press Enter or click **Add tag**. Choose a
 [bundled suggestion](providers/wallhaven-tags.md) or **Browse Wallhaven tags**
-to look up other tags. With no categories selected, Panora searches all
+to look up other tags. Click **×** to remove a tag without opening suggestions.
+With no categories selected, Panora searches all
 three search categories in the editor. **Content rating** defaults to **Any rating**.
 
 **Add color** opens the Wallhaven swatches, a custom color control, and

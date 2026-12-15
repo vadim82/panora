@@ -1154,7 +1154,9 @@ describe('source editors', () => {
     await edit(user, /^Edit Wallhaven search .*ranked tags/);
     await user.click(screen.getByRole('button', { name: 'Filters' }));
     await user.click(screen.getByRole('button', { name: 'Remove tag WOMEN' }));
-    expect(screen.getByRole('combobox', { name: 'Tags' })).toHaveFocus();
+    const tags = screen.getByRole('combobox', { name: 'Tags' });
+    expect(tags).not.toHaveFocus();
+    expect(tags).toHaveAttribute('aria-expanded', 'false');
     expect(screen.queryByRole('group', { name: 'Selected tags' })).not.toBeInTheDocument();
   });
 
@@ -1192,11 +1194,15 @@ describe('source editors', () => {
     await user.keyboard('{ArrowDown}{Enter}');
     expect(screen.getByRole('button', { name: 'Remove tag minimalism' })).toBeVisible();
     await user.click(screen.getByRole('button', { name: 'Remove tag minimalism' }));
+    expect(manual).not.toHaveFocus();
+    expect(manual).toHaveAttribute('aria-expanded', 'false');
     await user.type(manual, 'night sky');
     expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
     await user.keyboard('{Enter}');
-    await user.click(screen.getByRole('button', { name: 'Remove tag coast' }));
-    expect(manual).toHaveFocus();
+    screen.getByRole('button', { name: 'Remove tag coast' }).focus();
+    await user.keyboard('{Enter}');
+    expect(screen.getByRole('button', { name: 'Remove tag night sky' })).toHaveFocus();
+    expect(manual).toHaveAttribute('aria-expanded', 'false');
     await user.selectOptions(match, 'any');
     await user.keyboard('{Escape}');
     expect(screen.getByRole('button', { name: 'Filters' })).toHaveAccessibleDescription(
