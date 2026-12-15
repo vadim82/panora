@@ -187,6 +187,8 @@ export function SearchFilters({
   const [paletteNotice, setPaletteNotice] = useState('');
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [colorsOpen, setColorsOpen] = useState(false);
+  const tagButtons = useRef<(HTMLButtonElement | null)[]>([]);
+  const browseTags = useRef<HTMLAnchorElement>(null);
   const colorTrigger = useRef<HTMLButtonElement>(null);
   const [theme, setTheme] = useState<string[]>([]);
   const [loadingTheme, setLoadingTheme] = useState(false);
@@ -355,13 +357,19 @@ export function SearchFilters({
               role="group"
               aria-label="Selected tags"
             >
-              {tagList.map((tag) => (
+              {tagList.map((tag, index) => (
                 <span className="search-chip" key={tag}>
                   <Button
+                    ref={(button) => {
+                      tagButtons.current[index] = button;
+                    }}
                     aria-label={`Remove tag ${tag}`}
-                    onClick={() => {
+                    onClick={(event) => {
+                      if (event.detail === 0) {
+                        const buttons = tagButtons.current;
+                        (buttons[index + 1] ?? buttons[index - 1] ?? browseTags.current)?.focus();
+                      }
                       removeTag(tag);
-                      document.getElementById('search-tag-name')?.focus();
                     }}
                   >
                     {tag} <span aria-hidden="true">×</span>
@@ -371,6 +379,7 @@ export function SearchFilters({
             </div>
           )}
           <a
+            ref={browseTags}
             href="https://wallhaven.cc/tags"
             target="_blank"
             rel="noreferrer"
