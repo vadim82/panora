@@ -1,7 +1,10 @@
 package cli
 
 import (
+	"bufio"
+	"bytes"
 	"github.com/spf13/cobra"
+	"os"
 
 	"github.com/vadim82/panora/internal/source"
 	"github.com/vadim82/panora/internal/sources/local"
@@ -15,6 +18,20 @@ func newProviderCommand() *cobra.Command {
 		Long: "Run the bundled local-files provider. Panora starts this command automatically.\nDirect use expects a JSON-RPC 2.0 request on stdin and writes its reply to stdout.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			if os.Getenv("PANORA_LOCAL_SCAN") == "1" {
+				var scan local.Scan
+				defer scan.Close()
+				reader := bufio.NewReaderSize(cmd.InOrStdin(), source.MaxRequestBytes)
+				for {
+					line, err := reader.ReadSlice('\n')
+					if err != nil {
+						return err
+					}
+					if err := source.Serve(cmd.Context(), local.Provider{Scan: &scan}, bytes.NewReader(line), cmd.OutOrStdout()); err != nil {
+						return err
+					}
+				}
+			}
 			return source.Serve(cmd.Context(), local.Provider{}, cmd.InOrStdin(), cmd.OutOrStdout())
 		},
 	})

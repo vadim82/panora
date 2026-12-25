@@ -110,6 +110,56 @@ func containedImage(ctx context.Context, source image.Image, width, height int, 
 	return canvas, nil
 }
 
+type validatedStillKey struct{}
+
+// WithValidatedStill identifies a playback cache selection that has already
+// passed full decoding. Diagnostic inputs still require an independent decode.
+func WithValidatedStill(ctx context.Context, hash string) context.Context {
+	return context.WithValue(ctx, validatedStillKey{}, hash)
+}
+
+// JPEG application markers can change native interpretation (EXIF orientation,
+// ICC profiles, Adobe colors). Reject any APP1–APP15 byte pair, even across
+// read boundaries. A false positive only costs a normal Fit render.
+type jpegMetadata struct {
+	afterFF bool
+	found   bool
+}
+
+func (m *jpegMetadata) Write(p []byte) (int, error) {
+	n := len(p)
+	for len(p) > 0 && !m.found {
+		if m.afterFF && p[0] >= 0xe1 && p[0] <= 0xef {
+			m.found = true
+			break
+		}
+		index := bytes.IndexByte(p, 0xff)
+		m.afterFF = index >= 0
+		if !m.afterFF {
+			break
+		}
+		p = p[index+1:]
+	}
+	return n, nil
+}
+
+// Prefer an identity fit even when an older release has cached a larger PNG.
+func identityFit(ctx context.Context, f *os.File, info os.FileInfo, width, height int) (bool, error) {
+	header := io.NewSectionReader(f, 0, info.Size())
+	config, format, err := image.DecodeConfig(fitReader{ctx, header})
+	if err != nil {
+		return false, fmt.Errorf("decode cached Fit header: %w", err)
+	}
+	if format != "jpeg" || config.ColorModel != color.YCbCrModel || config.Width != width || config.Height != height {
+		return false, nil
+	}
+	current, err := os.Lstat(f.Name())
+	if err != nil || !os.SameFile(info, current) || current.Size() != info.Size() || !current.ModTime().Equal(info.ModTime()) {
+		return false, fmt.Errorf("cached Fit source changed while preparing")
+	}
+	return true, ctx.Err()
+}
+
 func prepareContainedImage(ctx context.Context, path string, width, height int, upscale bool) (string, error) {
 	if err := ctx.Err(); err != nil {
 		return "", err
@@ -132,11 +182,35 @@ func prepareContainedImage(ctx context.Context, path string, width, height int, 
 	}
 	var key string
 	var inputHash [sha256.Size]byte
+	verified, _ := ctx.Value(validatedStillKey{}).(string)
+	cachedJPEG := verified != "" && filepath.Base(path) == verified+".jpg"
 	size := info.Size()
+	if cachedJPEG && (size <= 0 || size > maxFitLookupSourceBytes) {
+		return "", fmt.Errorf("cached Fit source size changed after validation")
+	}
 	if size > 0 && size <= maxFitLookupSourceBytes {
-		inputHash, size, err = hashFitFile(ctx, f, maxFitLookupSourceBytes)
+		input := io.Reader(f)
+		var metadata jpegMetadata
+		if cachedJPEG {
+			input = io.TeeReader(f, &metadata)
+		}
+		inputHash, size, err = hashFitFile(ctx, input, maxFitLookupSourceBytes)
 		if err != nil {
 			return "", fmt.Errorf("hash Fit source: %w", err)
+		}
+		if cachedJPEG {
+			if fmt.Sprintf("%x", inputHash) != verified {
+				return "", fmt.Errorf("cached Fit source changed after validation")
+			}
+			if !metadata.found {
+				direct, err := identityFit(ctx, f, info, width, height)
+				if err != nil {
+					return "", err
+				}
+				if direct {
+					return path, nil
+				}
+			}
 		}
 		if size <= maxFitLookupSourceBytes {
 			key = fitRenderKey(inputHash, width, height, upscale)

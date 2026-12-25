@@ -550,10 +550,45 @@ describe('source-first onboarding', () => {
     expect(await firstWallpaper().findByText(/Panora is checking your sources/)).toBeVisible();
     expect(flow.api.Status.mock.calls.length).toBeGreaterThan(reads);
     expect(flow.api.Action).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Start wallpapers' })).toBeDisabled();
     flow.current = { ...flow.current, status: { ...flow.current.status, refreshing: false } };
+    await act(async () => {
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    expect(firstWallpaper().queryByText(/Panora is checking your sources/)).toBeNull();
     await user.click(screen.getByRole('button', { name: 'Start wallpapers' }));
     await waitFor(() =>
       expect(flow.api.Action.mock.calls.map(([name]) => name)).toEqual(['next', 'resume']),
     );
   });
+});
+
+it('allows Start when a second source is ready during discovery', async () => {
+  const flow = sourceFirst();
+  flow.api.Configuration.mockResolvedValue({ configuration });
+  flow.current = {
+    connected: true,
+    status: {
+      ...flow.current.status,
+      setup_required: false,
+      refreshing: true,
+      providers: [
+        {
+          id: 'local',
+          enabled: true,
+          state: 'refreshing',
+          inputs: [{ id: 'one', state: 'refreshing' }],
+        },
+      ],
+    },
+  };
+  flow.mount();
+  await ready();
+  expect(screen.getByRole('button', { name: 'Start wallpapers' })).toBeDisabled();
+  flow.current.status!.providers![0].inputs.push({ id: 'two', state: 'ready' });
+  await act(async () => {
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  expect(screen.getByRole('button', { name: 'Start wallpapers' })).toBeEnabled();
+  expect(screen.queryByText(/Panora is checking your sources/)).toBeNull();
 });

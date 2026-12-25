@@ -99,6 +99,11 @@ Fresh selection uses those dimensions for uncached files.
 Unknown dimensions still allow a bounded materialization attempt, which validates
 the actual bytes against saved rules.
 
+For non-folder selection the service projects candidate IDs, dimensions and
+content kind from each membership. It reads the full reference and attribution
+for materialization. A count sizes the pool allocation and the ordered read
+independently enforces the candidate limit. Folder checks also need the path.
+
 ## Catalog maintenance
 
 The service periodically reclaims obsolete memberships, checkpoints, and

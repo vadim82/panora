@@ -451,11 +451,21 @@ The count covers distinct IDs whose reported dimensions match the rules.
 An image without dimensions contributes to `unknown`. A partial scan
 returns `complete: false`. The service reads up to 100 pages of 100
 candidates within ten seconds. If that deadline expires after a
-successful page, completed pages still contribute to a partial result. For providers advertising `thumbnails`,
-allow up to four additional seconds. Optional `samples` contain up to six
-matching items with `width`, `height`, an inline `thumbnail` and an optional
-`title`. Missing previews do not affect the count. The service does not save the draft, resolve
-originals, change playback or commit discovery progress.
+successful page, completed pages still contribute to a partial result.
+The count returns without waiting for thumbnails. An optional
+`sample_token` identifies up to six matching items when the provider
+advertises `thumbnails`.
+
+`POST /v1/providers/samples` accepts `{"sample_token":"<token from count>"}`.
+Redeem the token once within 15 seconds on the same service. The service
+keeps at most eight batches of candidate metadata in memory. It runs
+one thumbnail batch at a time for up to four seconds. An overlapping,
+expired, failed or missing batch returns only `version`. Otherwise the
+response also includes `samples` with `width`, `height`, an inline
+`thumbnail` and an optional `title`. Clients should keep the count when
+previews fail and discard responses after editing or closing the draft.
+Neither route saves the draft, resolves originals, changes playback or
+commits discovery progress.
 
 ### Omarchy theme routes
 

@@ -17,7 +17,7 @@ import (
 	"github.com/vadim82/panora/internal/source"
 )
 
-type Provider struct{}
+type Provider struct{ Scan *Scan }
 
 func (Provider) Describe(context.Context) (source.Description, error) {
 	return source.Description{Protocol: source.Protocol, ID: "local", Name: "Local folder", MediaKinds: []string{"image"}, ContentKinds: []string{"local"}, Operations: []string{"describe", "validate", "discover", "resolve"}, Fields: []source.Field{{Key: "root", Type: "text", Label: "Folder"}, {Key: "max_depth", Type: "integer", Label: "Subfolder depth"}}}, nil
@@ -56,7 +56,7 @@ type cursor struct {
 	Anchor string `json:"anchor"`
 }
 
-func (Provider) Discover(ctx context.Context, params source.DiscoverParams) (source.Page, error) {
+func (p Provider) Discover(ctx context.Context, params source.DiscoverParams) (source.Page, error) {
 	page := source.Page{Candidates: []source.Candidate{}, NextCursor: json.RawMessage("null")}
 	config, err := parseConfig(ctx, params.Config)
 	if err != nil {
@@ -80,7 +80,10 @@ func (Provider) Discover(ctx context.Context, params source.DiscoverParams) (sou
 	index, more := 0, false
 	matched := position.Offset == 0
 	var lastPath string
-	err = localfiles.WalkWallpapers(ctx, config.Root, config.MaxDepth, func(path string) error {
+	if p.Scan != nil && p.Scan.position == position && position.Offset > 0 {
+		index, matched = position.Offset, true
+	}
+	visit := func(path string) error {
 		index++
 		if index < position.Offset {
 			return nil
@@ -107,7 +110,15 @@ func (Provider) Discover(ctx context.Context, params source.DiscoverParams) (sou
 		}{path})
 		page.Candidates = append(page.Candidates, source.Candidate{ID: id, MediaKind: "image", Ref: ref, Content: &source.Content{MediaKind: "image", Kind: "local", Path: path}})
 		return nil
-	})
+	}
+	if p.Scan == nil {
+		err = localfiles.WalkWallpapers(ctx, config.Root, config.MaxDepth, visit)
+	} else {
+		err = p.Scan.walk(ctx, config.Root, config.MaxDepth, position, visit)
+		if err != nil || !matched {
+			p.Scan.Close()
+		}
+	}
 	if err != nil {
 		if ctx.Err() != nil {
 			return page, ctx.Err()
@@ -118,7 +129,11 @@ func (Provider) Discover(ctx context.Context, params source.DiscoverParams) (sou
 		return page, source.Failure("invalid_cursor", "folder changed; restart discovery")
 	}
 	if more {
-		page.NextCursor, _ = json.Marshal(cursor{Config: fingerprint, Offset: position.Offset + len(page.Candidates), Anchor: pathAnchor(lastPath)})
+		next := cursor{Config: fingerprint, Offset: position.Offset + len(page.Candidates), Anchor: pathAnchor(lastPath)}
+		page.NextCursor, _ = json.Marshal(next)
+		if p.Scan != nil {
+			p.Scan.position = next
+		}
 	}
 	return page, nil
 }

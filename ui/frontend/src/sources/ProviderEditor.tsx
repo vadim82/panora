@@ -2,7 +2,12 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import type { FormEvent } from 'react';
 import { bridge, usePanora } from '../client';
 import { Button, Field, FormActions, Notice, TextInput } from '../components/ui';
-import type { ConfiguredInput, ProviderEditorDescription, ProviderInputEdit } from '../types';
+import type {
+  ProviderMatchResult,
+  ConfiguredInput,
+  ProviderEditorDescription,
+  ProviderInputEdit,
+} from '../types';
 import { ProviderResults } from './ProviderResults';
 import { useDraftCheck } from './useDraftCheck';
 import type { EditorCallbacks } from './editorCallbacks';
@@ -18,6 +23,8 @@ import {
   sourceRulePatch,
   sourceRules,
 } from './SourceRules';
+
+let checkSequence = 0;
 
 type Props = EditorCallbacks & {
   description?: ProviderEditorDescription;
@@ -87,6 +94,7 @@ function ManifestEditor({
   );
   const [enabled, setEnabled] = useState(true);
   const [showErrors, setShowErrors] = useState(false);
+  const [showNameError, setShowNameError] = useState(false);
   const [notice, setNotice] = useState('');
   const [working, setWorking] = useState(false);
   const lock = useRef(false);
@@ -166,14 +174,16 @@ function ManifestEditor({
     }
   });
 
-  function validatedSettings() {
+  function validatedSettings(saving = true) {
     const invalid = fields.find(
       (field) => fieldVisible(field, values) && fieldError(field, values[field.key]),
     );
     const ruleError = sourceRuleError(rules, config.rules);
-    if (!name.trim() || invalid || ruleError) {
+    const missingName = saving && !name.trim();
+    if (missingName || invalid || ruleError) {
       setShowErrors(true);
-      const target = !name.trim()
+      setShowNameError(missingName);
+      const target = missingName
         ? 'provider-input-name'
         : invalid
           ? `provider-field-${invalid.key}`
@@ -215,21 +225,41 @@ function ManifestEditor({
       ui.snapshot?.status?.instance_id,
     ],
   );
-  const count = useDraftCheck(countScope, async () => {
-    const settings = validatedSettings();
-    if (!settings) return;
-    const result = await bridge('CountProviderMatches', [
-      {
-        provider_id: providerID,
-        revision: editor.revision,
-        settings,
-        ...(rules.rule_mode === 'custom' && { image_rules: sourceRules(rules) }),
-      },
-    ]);
-    if (result.error) throw new Error(result.error);
-    if (result.count === undefined) throw new Error('The provider did not return a match count.');
-    return { ...result, count: result.count };
-  });
+  const count = useDraftCheck<(ProviderMatchResult & { count: number }) | undefined>(
+    countScope,
+    async (signal, publish) => {
+      const settings = validatedSettings(false);
+      if (!settings) return;
+      const id = String(++checkSequence);
+      signal.addEventListener(
+        'abort',
+        () => {
+          void bridge('CancelProviderCount', [id]).catch(() => {});
+        },
+        { once: true },
+      );
+      const result = await bridge('CountProviderMatches', [
+        {
+          provider_id: providerID,
+          revision: editor.revision,
+          settings,
+          ...(rules.rule_mode === 'custom' && { image_rules: sourceRules(rules) }),
+        },
+        id,
+      ]);
+      if (result.error) throw new Error(result.error);
+      if (result.count === undefined) throw new Error('The provider did not return a match count.');
+      const metadata = { ...result, count: result.count };
+      if (!result.sample_token || signal.aborted) return metadata;
+      publish(metadata);
+      try {
+        const { samples } = await bridge('ProviderSamples', [result.sample_token, id]);
+        return { ...metadata, samples };
+      } catch {
+        return metadata;
+      }
+    },
+  );
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -276,7 +306,13 @@ function ManifestEditor({
       await ui.refresh();
       onSaved(
         saved?.id,
-        saved?.input_enabled === false ? 'Source saved and out of rotation.' : 'Source saved.',
+        saved?.input_enabled === false
+          ? 'Source saved and out of rotation. Use the source menu to include it.'
+          : saved && !saved.enabled
+            ? 'Source saved. Its provider is disabled. Enable the provider in the configuration file to start rotation.'
+            : saved
+              ? 'Source saved and included in rotation.'
+              : 'Source saved. Check its rotation status in Sources.',
         origin,
       );
     } finally {
@@ -284,6 +320,25 @@ function ManifestEditor({
       setWorking(false);
     }
   }
+  const activeRules = rules.rule_mode === 'custom' ? sourceRules(rules) : config.rules;
+  const selectedField = fields.find((field) => {
+    const value = values[field.key];
+    return (
+      fieldVisible(field, values) &&
+      !field.required &&
+      ((Array.isArray(value) && value.length > 0) ||
+        (field.control === 'text' && typeof value === 'string' && value.trim()))
+    );
+  });
+  const suggestion = selectedField
+    ? `Try removing a value from ${selectedField.label}.`
+    : activeRules.ratio !== 'any'
+      ? 'Try choosing Any ratio.'
+      : activeRules.exact_resolutions?.length
+        ? 'Try removing exact size restrictions.'
+        : activeRules.min_width > 1 || activeRules.min_height > 1
+          ? 'Try lowering the minimum resolution.'
+          : 'Try a broader search or review the provider’s options.';
   const title = existing
     ? `${description?.name || 'Provider'} settings`
     : editor.missing
@@ -305,7 +360,7 @@ function ManifestEditor({
         <fieldset disabled={working || ui.busy}>
           <Field
             htmlFor="provider-input-name"
-            error={showErrors && !name.trim() ? 'Enter a source name.' : undefined}
+            error={showNameError && !name.trim() ? 'Enter a source name.' : undefined}
           >
             Name
             <TextInput
@@ -403,7 +458,7 @@ function ManifestEditor({
                 {count.pending ? 'Checking…' : 'Check results'}
               </Button>
               {count.error && <Notice tone="error">{count.error}</Notice>}
-              {count.result && <ProviderResults {...count.result} />}
+              {count.result && <ProviderResults {...count.result} suggestion={suggestion} />}
             </div>
           )}
           {alpha && alphaConnected && (

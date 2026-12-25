@@ -172,3 +172,97 @@ func TestDiscoveryRevisionInvalidatesCursor(t *testing.T) {
 		t.Fatalf("cursor reused under changed revision: %v", err)
 	}
 }
+
+func TestScanResumeAndFolderChanges(t *testing.T) {
+	root := t.TempDir()
+	write := func(id string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(root, id), nil, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, id := range []string{"a.jpg", "b.jpg", "c.jpg", "d.jpg"} {
+		write(id)
+	}
+	scan := new(Scan)
+	defer scan.Close()
+	p := Provider{Scan: scan}
+	q := source.DiscoverParams{Config: settings(t, root, 0), Limit: 2}
+	page, err := p.Discover(t.Context(), q)
+	if err != nil {
+		t.Fatal(err)
+	}
+	q.Cursor = page.NextCursor
+	scan.Close()
+	next, err := p.Discover(t.Context(), q)
+	if err != nil || len(next.Candidates) != 2 || next.Candidates[0].ID != "c.jpg" {
+		t.Fatalf("resume: %+v %v", next, err)
+	}
+	write("0.jpg")
+	if _, err := p.Discover(t.Context(), q); err == nil {
+		t.Fatal("shifted cursor accepted")
+	}
+	q.Cursor = nil
+	page, err = p.Discover(t.Context(), q)
+	if err != nil {
+		t.Fatal(err)
+	}
+	q.Cursor = page.NextCursor
+	if err := os.Remove(filepath.Join(root, "a.jpg")); err != nil {
+		t.Fatal(err)
+	}
+	ctx, stop := context.WithCancel(t.Context())
+	stop()
+	if _, err := p.Discover(ctx, q); !errors.Is(err, context.Canceled) {
+		t.Fatal(err)
+	}
+	scan.Close()
+	if _, err := p.Discover(t.Context(), q); err == nil {
+		t.Fatal("removed anchor accepted")
+	}
+}
+
+func BenchmarkLocalPages(b *testing.B) {
+	for _, size := range []int{2500, 5000, 10000, 20000} {
+		b.Run(fmt.Sprint(size), func(b *testing.B) {
+			root := b.TempDir()
+			for i := range size {
+				if err := os.WriteFile(filepath.Join(root, fmt.Sprintf("%05d.jpg", i)), nil, 0600); err != nil {
+					b.Fatal(err)
+				}
+			}
+			config, _ := json.Marshal(source.LocalConfig{Root: root})
+			for _, mode := range []string{"replay", "scan"} {
+				b.Run(mode, func(b *testing.B) {
+					for b.Loop() {
+						p := Provider{}
+						if mode == "scan" {
+							p.Scan = new(Scan)
+						}
+						q := source.DiscoverParams{Config: config, Limit: 100}
+						count := 0
+						for {
+							page, err := p.Discover(b.Context(), q)
+							if err != nil {
+								b.Fatal(err)
+							}
+							for _, c := range page.Candidates {
+								if c.ID != fmt.Sprintf("%05d.jpg", count) {
+									b.Fatalf("unexpected row %s at %d", c.ID, count)
+								}
+								count++
+							}
+							if source.IsNull(page.NextCursor) {
+								break
+							}
+							q.Cursor = page.NextCursor
+						}
+						if count != size {
+							b.Fatal(count)
+						}
+					}
+				})
+			}
+		})
+	}
+}

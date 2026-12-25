@@ -1,7 +1,7 @@
 # Centered Fit
 
-Fit preserves the whole image. On Omarchy, Panora centers it on a black,
-monitor-sized PNG without enlarging it by default; the native shell displays it.
+Fit preserves the whole image. On Omarchy, Panora centers it on a black
+background without enlarging it by default. The native shell displays it.
 
 ## Commands
 
@@ -102,6 +102,13 @@ limited to 64 million pixels before allocation. `golang.org/x/image/draw` suppli
 [ApproxBiLinear scaling](https://pkg.go.dev/golang.org/x/image/draw#ApproxBiLinear).
 Decoded images are not automatically oriented from EXIF metadata.
 
+When a validated playback JPEG already matches the monitor's pixel dimensions,
+Panora can send the cached file directly. It rechecks the file hash and requires
+YCbCr color with no APP1 through APP15 markers, which could carry orientation
+or color information. This works with enlargement on or off. Native JPEG
+decoding can produce small color differences. Other inputs, including PNGs
+with transparency and images passed to `debug set`, keep the PNG render path.
+
 After preparation, a second monitor query must match name, dimensions, and scale.
 A changed monitor configuration fails with a retry message. Application then uses
 the existing native setter's five-second timeout and one-second `WaitDelay`.
@@ -142,8 +149,11 @@ and the SHA-256 digest of the rendered bytes. Original files keep their contents
 and paths. Failed encoding or publication removes temporary files. A later
 monitor or setter failure can leave a complete unused result.
 
-Omarchy's background link points to the PNG; keep it after Panora exits and across
-shell restarts. Cleanup runs before preparation and application under a process
+Omarchy's background link points to the rendered PNG or the matching
+playback JPEG. Keep the target after Panora exits and across shell restarts.
+Playback protects current and pending files in its own cache.
+
+Fit cleanup runs before preparation and application under a process
 lock held through the native setter. It keeps at most **20 generated files and
 512 MiB**, evicting the least recently modified first. Reusing a rendering refreshes
 its age. These limits are separate from the playback cache budget.

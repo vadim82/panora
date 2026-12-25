@@ -14,11 +14,13 @@ import (
 
 const (
 	providerInputRoute   = "/v1/configuration/inputs"
+	providerSamplesRoute = "/v1/providers/samples"
 	providerCountRoute   = "/v1/providers/count"
 	providerSuggestRoute = "/v1/providers/suggest"
 )
 
 type providerInputService interface {
+	ProviderSamples(context.Context, string) []source.SearchSample
 	CountProviderMatches(context.Context, playback.ProviderCountRequest) (playback.ProviderCount, error)
 	AddProviderInput(context.Context, playback.ProviderInputEdit) (playback.Configuration, error)
 	UpdateProviderInput(context.Context, playback.ProviderInputEdit) (playback.Configuration, error)
@@ -57,10 +59,11 @@ type ProviderSuggestResult struct {
 }
 
 func handleProviderEditor(ctx context.Context, w http.ResponseWriter, r *http.Request, service Service) bool {
+	samples := r.URL.Path == providerSamplesRoute
 	count := r.URL.Path == providerCountRoute
 	suggest := r.URL.Path == providerSuggestRoute
 	editRoute := r.URL.Path == providerInputRoute
-	if !suggest && !count && !editRoute {
+	if !samples && !suggest && !count && !editRoute {
 		return false
 	}
 	if r.Method != http.MethodPost && (!editRoute || r.Method != http.MethodPatch && r.Method != http.MethodDelete) {
@@ -82,12 +85,21 @@ func handleProviderEditor(ctx context.Context, w http.ResponseWriter, r *http.Re
 		return true
 	}
 	limit := int64(16384)
-	if suggest {
+	if suggest || samples {
 		limit = 1024
 	}
 	body, err := io.ReadAll(io.LimitReader(r.Body, limit+1))
 	if err != nil || int64(len(body)) > limit {
 		writeAPIError(w, http.StatusRequestEntityTooLarge, "invalid_request", "provider editor request exceeds its size limit")
+		return true
+	}
+	if samples {
+		var req sampleRequest
+		if decodeConfigurationEdit(body, &req) != nil || req.Token == "" {
+			writeAPIError(w, http.StatusBadRequest, "invalid_request", "provide the sample token from a draft check")
+			return true
+		}
+		writeResult(w, ProviderSamplesResult{Version: APIVersion, Samples: editor.ProviderSamples(ctx, req.Token)}, nil)
 		return true
 	}
 	if count {
@@ -171,5 +183,24 @@ func CountProviderMatches(ctx context.Context, path string, req playback.Provide
 	}
 	var result ProviderCountResult
 	err = requestBody(ctx, path, http.MethodPost, providerCountRoute, raw, &result, source.MaxResponseBytes)
+	return result, err
+}
+
+type sampleRequest struct {
+	Token string `json:"sample_token"`
+}
+
+type ProviderSamplesResult struct {
+	Version int                   `json:"version"`
+	Samples []source.SearchSample `json:"samples,omitempty"`
+}
+
+func ProviderSamples(ctx context.Context, path, token string) (ProviderSamplesResult, error) {
+	raw, err := json.Marshal(sampleRequest{Token: token})
+	if err != nil {
+		return ProviderSamplesResult{}, err
+	}
+	var result ProviderSamplesResult
+	err = requestBody(ctx, path, http.MethodPost, providerSamplesRoute, raw, &result, source.MaxResponseBytes)
 	return result, err
 }

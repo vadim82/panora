@@ -17,7 +17,7 @@ import (
 	"time"
 )
 
-func (c *Cache) inspectStagedContent(ctx context.Context, f *os.File, size int64, video bool) (media.Size, string, Preview, error) {
+func (c *Cache) inspectStagedContent(ctx context.Context, f *os.File, size int64, video bool, digest []byte) (media.Size, string, Preview, error) {
 	if video {
 		if c.options.InspectVideo != nil {
 			dimensions, poster, err := c.inspectNativeVideo(ctx, f.Name(), MaxPreviewDimension)
@@ -30,11 +30,14 @@ func (c *Cache) inspectStagedContent(ctx context.Context, f *os.File, size int64
 		poster, err := mp4Poster(ctx, f, dimensions.X, dimensions.Y, MaxPreviewDimension)
 		return dimensions, ".mp4", poster, err
 	}
-	pixels, format, err := decodeImage(ctx, f, size, nil)
+	pixels, format, err := decodeStill(ctx, f, size, nil, digest)
 	if err != nil {
 		return media.Size{}, "", Preview{}, err
 	}
-	return media.Size{Point: pixels.Bounds().Size()}, imageExtension(format), Preview{}, nil
+	// Stage only a bounded encoded preview alongside the full-size file.
+	// Publication happens later, under mu, after the cache accepts the file.
+	poster, err := stillPreview(ctx, pixels, MaxPreviewDimension)
+	return media.Size{Point: pixels.Bounds().Size()}, imageExtension(format), poster, err
 }
 
 // videoPreview gives the decoder a private, seekable copy of the exact hashed bytes.

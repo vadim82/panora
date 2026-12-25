@@ -2,7 +2,9 @@ import { Button, Notice, TextInput } from '../components/ui';
 import { useRef, useState } from 'react';
 import { copyText, usePanora } from '../client';
 import { playbackWarnings } from '../now/playbackWarnings';
-import type { Configuration, Failure, ProviderHealth, Retry } from '../types';
+import type { ClientContext } from '../client';
+import type { useOnboarding } from '../onboarding/Onboarding';
+import type { Configuration, Failure, HistoryEntry, ProviderHealth, Retry } from '../types';
 import {
   alphaCountKey,
   DraftSearchMatches,
@@ -138,12 +140,82 @@ function Retries({
     </>
   );
 }
-export function reviewImageRules(navigate: (page: 'providers') => void): void {
-  navigate('providers');
+export function desktopIssue(reason?: string) {
+  return [
+    'backend_ambiguous',
+    'backend_unavailable',
+    'desktop_capabilities_unavailable',
+    'unsupported_presentation',
+  ].includes(reason || '');
+}
+
+type RuleTarget = 'desktop' | 'shared' | 'sources' | { providerID: string; id: string };
+
+export function imageRuleTarget(
+  ui: ClientContext,
+  entry?: HistoryEntry | null,
+  reason = entry?.reason,
+): RuleTarget {
+  if (desktopIssue(reason)) return 'desktop';
+  const config = ui.liveConfiguration || ui.configuration;
+  if (!config) return 'sources';
+  const id =
+    entry?.source_id ||
+    (entry && entry.id === ui.snapshot?.status?.current?.id
+      ? ui.snapshot.status.current.source_id
+      : undefined);
+  const sources = [
+    ...config.folders.map((input) => ({ providerID: 'local', input })),
+    ...config.searches.map((input) => ({ providerID: 'wallhaven', input })),
+    ...(config.omarchy_theme ? [{ providerID: 'omarchy', input: config.omarchy_theme }] : []),
+    ...(config.inputs || []).map((input) => ({ providerID: input.provider_id, input })),
+  ];
+  let source = sources.find((item) => item.providerID === entry?.provider && item.input.id === id);
+  if (ui.page === 'now' && !source?.input.enabled) {
+    // A failed selection may precede the first acceptance or follow a source
+    // being disabled. Only route to a specific override when unambiguous.
+    const active = sources.filter((item) => item.input.enabled);
+    if (active.length === 1) source = active[0];
+    else if (!active.length || active.some((item) => item.input.image_rules)) return 'sources';
+    else source = undefined;
+  } else if (!source && id) return 'sources';
+  const input = source?.input;
+  const resolution = input && 'rule_resolution' in input ? input.rule_resolution : undefined;
+  if (
+    reason === 'rule_unavailable' &&
+    desktopIssue(
+      resolution?.reason || (!input?.image_rules ? config.rule_resolution?.reason : undefined),
+    )
+  )
+    return 'desktop';
+  return source?.input.image_rules
+    ? { providerID: source.providerID, id: source.input.id }
+    : 'shared';
+}
+
+export function reviewImageRules(
+  ui: ClientContext,
+  flow: ReturnType<typeof useOnboarding>,
+  target: RuleTarget,
+) {
+  if (typeof target === 'object') {
+    flow.openSource({ kind: 'review', ...target });
+    return;
+  }
+  if (target === 'sources') {
+    ui.navigate('providers');
+    return;
+  }
+  const desktop = target === 'desktop';
+  ui.navigate('settings');
   requestAnimationFrame(() => {
-    const field = document.getElementById('providers-title');
-    field?.scrollIntoView?.({ block: 'nearest' });
-    field?.focus();
+    if (ui.getState().page !== 'settings') return;
+    const details = document.getElementById(desktop ? 'desktop-options' : 'image-filters');
+    if (details instanceof HTMLDetailsElement && !details.hidden) {
+      details.open = true;
+      details.querySelector('summary')?.focus();
+      details.scrollIntoView?.({ block: 'nearest' });
+    } else document.getElementById('enable-image-filters')?.focus();
   });
 }
 export function SourceHealth({

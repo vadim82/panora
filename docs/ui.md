@@ -51,16 +51,20 @@ The title and navigation tabs stay visible as you scroll each section.
 - **Save** in **⋮ Image actions** keeps a full-resolution copy.
   The first save asks for a folder. Later saves reuse it, and **Settings → Save
   folder** lets you change the destination. Now confirms the save and names
-  the folder. To rotate saved wallpapers, add the folder from
+  the folder. The confirmation and any retry options stay with the wallpaper
+  you saved. To rotate saved wallpapers, add the folder from
   **Sources → Add folder**.
 - **Sources** manages folders, saved Wallhaven and Alpha Coders searches, the active
   Omarchy theme, and inputs for installed providers. Open **Add source** to
   choose a source. Select **Start wallpapers** when a saved source is ready and
-  no wallpaper has been displayed.
+  no wallpaper has been displayed. While Panora checks the first sources,
+  Start becomes available as soon as one is ready. If all sources are off,
+  **Enable a source** on Now opens Sources and keeps the displayed image.
 - **History** lists accepted images and supports replay. **Excluded** lists
   marked images, including those outside the retained history window. Restore
   clears its exclusion mark. History retries busy and timed-out previews
-  once after reading the other cards. Reload History if they remain busy. A preview
+  once after reading the other cards. Repeated images share a preview.
+  **Reload history** retries busy previews on the same page. A preview
   whose cached bytes are missing is shown as unavailable.
 - Now, History and Excluded show saved Wallhaven titles when available.
   Without a title, Now uses the image ID as its heading and names Wallhaven
@@ -72,6 +76,9 @@ The title and navigation tabs stay visible as you scroll each section.
   the wallpaper.
   **Shared image filters** sets minimum resolution and aspect ratio for sources
   that inherit [shared rules](configuration.md#image-rules-for-each-source).
+  **Preview matches** checks local files and previously downloaded images.
+  Unchecked images are reported separately. For a catalog count, open a
+  supported source in Sources and choose **Check results**.
   **Aspect ratio tolerance (pixels)** applies to pixel-based aspect ratios
   across all sources and defaults to 10.
   Choose a resolution preset or use **Custom size**. **Startup** contains
@@ -102,6 +109,7 @@ On other fresh profiles, **Choose folder and start** saves the selected folder,
 then displays its first wallpaper and starts rotation when that folder is
 ready. Cancel in the picker to leave setup as it was. If the check takes longer,
 the folder stays saved and **Start wallpapers** lets you continue later.
+Setup also lists the installed providers available under **Add source**.
 
 To preview a Wallhaven search, open its editor in **Sources** and choose
 **Check results**. Panora sends the draft to Wallhaven and shows the matching
@@ -207,7 +215,11 @@ the key shared by all Alpha Coders searches. See [Alpha Coders](providers/alpha-
 Providers with a compatible [editor manifest](providers/editor-manifest.md)
 appear under **Add source**. Panora renders their fields and keeps a rejected
 or stale draft open for correction. Choose **Use shared rules** or **Customize
-for this source** in **Image rules**.
+for this source** in **Image rules**. The shared option shows the size and
+shape filters that apply to the draft. A saved source only rotates when both
+the source and its provider are enabled. To enable a disabled provider,
+open the configuration file from Settings and set `enabled = true` in the
+corresponding `[[providers]]` table.
 
 Click an empty field with autocomplete to see popular suggestions if the
 provider offers them. Type at least two characters to narrow the list.
@@ -215,24 +227,35 @@ A total beside a tag counts images in the provider’s catalog before your
 other filters. Only the tag name is saved. You can also type a value and
 press Enter to add it manually. Add or clear a typed value before
 checking results or saving. Use Down Arrow to reopen suggestions.
+Removing a tag moves focus to the next tag or back to the input.
 
 Panora sends the provider an empty prefix on focus and the typed prefix
 after a short pause, even before you save the source. The provider may use
 an online service to find suggestions.
 
 Choose **Check results** to see how many wallpapers match your current
-settings, even before saving. Panora checks catalog dimensions against
+settings. You can check a draft before naming it. A name is required to
+save it. Panora checks catalog dimensions against
 your image rules. A provider may contact its online service. Panora does
-not download full wallpapers or start rotation. Providers that support
-thumbnails show up to three examples below the count. Choose **Show more previews** to see
-up to six. Changing a filter clears the previous result. Choose **Check
-results** again to update it.
+not download full wallpapers or start rotation. The count appears before
+optional thumbnails. Previews may be skipped if the provider is busy.
+Up to three examples appear below the count. Choose **Show more previews**
+to see up to six. Changing a filter or leaving the editor cancels the check
+and clears the previous result. Choose **Check results** again to update it.
+If a complete check finds no matches, try the suggested filter change.
 
 The count uses catalog information. When Panora downloads an image for
 rotation it checks the actual dimensions. An image that hasn’t been
 downloaded yet can still play.
 
 ## Recovery and accessibility
+
+From Now and History, review desktop errors under **Desktop integration**.
+For image rule errors, the review button opens **Image filters** in Settings
+or the affected source’s image rules when it has its own filters.
+If the first wallpaper has yet to appear or its source was turned off,
+Now checks the enabled sources. It opens shared rules when all inherit,
+the sole active override when applicable, or Sources for a mixed set.
 
 Connection and settings-load problems remain visible across screens. An ordinary
 poll can report that saved settings have changed or are invalid. Use **Reload

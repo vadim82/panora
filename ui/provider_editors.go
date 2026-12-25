@@ -63,8 +63,8 @@ type ProviderCountResponse struct {
 	Error string `json:"error,omitempty"`
 }
 
-func (c *Client) CountProviderMatches(req playback.ProviderCountRequest) ProviderCountResponse {
-	ctx, cancel := context.WithTimeout(c.ctx, 15*time.Second)
+func (c *Client) CountProviderMatches(req playback.ProviderCountRequest, id string) ProviderCountResponse {
+	ctx, cancel := context.WithTimeout(c.ctx, 11*time.Second)
 	defer cancel()
 	// Only the latest draft is visible. Release the provider worker even
 	// when the previous check is still waiting on thumbnails.
@@ -72,6 +72,7 @@ func (c *Client) CountProviderMatches(req playback.ProviderCountRequest) Provide
 	if c.cancelCount != nil {
 		c.cancelCount()
 	}
+	c.countID = id
 	c.cancelCount = cancel
 	c.countMu.Unlock()
 	result, err := control.CountProviderMatches(ctx, c.socket, req)
@@ -79,4 +80,34 @@ func (c *Client) CountProviderMatches(req playback.ProviderCountRequest) Provide
 		return ProviderCountResponse{Error: err.Error()}
 	}
 	return ProviderCountResponse{ProviderCountResult: result}
+}
+
+// A delayed cancellation from an older draft must not stop a new check.
+func (c *Client) CancelProviderCount(id string) bool {
+	c.countMu.Lock()
+	defer c.countMu.Unlock()
+	if c.countID != id || c.cancelCount == nil {
+		return false
+	}
+	c.cancelCount()
+	c.cancelCount = nil
+	c.countID = ""
+	return true
+}
+
+func (c *Client) ProviderSamples(token, id string) control.ProviderSamplesResult {
+	ctx, cancel := context.WithTimeout(c.ctx, 5*time.Second)
+	defer cancel()
+	c.countMu.Lock()
+	if c.countID != id || c.cancelCount == nil {
+		c.countMu.Unlock()
+		return control.ProviderSamplesResult{}
+	}
+	c.cancelCount = cancel
+	c.countMu.Unlock()
+	result, err := control.ProviderSamples(ctx, c.socket, token)
+	if err != nil {
+		return control.ProviderSamplesResult{}
+	}
+	return result
 }

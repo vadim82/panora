@@ -49,9 +49,11 @@ Malformed settings or a root that resolves to an existing non-directory report
 
 Discovery returns paths in pages without decoding images or applying rules. Its
 cursor holds a traversal offset, a digest of the last returned path and a
-settings fingerprint. Each page walks the folder again and checks that the
-offset still identifies the same path. A missing or shifted path invalidates
-the cursor and restarts the scan. Settings changes also invalidate cursors.
+settings fingerprint. A bundled refresh continues one ordered traversal
+across pages. Files added or removed during traversal may appear or disappear
+on the next refresh. On restart the provider walks to the committed offset
+and checks the path digest. A missing or shifted anchor or changed settings
+invalidates the cursor and restarts the scan.
 The previous complete scan remains available until the retry completes.
 
 Background jobs commit pages and checkpoints to SQLite. Interrupted discovery

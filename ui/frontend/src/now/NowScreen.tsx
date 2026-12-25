@@ -6,7 +6,12 @@ import { AddSources, StartWallpapers, useOnboarding } from '../onboarding/Onboar
 import { ActionMenu } from '../components/ui/ActionMenu';
 import { playbackWarnings } from './playbackWarnings';
 import { useAcceptedPreview } from './useAcceptedPreview';
-import { reviewImageRules, sourceAttention } from '../sources/SourceHealth';
+import {
+  desktopIssue,
+  imageRuleTarget,
+  reviewImageRules,
+  sourceAttention,
+} from '../sources/SourceHealth';
 import { imageLabel } from '../imageLabel';
 import { WallpaperStrip } from './WallpaperStrip';
 import { useSaveWallpaper } from './useSaveWallpaper';
@@ -351,7 +356,16 @@ export function NowScreen() {
     ui.connected &&
     !status?.setup_required &&
     !status?.uncertain &&
-    (waiting || ['selection_failed', 'no_images', 'rule_unavailable'].includes(code || ''));
+    (desktopIssue(code) ||
+      waiting ||
+      ['selection_failed', 'no_images', 'rule_unavailable'].includes(code || ''));
+  const target = recover ? imageRuleTarget(ui, metadata, code) : 'shared';
+  const desktop = target === 'desktop';
+  const reviewLabel = desktop
+    ? 'Review desktop settings'
+    : target === 'sources'
+      ? 'Review sources'
+      : 'Review image filters';
   const uncertain = ui.connected && Boolean(status?.uncertain) && (
     <section className="recovery-panel" aria-labelledby="uncertain-title">
       <h2 id="uncertain-title">Wallpaper change unconfirmed</h2>
@@ -450,6 +464,9 @@ export function NowScreen() {
         {heading}
         {serviceWarning}
         {uncertain}
+        {recover && !waiting && (
+          <Button onClick={() => reviewImageRules(ui, onboarding, target)}>{reviewLabel}</Button>
+        )}
         <section className="onboarding-empty" aria-labelledby="choose-wallpapers-title">
           <h2 id="choose-wallpapers-title">Choose your wallpapers</h2>
           <AddSources />
@@ -468,6 +485,12 @@ export function NowScreen() {
       {heading}
       <StartWallpapers />
       {uncertain}
+      {ui.connected && status?.setup_required && !status.uncertain && (
+        <section className="recovery-panel">
+          <p>Rotation stopped because no sources are enabled. Your current wallpaper is kept.</p>
+          <Button onClick={() => ui.navigate('providers')}>Enable a source</Button>
+        </section>
+      )}
       {recover && (
         <section
           className="recovery-panel"
@@ -475,38 +498,44 @@ export function NowScreen() {
           aria-labelledby="wallpaper-recovery-title"
         >
           <h2 id="wallpaper-recovery-title">
-            {waiting
-              ? 'Checking your sources'
-              : code === 'rule_unavailable'
-                ? 'Review your image filters'
-                : 'No wallpaper is ready'}
+            {desktop
+              ? 'Review desktop settings'
+              : waiting
+                ? 'Checking your sources'
+                : code === 'rule_unavailable'
+                  ? 'Review your image filters'
+                  : 'No wallpaper is ready'}
           </h2>
           <p id="wallpaper-recovery-detail">
-            {waiting
-              ? 'Panora is still checking for images. Check source progress, then choose Next when an image is ready.'
-              : code === 'rule_unavailable'
-                ? 'A source needs a known display shape. Edit its image filters in Sources to choose Any ratio or an explicit ratio, or reconnect a supported display.'
-                : 'Panora could not choose an available image with the current sources and filters. Check source access or preview your image filters to see what needs adjusting.'}
+            {desktop
+              ? 'Check Desktop integration in Settings and choose an available backend.'
+              : waiting
+                ? 'Panora is still checking for images. Check source progress, then choose Next when an image is ready.'
+                : code === 'rule_unavailable'
+                  ? 'A source needs a known display shape. Choose Any ratio or an explicit ratio, or reconnect a supported display.'
+                  : 'Panora could not choose an available image with the current sources and filters. Check source access or preview your image filters to see what needs adjusting.'}
             {' Your last accepted wallpaper is kept.'}
           </p>
-          <p id="wallpaper-recovery-rules" className="subtext">
+          <p hidden={desktop} id="wallpaper-recovery-rules" className="subtext">
             Each folder and search has its own image filters. Edit the affected source to preview
             matches.
           </p>
           <FormActions>
-            <Button
-              id="recovery-sources"
-              className="outline"
-              onClick={() => ui.navigate('providers')}
-            >
-              Check sources
-            </Button>
+            {target !== 'sources' && (
+              <Button
+                id="recovery-sources"
+                className="outline"
+                onClick={() => ui.navigate('providers')}
+              >
+                Check sources
+              </Button>
+            )}
             <Button
               id="recovery-rules"
               className="outline"
-              onClick={() => reviewImageRules(ui.navigate)}
+              onClick={() => reviewImageRules(ui, onboarding, target)}
             >
-              Review image filters
+              {reviewLabel}
             </Button>
           </FormActions>
         </section>

@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -216,5 +217,46 @@ finally:
 `
 	if out, err := exec.Command(python, "-c", script, binary, root).CombinedOutput(); err != nil {
 		t.Fatalf("independent Python caller: %v\n%s", err, out)
+	}
+}
+
+func TestBundledLocalScanAcrossProcesses(t *testing.T) {
+	root := t.TempDir()
+	for _, name := range []string{"a.jpg", "b.jpg", "c.jpg", "d.jpg"} {
+		if err := os.WriteFile(filepath.Join(root, name), nil, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	config, err := json.Marshal(source.LocalConfig{Root: root})
+	if err != nil {
+		t.Fatal(err)
+	}
+	q := source.DiscoverParams{Config: config, Limit: 1}
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	for _, pair := range [][]string{{"a.jpg", "b.jpg"}, {"c.jpg", "d.jpg"}} {
+		func() {
+			session, closeScan, err := source.BundledLocal().StartLocalScan(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer closeScan()
+			if _, err = session.Describe(ctx); err != nil {
+				t.Fatal(err)
+			}
+			if err = session.Validate(ctx, config); err != nil {
+				t.Fatal(err)
+			}
+			for _, name := range pair {
+				page, err := session.Discover(ctx, q)
+				if err != nil || len(page.Candidates) != 1 || page.Candidates[0].ID != name {
+					t.Fatalf("want %s: %v %v", name, page, err)
+				}
+				q.Cursor = page.NextCursor
+			}
+		}()
+	}
+	if !source.IsNull(q.Cursor) {
+		t.Fatal("expected complete traversal")
 	}
 }

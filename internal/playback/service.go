@@ -14,9 +14,36 @@ import (
 	"github.com/vadim82/panora/internal/localfiles"
 )
 
+// Mutations reject another mutation immediately, but can wait for a short
+// in-memory snapshot or lookahead publication. Snapshot holders must never
+// do I/O, join a worker or acquire the mutation lock.
+type actionLock struct {
+	mutation sync.Mutex
+	snapshot sync.Mutex
+}
+
+func (m *actionLock) TryLock() bool {
+	if !m.mutation.TryLock() {
+		return false
+	}
+	m.snapshot.Lock()
+	return true
+}
+
+func (m *actionLock) Lock() {
+	m.mutation.Lock()
+	m.snapshot.Lock()
+}
+
+func (m *actionLock) Unlock() {
+	m.snapshot.Unlock()
+	m.mutation.Unlock()
+}
+
 // actionMu gives the scheduler and clients one owner for mutations. Status has
 // its own short-lived lock so it stays readable during scanning or rendering.
 type Service struct {
+	draftSamples           draftSampleQueue
 	instanceID             string
 	draw                   func(int) int
 	cache                  *cache.Cache
@@ -27,7 +54,7 @@ type Service struct {
 	resolve                func(context.Context) (desktop.WallpaperBackend, error)
 	backend                string
 	interval               time.Duration
-	actionMu               sync.Mutex
+	actionMu               actionLock
 	navigation             navigationState
 	configMu               sync.RWMutex
 	state                  State
@@ -495,6 +522,8 @@ func (s *Service) saveState(state State) error {
 }
 
 type playbackChoice struct {
+	displayBackend string
+	display        *desktop.DisplayGeometry
 	hash           string
 	identity       catalog.Identity
 	path, sourceID string
@@ -504,6 +533,7 @@ type playbackChoice struct {
 }
 
 func (s *Service) chooseImage(ctx context.Context, offset int) (playbackChoice, int, *Error) {
+	ctx = withGeometrySnapshot(ctx)
 	s.warnings = nil
 	config, _, saved, err := ReadConfig(s.request.ConfigPath)
 	if err != nil {
@@ -638,6 +668,12 @@ func (s *Service) applyWithPreparation(ctx, preparation context.Context, backend
 	prior := s.state
 	started := false
 	begin := func() error {
+		if choice.display != nil {
+			_, latest := s.resolveRatioRule(preparation, &RatioRule{monitor: true}, s.backend)
+			if latest.Backend != choice.displayBackend || latest.Display == nil || *latest.Display != *choice.display {
+				return &Error{Code: "rule_unavailable", Message: "The active monitor changed during preparation. Try again."}
+			}
+		}
 		if navigation != nil {
 			if err := s.beginNavigationDispatch(ctx, navigation); err != nil {
 				return err
@@ -664,6 +700,9 @@ func (s *Service) applyWithPreparation(ctx, preparation context.Context, backend
 		if _, isGNOME := backend.(desktop.GNOMEBackend); !isGNOME && !desktop.LocalVideo(preparation, backend).Available {
 			return &Error{Code: "apply_failed", Message: "local video wallpaper is unavailable on the selected desktop"}
 		}
+	}
+	if isOmarchy && !reapply && !localfiles.IsMP4(choice.path) {
+		preparation = desktop.WithValidatedStill(preparation, choice.hash)
 	}
 	if isOmarchy && choice.identity.ProviderID == omarchyProvider &&
 		(options.Fit == "" || options.Fit == "auto") && !options.Upscale {

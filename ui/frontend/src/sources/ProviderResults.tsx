@@ -8,7 +8,8 @@ export function ProviderResults({
   unknown = 0,
   complete,
   samples,
-}: ProviderMatchResult & { count: number }) {
+  suggestion,
+}: ProviderMatchResult & { count: number; suggestion: string }) {
   const [expanded, setExpanded] = useState(false);
   const previews = (samples ?? []).filter((sample) => sample.thumbnail).slice(0, 6);
   return (
@@ -25,6 +26,7 @@ export function ProviderResults({
             </>
           )}
         </strong>
+        {complete && count === 0 && unknown === 0 && <p>{suggestion}</p>}
         {unknown > 0 && (
           <p className="subtext">
             {unknown.toLocaleString()} more could not be checked because dimensions were

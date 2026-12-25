@@ -28,6 +28,8 @@ type Manifest struct {
 // Client launches one process per operation. Command[0] must be absolute;
 // arguments are never interpreted by a shell. Timeout may shorten the 30s cap.
 type Client struct {
+	bundled   bool
+	scan      *localSession
 	Manifest  Manifest
 	Directory string
 	Timeout   time.Duration
@@ -35,7 +37,7 @@ type Client struct {
 
 func BundledLocal() *Client {
 	executable, _ := os.Executable()
-	return &Client{Manifest: Manifest{ID: "local", Name: "Local folder", Version: "0.1.0", Protocol: Protocol, Command: []string{executable, "provider", "local"}}}
+	return &Client{bundled: true, Manifest: Manifest{ID: "local", Name: "Local folder", Version: "0.1.0", Protocol: Protocol, Command: []string{executable, "provider", "local"}}}
 }
 
 // Load explicitly registers one local implementation. No PATH/plugin scanning.
@@ -150,30 +152,18 @@ func (c *Client) call(ctx context.Context, op string, params, result any) error 
 	if len(data)+1 > MaxRequestBytes {
 		return fmt.Errorf("source request too large")
 	}
-	command := exec.CommandContext(opCtx, c.Manifest.Command[0], c.Manifest.Command[1:]...)
-	command.Dir = c.Directory
-	command.Env = pluginEnvironment()
-	command.Stdin = bytes.NewReader(append(data, '\n'))
-	stdout := &boundedBuffer{limit: MaxResponseBytes, cancel: cancel}
-	stderr := &boundedBuffer{limit: 64 << 10}
-	command.Stdout, command.Stderr = stdout, stderr
-	command.WaitDelay = 250 * time.Millisecond
-	configureProcess(command)
-	err = command.Run()
-	cleanupProcess(command)
-	if stdout.overflow {
-		return fmt.Errorf("source %s: response exceeds %d bytes", c.Manifest.ID, MaxResponseBytes)
-	}
-	if ctx.Err() != nil {
-		return ctx.Err()
-	}
-	if opCtx.Err() != nil {
-		return fmt.Errorf("source %s %s: %w", c.Manifest.ID, op, opCtx.Err())
+	var line []byte
+	if c.scan != nil {
+		line, err = c.scan.exchange(opCtx, data)
+		if opCtx.Err() != nil {
+			return opCtx.Err()
+		}
+	} else {
+		line, err = c.run(opCtx, ctx, cancel, op, data)
 	}
 	if err != nil {
-		return fmt.Errorf("source %s %s failed: %w (plugin stderr withheld)", c.Manifest.ID, op, err)
+		return err
 	}
-	line := stdout.Bytes()
 	if len(line) == 0 || line[len(line)-1] != '\n' || bytes.Contains(line[:len(line)-1], []byte{'\n'}) {
 		return fmt.Errorf("source %s: expected exactly one response line", c.Manifest.ID)
 	}
@@ -258,4 +248,31 @@ func (c *Client) Suggest(ctx context.Context, params SuggestParams) (SuggestionR
 		return SuggestionResult{}, fmt.Errorf("provider returned invalid suggestions")
 	}
 	return result, nil
+}
+
+func (c *Client) run(opCtx, ctx context.Context, cancel context.CancelFunc, op string, data []byte) ([]byte, error) {
+	command := exec.CommandContext(opCtx, c.Manifest.Command[0], c.Manifest.Command[1:]...)
+	command.Dir = c.Directory
+	command.Env = pluginEnvironment()
+	command.Stdin = bytes.NewReader(append(data, '\n'))
+	stdout := &boundedBuffer{limit: MaxResponseBytes, cancel: cancel}
+	stderr := &boundedBuffer{limit: 64 << 10}
+	command.Stdout, command.Stderr = stdout, stderr
+	command.WaitDelay = 250 * time.Millisecond
+	configureProcess(command)
+	err := command.Run()
+	cleanupProcess(command)
+	if stdout.overflow {
+		return nil, fmt.Errorf("source %s: response exceeds %d bytes", c.Manifest.ID, MaxResponseBytes)
+	}
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
+	if opCtx.Err() != nil {
+		return nil, fmt.Errorf("source %s %s: %w", c.Manifest.ID, op, opCtx.Err())
+	}
+	if err != nil {
+		return nil, fmt.Errorf("source %s %s failed: %w (plugin stderr withheld)", c.Manifest.ID, op, err)
+	}
+	return stdout.Bytes(), nil
 }

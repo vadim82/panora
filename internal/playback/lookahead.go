@@ -97,7 +97,7 @@ func (s *Service) wakeLookahead() {
 
 func (s *Service) prepareLookahead() {
 	config, _, saved, configErr := ReadConfig(s.request.ConfigPath)
-	s.actionMu.Lock()
+	s.actionMu.snapshot.Lock()
 	key := s.currentLookaheadKey(saved)
 	slotLimit := min(lookaheadSlots, config.Cache.MaxImages-1)
 	state := &s.lookahead
@@ -108,7 +108,7 @@ func (s *Service) prepareLookahead() {
 	}
 	if s.ctx.Err() != nil || configErr != nil || s.state.Pending != nil || s.state.Cursor < 0 ||
 		!config.HasEnabledInputs() || slotLimit < 1 {
-		s.actionMu.Unlock()
+		s.actionMu.snapshot.Unlock()
 		return
 	}
 	selection := s.selectionContext()
@@ -118,9 +118,10 @@ func (s *Service) prepareLookahead() {
 	current := playbackChoice{identity: history[index].Identity, hash: s.currentHash}
 	choices := slices.Clone(state.choices)
 	ctx, cancel := context.WithTimeout(s.ctx, 12*time.Second)
+	ctx = withGeometrySnapshot(ctx)
 	done := make(chan struct{})
 	state.cancel, state.done = cancel, done
-	s.actionMu.Unlock()
+	s.actionMu.snapshot.Unlock()
 	defer close(done)
 	defer cancel()
 
@@ -206,10 +207,15 @@ func readLookaheadPreview(ctx context.Context, imageID int64, read func(context.
 
 func (s *Service) publishLookahead(ctx context.Context, key lookaheadKey, choices []playbackChoice) bool {
 	_, _, latest, err := ReadConfig(s.request.ConfigPath)
-	if s.ctx.Err() != nil || errors.Is(ctx.Err(), context.Canceled) || err != nil || !s.actionMu.TryLock() {
+	if s.ctx.Err() != nil || ctx.Err() != nil || err != nil {
 		return false
 	}
-	defer s.actionMu.Unlock()
+	if !s.actionMu.snapshot.TryLock() {
+		// The action owner may itself be waiting for this pass to stop.
+		s.wakeLookahead()
+		return false
+	}
+	defer s.actionMu.snapshot.Unlock()
 	if s.currentLookaheadKey(latest) != key {
 		return false
 	}

@@ -6,7 +6,7 @@ over stdin and stdout. This reference defines Panora’s protocol 2.
 
 ## Wire framing and limits
 
-The host launches one process per call with an argument array, writes one UTF-8
+For external providers the host launches one process per call with an argument array, writes one UTF-8
 JSON line to stdin, and closes stdin. The response must end with a newline and
 match the request ID. The process must exit 0, including when it reports an
 RPC/provider error.
@@ -105,8 +105,9 @@ ID in request order. Supply a base64 data URI for JPEG, PNG or WebP
 or an empty string for each unavailable preview. Use the small preview
 asset only. Panora checks the image header against the declared type,
 limits each image to 96 KiB before base64 encoding and 2048 pixels per
-side, and allows four seconds for the batch. A failed batch leaves
-the count available.
+side, and allows four seconds for the batch. The service returns the
+count before requesting thumbnails. It skips overlapping thumbnail
+batches to leave a subprocess slot available for other work.
 
 A description request and response:
 
@@ -335,7 +336,9 @@ The fixtures implement the host's single-call path, not a general RPC server.
 
 ## Plugin manifest
 
-The bundled provider needs no manifest. `serve --local-plugin /absolute/dir`
+The bundled provider needs no manifest. Its private refresh session exchanges
+sequential bounded JSON lines in one child for the duration of one attempt.
+Each call still occupies a worker slot. `serve --local-plugin /absolute/dir`
 substitutes another local implementation. That directory contains `plugin.json`:
 
 ```json

@@ -548,3 +548,23 @@ it('does not accept a passive response after a newer same-instance status', asyn
   await read;
   expect(client.getState().snapshot?.status?.paused).toBe(newer.status!.paused);
 });
+
+it('suppresses identical polls without hiding changes to live settings or playback', async () => {
+  const api = installBridge(),
+    client = createClient(),
+    notify = vi.fn();
+  await client.refresh();
+  client.subscribe(notify);
+  for (let i = 0; i < 3; i++) await client.refresh({ background: true });
+  expect(notify).not.toHaveBeenCalled();
+  api.Configuration.mockResolvedValue({
+    configuration: { ...configuration, revision: 'external' },
+  });
+  await client.refresh({ background: true });
+  expect(client.getState().liveConfiguration?.revision).toBe('external');
+  expect(client.getState().configuration?.revision).toBe(configuration.revision);
+  api.Status.mockResolvedValue({ connected: false });
+  await client.refresh({ background: true });
+  expect(client.getState().connected).toBe(false);
+  expect(notify).toHaveBeenCalledTimes(2);
+});

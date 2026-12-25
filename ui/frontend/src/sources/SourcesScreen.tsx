@@ -4,7 +4,7 @@ import { ActionMenu } from '../components/ui/ActionMenu';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 import { usePanora } from '../client';
 import { StartWallpapers, useOnboarding } from '../onboarding/Onboarding';
-import { AddSourceMenu } from './AddSourceMenu';
+import { AddSourceMenu, sourceChoices } from './AddSourceMenu';
 import { OmarchyThemeEditor } from './OmarchyThemeEditor';
 import { FolderEditor } from './FolderEditor';
 import { SearchEditor } from './SearchEditor';
@@ -56,6 +56,9 @@ export function SourcesScreen() {
   const lastConfirmed = !ui.connected || ui.blocked || Boolean(changed);
   const mutable = Boolean(config && !lastConfirmed && !ui.busy && !picking && !pending);
   const descriptions = config?.provider_editors || [];
+  const canAddOmarchy = Boolean(
+    ui.liveConfiguration?.omarchy_theme_available && !config?.omarchy_theme,
+  );
   const sources: Source[] = [
     ...(config?.folders.map((input) => ({ kind: 'local' as const, input })) ?? []),
     ...(config?.searches.map((input) => ({ kind: 'wallhaven' as const, input })) ?? []),
@@ -117,6 +120,10 @@ export function SourcesScreen() {
     return targets.some((id) => {
       const target = document.getElementById(id);
       if (!target || target.closest('[hidden]')) return false;
+      const details = target.closest('details');
+      if (details) details.open = true;
+      if (id === 'search-image-rules' && target.getAttribute('aria-expanded') === 'false')
+        target.click();
       target.focus();
       return document.activeElement === target;
     });
@@ -211,13 +218,21 @@ export function SourcesScreen() {
     const latest = ui.getState();
     if (!intent || !mutable || latest.busy || latest.page !== 'providers') return;
     onboarding.consumeSourceIntent();
-    const kind = intent === 'folder' ? 'local' : 'wallhaven';
+    if (intent.kind === 'review') {
+      reviewSource(intent.providerID, intent.id, true);
+      return;
+    }
+    const { kind } = intent;
+    if (kind === 'external' || kind === 'omarchy') {
+      addSource(kind, intent.providerID);
+      return;
+    }
     if (view?.kind === kind) {
       focus.current = [kind === 'local' ? 'folder-editor-title' : 'search-query'];
       return;
     }
     leave(() => {
-      if (intent === 'folder') void chooseFolder();
+      if (kind === 'local') void chooseFolder();
       else select({ kind }, 'search-query');
     });
   });
@@ -329,10 +344,27 @@ export function SourcesScreen() {
     operation.current = false;
   }
 
-  function reviewSource(kind: string, id: string) {
+  function reviewSource(kind: string, id: string, rules = false) {
     const source = sources.find((item) => sourceProvider(item) === kind && item.input.id === id);
     if (!source) {
       setNotice('Reload settings to review this source.');
+      return;
+    }
+    if (rules) {
+      const target =
+        source.kind === 'local'
+          ? 'folder-filter-rule-mode'
+          : source.kind === 'wallhaven'
+            ? 'search-image-rules'
+            : source.kind === 'omarchy'
+              ? 'theme-rule-mode'
+              : 'provider-rule-rule-mode';
+      if (sourceKey(source) === openedKey) restoreFocus([target, rowID(openedKey)]);
+      else
+        leave(() => {
+          openEditor(source);
+          focus.current.unshift(target);
+        });
       return;
     }
     if (sourceKey(source) === openedKey) restoreFocus([rowID(openedKey)]);
@@ -433,9 +465,7 @@ export function SourcesScreen() {
         <AddSourceMenu
           disabled={!mutable || ui.page !== 'providers'}
           onChoose={addSource}
-          canAddOmarchy={Boolean(
-            ui.liveConfiguration?.omarchy_theme_available && !config?.omarchy_theme,
-          )}
+          canAddOmarchy={canAddOmarchy}
           external={descriptions}
         />
       </div>
@@ -495,7 +525,12 @@ export function SourcesScreen() {
         {!shown.length && config && (
           <p className="source-empty">
             {!sources.length
-              ? 'No saved sources. Add a folder or a Wallhaven search.'
+              ? `No saved sources. Choose Add source for ${sourceChoices(
+                  canAddOmarchy,
+                  descriptions,
+                )
+                  .map((choice) => choice.label)
+                  .join(', ')}.`
               : 'No sources match this search and filter.'}
           </p>
         )}

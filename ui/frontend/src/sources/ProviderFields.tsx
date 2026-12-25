@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { useId, useState, useRef } from 'react';
 import type { ReactNode } from 'react';
 import { Button, Field, Notice, NumberInput, Select, TextInput } from '../components/ui';
 import { fieldVisible } from './providerManifest';
@@ -92,6 +92,7 @@ export function ProviderField({
   swatchTools,
 }: Props) {
   const fallbackID = useId();
+  const suppressSuggestions = useRef(false);
   const [notice, setNotice] = useState('');
   const [custom, setCustom] = useState(field.options?.[0]?.value || '#000000');
   const controlID = id || fallbackID;
@@ -179,6 +180,7 @@ export function ProviderField({
             suggestOnEmpty={typeof suggest === 'function'}
             onAdd={add}
             draftEntry={draftEntry}
+            suppressSuggestions={suppressSuggestions}
           />
           {field.help && (
             <p className="subtext" id={`${controlID}-help`}>
@@ -192,7 +194,18 @@ export function ProviderField({
                   <span className="provider-chip-label">{item}</span>
                   <Button
                     aria-label={`Remove ${item}`}
-                    onClick={() => onChange(toggleValue(values, item))}
+                    onClick={(event) => {
+                      const next = event.currentTarget
+                        .closest('.search-chip')
+                        ?.nextElementSibling?.querySelector('button');
+                      if (next) next.focus({ preventScroll: true });
+                      else {
+                        suppressSuggestions.current = true;
+                        document.getElementById(controlID)?.focus({ preventScroll: true });
+                        suppressSuggestions.current = false;
+                      }
+                      onChange(toggleValue(values, item));
+                    }}
                   >
                     ×
                   </Button>

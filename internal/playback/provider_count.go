@@ -2,9 +2,11 @@ package playback
 
 import (
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/vadim82/panora/internal/source"
@@ -20,10 +22,10 @@ type ProviderCountRequest struct {
 }
 
 type ProviderCount struct {
-	Samples  []source.SearchSample `json:"samples,omitempty"`
-	Count    int                   `json:"count"`
-	Unknown  int                   `json:"unknown"`
-	Complete bool                  `json:"complete"`
+	SampleToken string `json:"sample_token,omitempty"`
+	Count       int    `json:"count"`
+	Unknown     int    `json:"unknown"`
+	Complete    bool   `json:"complete"`
 }
 
 // CountProviderMatches explicitly queries draft metadata. Unlike playback
@@ -36,7 +38,7 @@ func (s *Service) countProviderMatches(ctx context.Context, req ProviderCountReq
 	if !source.ValidExternalID(req.ProviderID) {
 		return ProviderCount{}, &Error{Code: "invalid_request", Message: "choose an installed provider"}
 	}
-	operation, cancel := context.WithTimeout(ctx, budget+4*time.Second)
+	operation, cancel := context.WithCancel(ctx)
 	defer cancel()
 	stop := context.AfterFunc(s.ctx, cancel)
 	defer stop()
@@ -65,7 +67,7 @@ func (s *Service) countProviderMatches(ctx context.Context, req ProviderCountReq
 	var result ProviderCount
 	thumbnailer, ok := provider.(source.Thumbnailer)
 	wantSamples := ok && slices.Contains(description.Operations, "thumbnails")
-	var samples []source.Candidate
+	var samples []draftSample
 	for pageIndex := range maxProviderCountPages {
 		page, err := provider.Discover(ctx, query)
 		// Keep completed pages on our own scan deadline only. The caller
@@ -87,7 +89,7 @@ func (s *Service) countProviderMatches(ctx context.Context, req ProviderCountReq
 			} else if rules.matches(ImageInfo{Width: d.Width, Height: d.Height}, ratio) {
 				result.Count++
 				if wantSamples && len(samples) < source.MaxThumbnails {
-					samples = append(samples, candidate)
+					samples = append(samples, newDraftSample(candidate))
 				}
 			}
 		}
@@ -102,36 +104,90 @@ func (s *Service) countProviderMatches(ctx context.Context, req ProviderCountReq
 		query.Cursor = page.NextCursor
 	}
 	if len(samples) > 0 && operation.Err() == nil {
-		result.Samples = providerSamples(operation, thumbnailer, samples)
+		result.SampleToken = s.draftSamples.offer(thumbnailer, samples)
 	}
 	return result, nil
 }
 
-// Thumbnail failures leave the metadata count intact. Empty entries preserve
-// the positions of later successes in the provider's batch response.
-func providerSamples(ctx context.Context, provider source.Thumbnailer, candidates []source.Candidate) []source.SearchSample {
+// A count authorizes one short-lived preview batch. Keep only the minimum
+// metadata needed for display, never a client-supplied list of arbitrary IDs.
+type draftSample struct {
+	id     string
+	sample source.SearchSample
+}
+
+func newDraftSample(c source.Candidate) draftSample {
+	sample := source.SearchSample{Width: c.Dimensions.Width, Height: c.Dimensions.Height}
+	if c.Attribution != nil {
+		title := strings.TrimSpace(c.Attribution.Title)
+		sample.Title = strings.ToValidUTF8(title[:min(len(title), 256)], "")
+	}
+	return draftSample{id: c.ID, sample: sample}
+}
+
+type draftBatch struct {
+	token    string
+	expires  time.Time
+	provider source.Thumbnailer
+	items    []draftSample
+}
+
+type draftSampleQueue struct {
+	mu      sync.Mutex
+	batches [8]draftBatch
+	next    int
+	worker  sync.Mutex
+}
+
+func (q *draftSampleQueue) offer(provider source.Thumbnailer, items []draftSample) string {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	token := rand.Text()
+	q.batches[q.next] = draftBatch{token: token, expires: time.Now().Add(15 * time.Second), provider: provider, items: items}
+	q.next = (q.next + 1) % len(q.batches)
+	return token
+}
+
+func (q *draftSampleQueue) take(token string) draftBatch {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	for i, b := range q.batches {
+		if token != "" && b.token == token {
+			q.batches[i] = draftBatch{}
+			return b
+		}
+	}
+	return draftBatch{}
+}
+
+// ProviderSamples is optional. Drop overlapping batches rather than queue
+// obsolete work or claim both provider subprocess slots for thumbnails.
+func (s *Service) ProviderSamples(ctx context.Context, token string) []source.SearchSample {
+	q := &s.draftSamples
+	b := q.take(token)
+	if !time.Now().Before(b.expires) || ctx.Err() != nil || s.ctx.Err() != nil || !q.worker.TryLock() {
+		return nil
+	}
+	defer q.worker.Unlock()
 	ctx, cancel := context.WithTimeout(ctx, 4*time.Second)
 	defer cancel()
-	ids := make([]string, len(candidates))
-	for i, c := range candidates {
-		ids[i] = c.ID
+	stop := context.AfterFunc(s.ctx, cancel)
+	defer stop()
+	ids := make([]string, len(b.items))
+	for i, c := range b.items {
+		ids[i] = c.id
 	}
-	images, err := provider.Thumbnails(ctx, ids)
-	if err != nil || len(images) != len(candidates) {
+	images, err := b.provider.Thumbnails(ctx, ids)
+	if err != nil || ctx.Err() != nil || len(images) != len(b.items) {
 		return nil
 	}
 	var samples []source.SearchSample
 	for i, image := range images {
-		if image == "" {
-			continue
+		if image != "" {
+			sample := b.items[i].sample
+			sample.Thumbnail = image
+			samples = append(samples, sample)
 		}
-		c := candidates[i]
-		sample := source.SearchSample{Width: c.Dimensions.Width, Height: c.Dimensions.Height, Thumbnail: image}
-		if c.Attribution != nil {
-			title := strings.TrimSpace(c.Attribution.Title)
-			sample.Title = strings.ToValidUTF8(title[:min(len(title), 256)], "")
-		}
-		samples = append(samples, sample)
 	}
 	return samples
 }

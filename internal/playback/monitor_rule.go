@@ -79,12 +79,28 @@ func ResolveRatioRule(rule *RatioRule, capabilities desktop.Capabilities) (*Rati
 	return resolved, result
 }
 
+// A selection or refill is sequential. Its child attempts share only a
+// successful probe. Dispatch uses the original, uncached preparation context.
+type geometrySnapshot struct {
+	backend      string
+	capabilities *desktop.Capabilities
+}
+type geometryKey struct{}
+
+func withGeometrySnapshot(ctx context.Context) context.Context {
+	return context.WithValue(ctx, geometryKey{}, new(geometrySnapshot))
+}
+
 func (s *Service) resolveRatioRule(ctx context.Context, rule *RatioRule, backend string) (*RatioRule, RuleResolution) {
 	if rule == nil || !rule.monitor {
 		return ResolveRatioRule(rule, desktop.Capabilities{})
 	}
 	if s.request.InspectCapabilities == nil {
 		return rule, RuleResolution{State: "unsupported", Reason: "desktop_capabilities_unavailable"}
+	}
+	snapshot, _ := ctx.Value(geometryKey{}).(*geometrySnapshot)
+	if snapshot != nil && snapshot.capabilities != nil && snapshot.backend == backend && ctx.Err() == nil {
+		return ResolveRatioRule(rule, *snapshot.capabilities)
 	}
 	operation, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
@@ -94,7 +110,12 @@ func (s *Service) resolveRatioRule(ctx context.Context, rule *RatioRule, backend
 	if err != nil || operation.Err() != nil {
 		return rule, RuleResolution{State: "unavailable", Reason: "monitor_geometry_query_failed"}
 	}
-	return ResolveRatioRule(rule, capabilities)
+	resolved, result := ResolveRatioRule(rule, capabilities)
+	if snapshot != nil && result.State == "resolved" {
+		snapshot.backend = backend
+		snapshot.capabilities = &capabilities
+	}
+	return resolved, result
 }
 
 func unresolvedRuleError(resolution RuleResolution) *Error {

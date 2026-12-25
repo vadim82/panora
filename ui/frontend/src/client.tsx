@@ -85,6 +85,7 @@ export function createClient() {
     serviceBusy = false,
     settingsGeometryPending = false,
     reloadedBeforeObservation = false;
+  let lastSnapshotJSON: string | undefined;
   let lastStatusInstance: string | undefined;
   let loadedRuntimeRevision: number | undefined;
   let refreshInFlight: {
@@ -94,7 +95,12 @@ export function createClient() {
   const listeners = new Set<() => void>();
   const getState = () => state;
   function update(patch: Partial<ClientState> = {}) {
-    state = { ...state, ...patch, busy: foreground || serviceBusy };
+    const next = { ...state, ...patch, busy: foreground || serviceBusy };
+    if (
+      (Object.keys(next) as (keyof ClientState)[]).every((key) => Object.is(state[key], next[key]))
+    )
+      return;
+    state = next;
     for (const listener of listeners) listener();
   }
   function adopt(configuration: Configuration) {
@@ -124,7 +130,11 @@ export function createClient() {
     ) {
       result = { ...result, current: previous?.current };
     }
-    update({ snapshot: result, connected: result.connected });
+    // The bridge produces fresh JSON objects even for identical background reads.
+    const serialized = JSON.stringify(result);
+    if (lastSnapshotJSON === serialized) return;
+    lastSnapshotJSON = serialized;
+    update({ snapshot: { ...result }, connected: result.connected });
   }
   function refresh({ background = false } = {}, reload = false): Promise<Snapshot | null> {
     if (refreshInFlight) return refreshInFlight.complete;
@@ -184,7 +194,8 @@ export function createClient() {
         if (configuration) {
           loadedRuntimeRevision = runtimeRevision;
           if (reload || !state.configuration) adopt(configuration);
-          else update({ liveConfiguration: configuration });
+          else if (JSON.stringify(state.liveConfiguration) !== JSON.stringify(configuration))
+            update({ liveConfiguration: configuration });
           if (reload) {
             // The file can be repaired before discovery publishes the change.
             reloadedBeforeObservation = invalid;
@@ -361,7 +372,7 @@ export function createClient() {
       }
       if (result.code === 'busy' && !result.status) {
         const latest = { ...state.snapshot!, error: result.error, code: result.code };
-        update({ snapshot: latest });
+        accept(latest);
         return latest;
       }
       update({ uncertain: !result.connected });

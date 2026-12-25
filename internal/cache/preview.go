@@ -154,6 +154,15 @@ func (c *Cache) preview(ctx context.Context, known Result, edge int) (Preview, e
 	if err != nil {
 		return Preview{}, previewReadError(ctx, err)
 	}
+	preview, err := stillPreview(ctx, original, edge)
+	if err != nil {
+		return Preview{}, err
+	}
+	c.previews.remember(key, preview)
+	return clonePreview(preview), nil
+}
+
+func stillPreview(ctx context.Context, original image.Image, edge int) (Preview, error) {
 	thumbnail := resizeThumbnail(original, edge)
 	output := &previewWriter{ctx: ctx}
 	if err := png.Encode(output, thumbnail); err != nil {
@@ -162,9 +171,7 @@ func (c *Cache) preview(ctx context.Context, known Result, edge int) (Preview, e
 	if err := ctx.Err(); err != nil {
 		return Preview{}, err
 	}
-	preview := Preview{Width: thumbnail.Bounds().Dx(), Height: thumbnail.Bounds().Dy(), Data: output.Bytes()}
-	c.previews.remember(key, clonePreview(preview))
-	return preview, nil
+	return Preview{Width: thumbnail.Bounds().Dx(), Height: thumbnail.Bounds().Dy(), Data: output.Bytes()}, nil
 }
 
 func clonePreview(preview Preview) Preview {

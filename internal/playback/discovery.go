@@ -378,6 +378,14 @@ func (s *Service) refreshInputCounts(ctx context.Context, p ProviderConfig, inpu
 	if provider == nil {
 		return counts, fmt.Errorf("provider unavailable")
 	}
+	if client, ok := provider.(*source.Client); ok && p.ID == "local" {
+		session, closeScan, err := client.StartLocalScan(ctx)
+		if err != nil {
+			return counts, err
+		}
+		defer closeScan()
+		provider = session
+	}
 	key := catalog.RetryKey{ProviderID: p.ID, InputID: input.id, Revision: input.revision, Scope: "discovery"}
 	provider = retryProvider{Provider: provider, before: func() error { return s.checkRetry(key, "provider_metadata") }}
 	if input.rules != nil {

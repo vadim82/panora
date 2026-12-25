@@ -1,6 +1,6 @@
 import { Button, FormActions } from '../components/ui';
 import { imageLabel } from '../imageLabel';
-import { providerLabel } from '../sources/SourceHealth';
+import { desktopIssue, providerLabel } from '../sources/SourceHealth';
 import type { Exclusion, HistoryEntry } from '../types';
 
 export type Thumbnail = { src: string } | 'busy' | null;
@@ -113,7 +113,11 @@ export function HistoryCard({
     why === 'outside_enabled_inputs' ||
     why === 'original_unavailable' ||
     why === 'outside_active_theme';
-  const reviewLabel = sourceIssue ? 'Review sources' : 'Review image settings';
+  const reviewLabel = sourceIssue
+    ? 'Review sources'
+    : desktopIssue(why)
+      ? 'Review desktop settings'
+      : 'Review image settings';
 
   return (
     <li data-history-id={entry.id} className="history-card" aria-labelledby={`${id}-title`}>

@@ -719,6 +719,7 @@ export function ImageSettings() {
               </Button>
               <Button
                 type="button"
+                id="enable-image-filters"
                 className={'selection-choice ' + (filtersEnabled ? 'primary' : 'outline')}
                 aria-pressed={filtersEnabled}
                 onClick={() => {
@@ -897,6 +898,7 @@ export function ImageSettings() {
             >
               Preview matches
             </Button>
+            {(preview || previewError) && <MatchPreview preview={preview} error={previewError} />}
           </div>
 
           <div className="settings-subsection">
@@ -1044,7 +1046,7 @@ export function ImageSettings() {
       <Notice id="rules-notice" hidden={!image.notice}>
         {image.notice}
       </Notice>
-      {(preview || previewError) && <MatchPreview preview={preview} error={previewError} />}
+
       {differences.length > 0 && current && (
         <details id="preference-differences">
           <summary>Settings in use</summary>
@@ -1101,8 +1103,10 @@ function MatchPreview({ preview, error }: { preview: RulePreview | null; error: 
       ) : (
         <>
           <p>
-            {preview.matched} of {preview.inspected} inspected images match. {preview.unknown} not
-            yet verified.{!preview.complete && ' This is a partial check; more images may remain.'}
+            Local files and downloaded images only. {preview.matched} of{' '}
+            {preview.matched + preview.rejected} inspected images match. {preview.rejected}{' '}
+            rejected. {preview.unknown} unchecked.
+            {!preview.complete && ' This is a partial check. More images may remain.'}
           </p>
           {!preview.matched && (
             <p>
@@ -1115,13 +1119,14 @@ function MatchPreview({ preview, error }: { preview: RulePreview | null; error: 
                     : 'No inspected images match these filters. Try lowering the minimum dimensions or choosing Any ratio, then preview again.'}
             </p>
           )}
+          <p>For catalog matches, open a supported source in Sources and choose Check results.</p>
           <details>
             <summary>Check details</summary>
             <p>
-              {preview.rejected} rejected. Enabled inputs only, up to {preview.limit} records per
-              check. {preview.reasons.unknown_remote || 0} remote images need bytes before matching
-              can be verified. Local files are checked by image headers; cached images use validated
-              bytes. Online discovery continues.{' '}
+              Enabled inputs only, up to {preview.limit} records per check.{' '}
+              {preview.reasons.unknown_remote || 0} remote images need bytes before matching can be
+              verified. Local files are checked by image headers; cached images use validated bytes.
+              Online discovery continues.{' '}
               {preview.exclusions_applied
                 ? 'Exclusions are included in this count.'
                 : 'Exclusions are not included in this count.'}{' '}

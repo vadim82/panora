@@ -134,6 +134,8 @@ export function installBridge() {
     CheckWallhaven: vi.fn(async () => ({ samples: [] })),
     AlphaCoders: vi.fn(async () => ({ connected: false })),
     OpenAlphaCodersPage: vi.fn(async () => ({ opened: false })),
+    ProviderSamples: vi.fn(async () => ({ samples: [] })),
+    CancelProviderCount: vi.fn(async () => true),
     CountProviderMatches: vi.fn(async () => ({ version: 1, count: 0, unknown: 0, complete: true })),
     SuggestProviderInput: vi.fn(async () => ({ values: [] })),
     RemoveSearch: vi.fn(async () => ({ configuration: structuredClone(configuration) })),
