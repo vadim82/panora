@@ -51,14 +51,14 @@ func (s *Service) History(ctx context.Context, before string, limit int) (Histor
 	if limit < 1 || limit > MaxHistoryPageSize || before != "" && !ValidHistoryReference(before) {
 		return HistoryPage{}, &Error{Code: "invalid_request", Message: "history limit must be 1 through 10 and before must be a retained history ID"}
 	}
-	if !s.actionMu.TryLock() {
+	if !s.actionMu.snapshot.TryLock() {
 		return HistoryPage{}, &Error{Code: "busy", Message: "another playback operation is running; try again after it finishes"}
 	}
 	state := s.state
 	state.History = slices.Clone(state.History)
 	exclusions := s.exclusions
 	key := s.currentLookaheadKey(nil)
-	s.actionMu.Unlock()
+	s.actionMu.snapshot.Unlock()
 
 	if ctx.Err() != nil || s.ctx.Err() != nil {
 		return HistoryPage{}, &Error{Code: "canceled", Message: "history request canceled or service stopping"}
@@ -151,10 +151,10 @@ func (s *Service) History(ctx context.Context, before string, limit int) (Histor
 	if ctx.Err() != nil || s.ctx.Err() != nil {
 		return HistoryPage{}, &Error{Code: "canceled", Message: "history request canceled or service stopping"}
 	}
-	if !s.actionMu.TryLock() {
+	if !s.actionMu.snapshot.TryLock() {
 		return HistoryPage{}, &Error{Code: "busy", Message: "playback changed; retry history"}
 	}
-	defer s.actionMu.Unlock()
+	defer s.actionMu.snapshot.Unlock()
 	if key != s.currentLookaheadKey(nil) || !slices.Equal(saved, latest) || !slices.Equal(state.History, s.state.History) {
 		return HistoryPage{}, &Error{Code: "busy", Message: "playback changed; retry history"}
 	}

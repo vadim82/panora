@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"path/filepath"
+	"runtime"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -148,4 +149,33 @@ func TestPreviousSharesGeometryAcrossSkippedHistory(t *testing.T) {
 	if probes != 1 || len(s.warnings) != 9 {
 		t.Fatalf("got %d probes, %d warnings", probes, len(s.warnings))
 	}
+}
+
+func TestActionAdmissionDuringSnapshot(t *testing.T) {
+
+	var lock actionLock
+	lock.snapshot.Lock()
+	acquired := make(chan bool, 1)
+	go func() { acquired <- lock.TryLock() }()
+	deadline := time.Now().Add(2 * time.Second)
+	for lock.mutation.TryLock() {
+		lock.mutation.Unlock()
+		if time.Now().After(deadline) {
+			t.Fatal("mutation did not request access")
+		}
+		runtime.Gosched()
+	}
+	select {
+	case <-acquired:
+		t.Fatal("snapshot must defer admission briefly")
+	default:
+	}
+	lock.snapshot.Unlock()
+	if !<-acquired {
+		t.Fatal("publication was mistaken for a mutation")
+	}
+	if lock.TryLock() {
+		t.Fatal("accepted competing mutation")
+	}
+	lock.Unlock()
 }
