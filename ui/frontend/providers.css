@@ -827,6 +827,7 @@
 
 @media (max-width: 760px) {
   .search-editor .search-editor-footer {
+    position: static;
     display: contents;
   }
   .search-editor .search-sort {
