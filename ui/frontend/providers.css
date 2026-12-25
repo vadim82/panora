@@ -843,6 +843,9 @@
   }
 }
 @media (max-width: 340px) {
+  .search-editor .search-disclosure-trigger {
+    flex-wrap: wrap;
+  }
   :is(.manifest-source-editor, .search-editor) .form-actions {
     flex-wrap: nowrap;
   }
