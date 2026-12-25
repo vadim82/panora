@@ -17,6 +17,12 @@ and cache behavior.
 
 Silent local MP4s use Omarchy's native video placement and loop policy. The
 still-image Fit and upscale settings do not apply to videos.
+When switching between two videos, Panora asks a ready OWE renderer to
+switch directly and updates the shell's selected background under the
+Omarchy theme lock. This avoids leaving a frozen frame over the new video.
+The normal setter handles stills, theme intros and direct CLI debug sets.
+After dispatch, a missing acknowledgement from either OWE or the shell
+leaves the change unconfirmed without retrying it.
 
 Panora pauses its active video when visible window rectangles cover at least
 85% of each powered display. Overlapping windows count once. Panora resumes
