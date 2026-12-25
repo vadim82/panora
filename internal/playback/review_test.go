@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"path/filepath"
-	"runtime"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -152,23 +151,21 @@ func TestPreviousSharesGeometryAcrossSkippedHistory(t *testing.T) {
 }
 
 func TestActionAdmissionDuringSnapshot(t *testing.T) {
-
 	var lock actionLock
 	lock.snapshot.Lock()
 	acquired := make(chan bool, 1)
-	go func() { acquired <- lock.TryLock() }()
-	deadline := time.Now().Add(2 * time.Second)
-	for lock.mutation.TryLock() {
-		lock.mutation.Unlock()
-		if time.Now().After(deadline) {
-			t.Fatal("mutation did not request access")
-		}
-		runtime.Gosched()
-	}
+	// Probing mutation with TryLock here could itself deny the worker
+	// admission. Keep the snapshot held briefly without touching mutation.
+	started := make(chan struct{})
+	go func() {
+		close(started)
+		acquired <- lock.TryLock()
+	}()
+	<-started
 	select {
 	case <-acquired:
 		t.Fatal("snapshot must defer admission briefly")
-	default:
+	case <-time.After(time.Millisecond):
 	}
 	lock.snapshot.Unlock()
 	if !<-acquired {
