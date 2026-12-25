@@ -91,7 +91,9 @@ function AppContent() {
       const footer = actions.closest('.search-editor-footer');
       const bar = footer && getComputedStyle(footer).position === 'sticky' ? footer : actions;
       if (!(bar.compareDocumentPosition(target) & Node.DOCUMENT_POSITION_PRECEDING)) return;
-      const overlap = bounds.bottom + 6 - bar.getBoundingClientRect().top;
+      // The bar may still be below the viewport as the editor scrolls into view.
+      const { top, height } = bar.getBoundingClientRect();
+      const overlap = bounds.bottom + 6 - Math.min(top, window.innerHeight - height);
       const room = bounds.top - headerBottom - 6;
       if (overlap > 0 && room > 0) window.scrollBy(0, Math.min(overlap, room));
     });
