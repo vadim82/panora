@@ -14,7 +14,7 @@ import (
 	"github.com/vadim82/panora/internal/source"
 )
 
-func openTestService(t *testing.T, request Request, resolve Resolver, interval time.Duration, paused bool) *Service {
+func openTestService(t testing.TB, request Request, resolve Resolver, interval time.Duration, paused bool) *Service {
 	t.Helper()
 	s, err := OpenService(t.Context(), ServiceOptions{
 		Request: request, Backend: "fake", Paused: paused,
@@ -27,7 +27,7 @@ func openTestService(t *testing.T, request Request, resolve Resolver, interval t
 	return s
 }
 
-func writeNextConfig(t *testing.T, root string) string {
+func writeNextConfig(t testing.TB, root string) string {
 	t.Helper()
 	config := Config{Version: 1, Providers: []ProviderConfig{{ID: "local", Enabled: true, Folders: []FolderConfig{{ID: "home", Path: root}}}}}
 	config.Desktop = DesktopConfig{Backend: "auto", Fit: "auto"}
@@ -98,7 +98,7 @@ func discoverMetadata(ctx context.Context, store *catalog.Store, provider source
 }
 
 // refreshForTest prepares a catalog without coupling discovery to Action.
-func refreshForTest(t *testing.T, s *Service) {
+func refreshForTest(t testing.TB, s *Service) {
 	t.Helper()
 	config, _, err := LoadConfig(s.request.ConfigPath)
 	if err != nil {

@@ -11,7 +11,7 @@ import (
 	"testing"
 )
 
-func writeScanImage(t *testing.T, path string, width, height int) {
+func writeScanImage(t testing.TB, path string, width, height int) {
 	t.Helper()
 	if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
 		t.Fatal(err)
