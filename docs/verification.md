@@ -138,6 +138,42 @@ three seconds with the displays on, zero while off, and 44 after they turned
 back on. The decoder process, accepted clip, History, and rotation deadline
 survived the cycle.
 
+### Black virtual display after S3
+
+[Issue #273](https://github.com/vadim82/panora/issues/273) reproduced with
+Panora purged. The failure lies between the compositor capture and QEMU’s
+virtual display. These trials do not identify a particular driver fault.
+
+Two fresh writable overlays of the same Ubuntu 26.04.1 base ran GNOME Shell
+50.1 on Wayland, kernel 7.0.0-44-generic, QEMU 10.2.1 with KVM, q35, four
+vCPUs, 6 GiB RAM and one 1280 × 800 VirtIO VGA output without VirGL. Both
+purged the old package, set both wallpaper URIs to a synthetic PNG and left
+the same Welcome window open. Only the second installed the SHA-256-checked
+.deb from `1ad4eb34f1943234669b05d90fb0ea3bb646bbfb`
+(`3328c16fe7b7ab6a358def6b82a1e5498050b4214c17080904ef4beb32736020`),
+started the service on two local PNGs and paused rotation.
+
+For each overlay, capture QMP `screendump` and GNOME Shift+Print before
+sleep. From **inside the disposable guest** request suspend with deep sleep
+selected. Confirm QMP `query-status` reports suspended before
+`system_wakeup`. Verify S3 entry and exit in the guest kernel journal,
+unlock the Wayland session, confirm `LockedHint=no` and repeat both captures.
+
+| Trial | GNOME screenshot RGB at (80, 320), before → after | QEMU capture, before → after |
+| --- | --- | --- |
+| Package absent, no service PID | (41, 103, 209) → same | Desktop → black except 684 gray pixels |
+| Installed, service PID 3983 | (41, 103, 210) → same | Desktop → identical black frame |
+| Manual Next after wake | (41, 103, 210) → (41, 103, 209) | Same black frame |
+
+In both trials the Shell PID persisted, DRM reported connected and enabled,
+and Mutter PowerSaveMode reported 0. Panora retained its instance, selected
+entry, pause and History (length 2, cursor 1). Next changed the saved URI
+and advanced History to length 3, cursor 2. The three affected QMP files
+were byte-identical. Changing Mutter power mode in the control timed out.
+No in-session scanout recovery was established. A fresh boot produced visible
+output. Both overlays and their sockets were discarded. This is a virtual
+display coverage limit, separate from [physical wake](https://github.com/vadim82/panora/issues/191).
+
 ### GNOME display matching and video profiles
 
 In an Ubuntu Desktop 26.04.1 KVM guest with GNOME Shell 50.1 and FFmpeg 8.0.1,
