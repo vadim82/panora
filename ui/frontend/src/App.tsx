@@ -81,7 +81,19 @@ function AppContent() {
       const bounds = target.getBoundingClientRect();
       if (bounds.top < headerBottom && bounds.bottom > 0) {
         window.scrollBy(0, bounds.top - headerBottom - 6);
+        return;
       }
+      // WebKit can tab underneath sticky actions even with scroll margins at high zoom.
+      const editor = target.closest('.manifest-source-editor, .search-editor');
+      if (!editor) return;
+      const actions = editor.querySelector('form > .form-actions, .search-editor-actions');
+      if (!actions) return;
+      const footer = actions.closest('.search-editor-footer');
+      const bar = footer && getComputedStyle(footer).position === 'sticky' ? footer : actions;
+      if (!(bar.compareDocumentPosition(target) & Node.DOCUMENT_POSITION_PRECEDING)) return;
+      const overlap = bounds.bottom + 6 - bar.getBoundingClientRect().top;
+      const room = bounds.top - headerBottom - 6;
+      if (overlap > 0 && room > 0) window.scrollBy(0, Math.min(overlap, room));
     });
   }
   async function recover() {
