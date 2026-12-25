@@ -250,6 +250,11 @@ guest. The process output showed the GTK main loop through Wails. The guest
 had no core dump. The service and current wallpaper persisted. The recording
 uses typed input.
 
+### Playback memory
+
+See the [memory measurements](memory.md) for the synthetic rotation,
+History, preview, eviction and idle workload and its scope.
+
 ### Fit encoding comparison
 
 Five fresh renders per case on virtual displays at 5120 × 1440 and 1600 × 900
