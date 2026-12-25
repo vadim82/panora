@@ -21,6 +21,7 @@ export function SuggestionInput({
   onAdd,
   draftEntry,
   approvedOnly,
+  suppressSuggestions,
 }: {
   id?: string;
   label: string;
@@ -34,6 +35,7 @@ export function SuggestionInput({
   draftEntry?: DraftEntry;
   onAdd(value: string): boolean;
   approvedOnly?: boolean;
+  suppressSuggestions?: { current: boolean };
 }) {
   const listID = useId();
   const [localEntry, setLocalEntry] = useState('');
@@ -130,7 +132,7 @@ export function SuggestionInput({
           aria-expanded={suggest ? expanded : undefined}
           aria-controls={suggest ? listID : undefined}
           aria-activedescendant={expanded && active >= 0 ? `${listID}-${active}` : undefined}
-          onFocus={() => setSuggesting(true)}
+          onFocus={() => setSuggesting(!suppressSuggestions?.current)}
           onClick={() => {
             if (suggestOnEmpty && !prefix) setSuggesting(true);
           }}

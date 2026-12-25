@@ -144,7 +144,12 @@ func ensureImage(ctx context.Context, tx *sql.Tx, provider, input, revision, sco
 	// Retain optional attribution for this membership without merging the opaque
 	// provider reference, whose object fields may have changed meaning.
 	var priorJSON string
-	priorErr := tx.QueryRowContext(ctx, `SELECT candidate_json FROM input_images m JOIN images i ON i.id=m.image_id WHERE m.provider_id=? AND m.input_id=? AND m.settings_revision=? AND i.identity_scope=? AND i.provider_image_id=?`, provider, input, revision, scope, c.ID).Scan(&priorJSON)
+	// Join the complete foreign key so SQLite can seek by image identity
+	// before checking the membership, even on the first scan of a large input.
+	priorErr := tx.QueryRowContext(ctx, `SELECT m.candidate_json FROM input_images m
+	JOIN images i ON i.id=m.image_id AND i.provider_id=m.provider_id
+	WHERE m.provider_id=? AND m.input_id=? AND m.settings_revision=?
+	AND i.identity_scope=? AND i.provider_image_id=?`, provider, input, revision, scope, c.ID).Scan(&priorJSON)
 	if priorErr == nil {
 		var prior source.Candidate
 		if err := json.Unmarshal([]byte(priorJSON), &prior); err != nil {
@@ -192,8 +197,29 @@ var ErrCandidateLimit = errors.New("catalog candidate limit exceeded")
 
 // Candidates rejects an oversized input instead of returning a biased prefix.
 func (s *Store) Candidates(ctx context.Context, provider, input, revision string, limit int) ([]Candidate, error) {
+	return s.readPool(ctx, provider, input, revision, limit, false)
+}
+
+// SelectionPool defers origin metadata to LookupCandidate. Folder selection
+// still needs the entire path for containment, depth and media checks.
+func (s *Store) SelectionPool(ctx context.Context, provider, input, revision string, limit int) ([]Candidate, error) {
+	return s.readPool(ctx, provider, input, revision, limit, provider != "local")
+}
+
+func (s *Store) readPool(ctx context.Context, provider, input, revision string, limit int, compact bool) ([]Candidate, error) {
 	if limit < 0 {
 		return nil, ErrCandidateLimit
+	}
+
+	capacity := 0
+	if compact {
+		// The count only sizes the slice. The actual read independently guards
+		// against concurrent additions that could otherwise bias selection.
+		err := s.db.QueryRowContext(ctx, `SELECT count(*) FROM input_images WHERE provider_id=? AND input_id=? AND settings_revision=?`, provider, input, revision).Scan(&capacity)
+		if err != nil {
+			return nil, err
+		}
+		capacity = min(capacity, limit)
 	}
 	rows, err := s.db.QueryContext(ctx, `SELECT m.image_id,m.candidate_json,COALESCE(x.hash,''),COALESCE(v.width,CASE WHEN c.path GLOB '*.mp4' THEN 0 ELSE c.width END,0),
  COALESCE(v.height,CASE WHEN c.path GLOB '*.mp4' THEN 0 ELSE c.height END,0) FROM input_images m
@@ -208,20 +234,34 @@ func (s *Store) Candidates(ctx context.Context, provider, input, revision string
 		return nil, err
 	}
 	defer rows.Close()
-	out := []Candidate{}
+	out := make([]Candidate, 0, capacity)
 	for rows.Next() {
 		if len(out) == limit {
 			return nil, ErrCandidateLimit
 		}
-		c := Candidate{Identity: Identity{ProviderID: provider, InputID: input, Revision: revision}}
+		out = append(out, Candidate{Identity: Identity{ProviderID: provider, InputID: input, Revision: revision}})
+		c := &out[len(out)-1]
 		var encoded string
 		if err = rows.Scan(&c.Identity.ImageID, &encoded, &c.Hash, &c.DecodedDimensions.Width, &c.DecodedDimensions.Height); err != nil {
 			return nil, err
 		}
-		if err = json.Unmarshal([]byte(encoded), &c.Candidate); err != nil {
+		if compact {
+			var selected struct {
+				ID         string
+				Dimensions *source.Dimensions
+				Content    *struct{ Kind string }
+			}
+			if err = json.Unmarshal([]byte(encoded), &selected); err != nil {
+				return nil, err
+			}
+			c.Candidate.ID = selected.ID
+			c.Candidate.Dimensions = selected.Dimensions
+			if selected.Content != nil && selected.Content.Kind == "local" {
+				c.Candidate.Content = &source.Content{Kind: "local"}
+			}
+		} else if err = json.Unmarshal([]byte(encoded), &c.Candidate); err != nil {
 			return nil, err
 		}
-		out = append(out, c)
 	}
 	return out, rows.Err()
 }

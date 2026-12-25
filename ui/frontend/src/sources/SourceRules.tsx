@@ -479,12 +479,10 @@ export function SourceRules({
         </Field>
       )}
       {draft.rule_mode === 'inherit' ? (
-        !themeRules && (
-          <p className="subtext">
-            Keeps the shared rules from Settings. Other sources with their own filters are
-            unaffected.
-          </p>
-        )
+        <p className="subtext">
+          {sourceRuleSummary({}, inherited)}. Shared rules from Settings apply before counting
+          matches.
+        </p>
       ) : (
         <>
           <div className="rules-grid">

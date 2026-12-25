@@ -540,6 +540,9 @@ describe('image settings', () => {
     await user.click(screen.getByRole('button', { name: 'Preview matches' }));
     expect(await screen.findByText(/do not prove that your sources have no matches/)).toBeVisible();
     expect(screen.getByText(/This is a partial check/)).toBeVisible();
+    expect(document.getElementById('inspect-rules')?.nextElementSibling).toHaveTextContent(
+      '0 rejected. 8 unchecked.',
+    );
     expect(mock.UpdateConfiguration).not.toHaveBeenCalled();
   });
   it('discards an obsolete preview and clears stale display capabilities after failed recheck', async () => {

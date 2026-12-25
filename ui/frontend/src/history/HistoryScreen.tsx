@@ -255,7 +255,9 @@ export function HistoryScreen() {
       !canceled && navigationRef.current === navigation && revision.current === pageRevision;
     void (async () => {
       // Give every visible thumbnail a chance before retrying a busy cache.
-      const entries = recent.page?.entries || [];
+      const entries = [
+        ...new Map(recent.page?.entries.map((entry) => [entry.image_id, entry])).values(),
+      ];
       const pending = [...entries];
       for (const [index, entry] of pending.entries()) {
         if (index === entries.length) await new Promise((resolve) => setTimeout(resolve, 150));
@@ -416,7 +418,11 @@ export function HistoryScreen() {
           id="history-refresh"
           className="outline"
           disabled={blocked}
-          onClick={() => void load(mode, mode === 'recent' ? '' : 0, [])}
+          onClick={() => {
+            if (mode === 'recent' && !stale && !readFailure.current)
+              void load(mode, recent.cursor, recent.previous);
+            else void load(mode, mode === 'recent' ? '' : 0, []);
+          }}
         >
           Reload history
         </Button>
@@ -510,7 +516,7 @@ export function HistoryScreen() {
                     onOpen={(target) => void open(entry, target)}
                     onManageExcluded={() => setMode('excluded')}
                     onReviewSources={() => ui.navigate('providers')}
-                    onReviewRules={() => reviewImageRules(ui.navigate)}
+                    onReviewRules={() => reviewImageRules(ui, onboarding, entry)}
                   />
                 );
               })}

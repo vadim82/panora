@@ -91,8 +91,15 @@ func (*suggestFixture) CountProviderMatches(_ context.Context, req playback.Prov
 	if req.ProviderID != "fixture-images" || req.Revision != "current" || string(req.Settings) != `{"tags":["forest"]}` || req.Rules == nil || req.Rules.Ratio != "any" {
 		return playback.ProviderCount{}, &Error{Code: "invalid_request", Message: "unexpected count arguments"}
 	}
+	return playback.ProviderCount{Count: 123, Unknown: 2, Complete: true, SampleToken: "fixture-token"}, nil
+}
+
+func (*suggestFixture) ProviderSamples(_ context.Context, token string) []source.SearchSample {
+	if token != "fixture-token" {
+		return nil
+	}
 	sample := source.SearchSample{Title: "Forest", Width: 1920, Height: 1080, Thumbnail: "data:image/png;base64," + strings.Repeat("A", 2048)}
-	return playback.ProviderCount{Count: 123, Unknown: 2, Complete: true, Samples: []source.SearchSample{sample}}, nil
+	return []source.SearchSample{sample}
 }
 
 func TestProviderCountPrivateSocketRoundTrip(t *testing.T) {
@@ -100,8 +107,12 @@ func TestProviderCountPrivateSocketRoundTrip(t *testing.T) {
 	serveFixture(t, path, Handler(&suggestFixture{}))
 	req := playback.ProviderCountRequest{ProviderID: "fixture-images", Revision: "current", Settings: json.RawMessage(`{"tags":["forest"]}`), Rules: &playback.SourceImageRules{MinWidth: 1, MinHeight: 1, Ratio: "any"}}
 	result, err := CountProviderMatches(t.Context(), path, req)
-	if err != nil || result.Version != APIVersion || result.Count != 123 || result.Unknown != 2 || !result.Complete || len(result.Samples) != 1 || result.Samples[0].Title != "Forest" || len(result.Samples[0].Thumbnail) < 2048 {
+	if err != nil || result.Version != APIVersion || result.Count != 123 || result.Unknown != 2 || !result.Complete || result.SampleToken != "fixture-token" {
 		t.Fatalf("count %+v %v", result, err)
+	}
+	samples, err := ProviderSamples(t.Context(), path, result.SampleToken)
+	if err != nil || len(samples.Samples) != 1 || samples.Samples[0].Title != "Forest" || len(samples.Samples[0].Thumbnail) < 2048 {
+		t.Fatalf("samples %+v %v", samples, err)
 	}
 	for _, body := range []string{
 		`{"provider_id":"fixture-images","revision":"current","settings":{"tags":["forest"]},"image_rules":{"ratio":"any"},"name":"private"}`,

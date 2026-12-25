@@ -3,26 +3,35 @@ import { useLayoutEffect, useRef, useState } from 'react';
 type DraftKey = string | object;
 type Check<T> = { key: DraftKey; pending?: boolean; result?: T; error?: string };
 
-export function useDraftCheck<T>(key: DraftKey, load: () => Promise<T>) {
+export function useDraftCheck<T>(
+  key: DraftKey,
+  load: (signal: AbortSignal, publish: (result: NoInfer<T>) => void) => Promise<T>,
+) {
   const [check, setCheck] = useState<Check<T>>();
-  const generation = useRef(0);
+  const active = useRef<AbortController | null>(null);
   useLayoutEffect(
     () => () => {
-      generation.current++;
+      active.current?.abort();
     },
     [key],
   );
 
   async function inspect() {
-    const request = ++generation.current;
+    active.current?.abort();
+    const request = new AbortController();
+    active.current = request;
+    const publish = (result: T) => {
+      if (!request.signal.aborted) setCheck({ key, result });
+    };
     setCheck({ key, pending: true });
     try {
-      const result = await load();
-      if (generation.current === request) setCheck({ key, result });
+      publish(await load(request.signal, publish));
     } catch (err) {
-      if (generation.current === request) {
+      if (!request.signal.aborted) {
         setCheck({ key, error: err instanceof Error ? err.message : 'Could not check results.' });
       }
+    } finally {
+      if (active.current === request) active.current = null;
     }
   }
 

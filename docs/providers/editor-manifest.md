@@ -68,7 +68,8 @@ Include image dimensions so Panora can check the draft’s resolution and
 aspect ratio. Counts use distinct candidate IDs. Images without dimensions
 are reported separately. The service never calls `resolve` for a count.
 Advertise [`thumbnails`](protocol.md) to include up to six small previews
-from matching candidates.
+from matching candidates. The count appears first. Changing a filter,
+rechecking or closing the editor cancels unfinished work.
 
 ## Run two editor fixtures
 

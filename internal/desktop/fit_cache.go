@@ -36,7 +36,7 @@ func (r fitReader) Read(p []byte) (int, error) {
 	return r.r.Read(p)
 }
 
-func hashFitFile(ctx context.Context, f *os.File, limit int64) ([sha256.Size]byte, int64, error) {
+func hashFitFile(ctx context.Context, f io.Reader, limit int64) ([sha256.Size]byte, int64, error) {
 	hash := sha256.New()
 	size, err := io.Copy(hash, io.LimitReader(fitReader{ctx, f}, limit+1))
 	return [sha256.Size]byte(hash.Sum(nil)), size, err

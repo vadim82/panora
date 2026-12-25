@@ -2,6 +2,7 @@ import { Button, FormActions, Notice } from '../components/ui';
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import type { PropsWithChildren } from 'react';
 import { usePanora } from '../client';
+import { sourceChoices, type SourceChoice } from '../sources/AddSourceMenu';
 import type { ClientState } from '../client';
 
 const confirmedRejections = [
@@ -49,18 +50,21 @@ function isFreshSetup(state: ClientState) {
 }
 function warming(state: ClientState) {
   const status = state.snapshot?.status;
-  return Boolean(
-    status?.refreshing ||
-    status?.providers?.some(
-      (provider) =>
-        provider.enabled &&
-        provider.inputs.some((input) => input.state === 'pending' || input.state === 'refreshing'),
-    ),
+  const inputs =
+    status?.providers?.flatMap((provider) => (provider.enabled ? provider.inputs : [])) || [];
+  return (
+    !status?.current &&
+    !inputs.some((input) => input.state === 'ready') &&
+    Boolean(
+      status?.refreshing ||
+      inputs.some((input) => input.state === 'pending' || input.state === 'refreshing'),
+    )
   );
 }
+type SourceIntent = SourceChoice | { kind: 'review'; providerID: string; id: string };
 interface OnboardingState {
-  sourceIntent: 'folder' | 'search' | null;
-  openSource(kind: 'folder' | 'search'): void;
+  sourceIntent: SourceIntent | null;
+  openSource(intent: SourceIntent): void;
   consumeSourceIntent(): void;
   working: boolean;
   enrolling: boolean;
@@ -87,7 +91,7 @@ export function OnboardingProvider({ children }: PropsWithChildren) {
     [pending, setPending] = useState(false),
     [needsResume, setNeedsResume] = useState(false),
     [notice, setNotice] = useState(''),
-    [sourceIntent, setSourceIntent] = useState<'folder' | 'search' | null>(null);
+    [sourceIntent, setSourceIntent] = useState<SourceIntent | null>(null);
   const lock = useRef(false);
   const pageVisit = useRef(0);
   useEffect(() => {
@@ -254,7 +258,7 @@ export function OnboardingProvider({ children }: PropsWithChildren) {
         }
         if (performance.now() < until) await new Promise((resolve) => setTimeout(resolve, 200));
       } while (performance.now() < until && sameSource());
-      setNotice('Your folder was saved. Choose Start wallpapers once its check is ready.');
+      setNotice('Your folder was saved.');
     } finally {
       lock.current = false;
       setEnrolling(false);
@@ -311,16 +315,11 @@ export function OnboardingProvider({ children }: PropsWithChildren) {
       return;
     }
     if (!hasSources(fresh) || status.setup_required) {
-      setNotice('Add or enable a folder or Wallhaven search before starting.');
+      setNotice('Add or enable a source before starting.');
       return;
     }
     if (!status.current) {
-      if (warming(fresh)) {
-        setNotice(
-          'Panora is checking your sources. Your settings are saved; choose Start wallpapers once the check is ready.',
-        );
-        return;
-      }
+      if (warming(fresh)) return;
       setPending(true);
       const result = await ui.request('Action', ['next'], {
         mutation: true,
@@ -440,6 +439,11 @@ export function AddSources() {
     flow = useOnboarding();
   const disabled = ui.busy || ui.blocked || !ui.connected || !ui.configuration || flow.blocked;
   const fresh = isFreshSetup(ui);
+  const config = ui.liveConfiguration || ui.configuration;
+  const choices = sourceChoices(
+    Boolean(config?.omarchy_theme_available && !config.omarchy_theme),
+    config?.provider_editors,
+  );
   return (
     <>
       {fresh && <p>Choose a local folder to display its first wallpaper and start rotation.</p>}
@@ -449,16 +453,26 @@ export function AddSources() {
           type="button"
           className={fresh ? 'primary' : 'outline'}
           disabled={disabled}
-          onClick={() => (fresh ? void flow.chooseFirstFolder() : flow.openSource('folder'))}
+          onClick={() => (fresh ? void flow.chooseFirstFolder() : flow.openSource(choices[0]))}
         >
           {fresh ? 'Choose folder and start' : 'Add a folder'}
         </Button>
       </FormActions>
-      <p className="subtext">
-        <Button type="button" disabled={disabled} onClick={() => flow.openSource('search')}>
-          Set up Wallhaven in Sources
-        </Button>
-      </p>
+      <FormActions>
+        {choices.slice(1).map((choice) => (
+          <Button
+            key={choice.providerID || choice.kind}
+            disabled={disabled}
+            onClick={() => flow.openSource(choice)}
+          >
+            {choice.kind === 'wallhaven'
+              ? 'Set up Wallhaven in Sources'
+              : choice.kind === 'omarchy'
+                ? 'Add Omarchy theme'
+                : `Set up ${choice.label} in Sources`}
+          </Button>
+        ))}
+      </FormActions>
       <Notice hidden={!flow.enrollmentNotice}>{flow.enrollmentNotice}</Notice>
       {ui.blocked && flow.enrollmentNotice && !ui.settingsError && (
         <Button
@@ -477,6 +491,7 @@ export function StartWallpapers() {
   const ui = usePanora(),
     flow = useOnboarding();
   const current = ui.snapshot?.status?.current;
+  const checking = warming(ui) || Boolean(ui.snapshot?.status?.setup_required);
   if (current && !flow.blocked) return null;
   if (!hasSources(ui) && !flow.pending && !flow.needsResume && !flow.working) return null;
   const disabled =
@@ -498,20 +513,24 @@ export function StartWallpapers() {
           ? 'Check wallpaper status'
           : flow.needsResume
             ? 'Your first wallpaper is ready'
-            : 'Ready to start wallpapers'}
+            : checking
+              ? 'Checking your sources'
+              : 'Ready to start wallpapers'}
       </h2>
       <p>
         {flow.pending
           ? 'An earlier request is unconfirmed. Check its result before sending another.'
           : flow.needsResume
             ? 'Resume automatic rotation without displaying another first image.'
-            : 'Your sources are saved. Start displays the first image, then turns on automatic rotation.'}
+            : checking
+              ? 'Panora is checking your sources. Start wallpapers will be available when a source is ready.'
+              : 'Your sources are saved. Start displays the first image, then turns on automatic rotation.'}
       </p>
       <FormActions>
         <Button
           type="button"
           className="primary"
-          disabled={disabled || flow.pending}
+          disabled={disabled || flow.pending || checking}
           onClick={() => void flow.start()}
         >
           {flow.working || flow.enrolling

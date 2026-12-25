@@ -29,8 +29,9 @@ cache. Provider dimensions and catalog counts are estimates.
 
 ## Running a provider
 
-The service runs the bundled local provider as `panora provider local`, one
-child process per JSON-RPC call. Installed provider programs use the same
+The service runs the bundled local provider as `panora provider local`.
+During a background refresh one child serves successive pages until the
+attempt ends. Installed programs and diagnostic calls keep the single-request
 stdin/stdout contract. The service runs Wallhaven and Alpha Coders in process and handles the
 active Omarchy theme through its built-in discovery path.
 

@@ -167,11 +167,14 @@ it('opens two manifest layouts and isolates an unsupported provider editor', asy
   expect(editor.getByText(/Press Enter in Tag/)).toBeVisible();
   await user.clear(editor.getByRole('combobox', { name: 'Tag' }));
   await user.click(editor.getByRole('button', { name: 'Check results' }));
-  expect(api.CountProviderMatches).toHaveBeenCalledWith({
-    revision: 'fixture-saved',
-    provider_id: 'fixture-images',
-    settings: { root: '/photos', album: 'featured', caption: 'Clouds', tags: ['forest', 'la'] },
-  });
+  expect(api.CountProviderMatches).toHaveBeenCalledWith(
+    {
+      revision: 'fixture-saved',
+      provider_id: 'fixture-images',
+      settings: { root: '/photos', album: 'featured', caption: 'Clouds', tags: ['forest', 'la'] },
+    },
+    expect.any(String),
+  );
   expect(await editor.findByText('0 wallpapers match your filters')).toBeVisible();
   expect(editor.queryByRole('img')).toBeNull();
   expect(api.UpdateProviderInput).not.toHaveBeenCalled();
@@ -236,12 +239,15 @@ it('checks the unsaved provider draft on request and discards stale counts and p
   );
   await user.click(check);
   expect(check).toHaveAttribute('aria-disabled', 'true');
-  expect(api.CountProviderMatches).toHaveBeenCalledWith({
-    revision: 'reviewed',
-    provider_id: 'fixture-images',
-    settings: { root: '/draft', album: 'all', tags: [] },
-    image_rules: { ...rule, min_width: 3840 },
-  });
+  expect(api.CountProviderMatches).toHaveBeenCalledWith(
+    {
+      revision: 'reviewed',
+      provider_id: 'fixture-images',
+      settings: { root: '/draft', album: 'all', tags: [] },
+      image_rules: { ...rule, min_width: 3840 },
+    },
+    expect.any(String),
+  );
   await user.type(root, 's');
   await user.keyboard('{Backspace}');
   await act(async () => finish({ count: 999, complete: true, samples }));
@@ -414,4 +420,63 @@ it('connects Alpha Coders and checks approved tags before saving a source', asyn
     }),
   );
   expect(JSON.stringify(api.AddProviderInput.mock.calls)).not.toContain('test-key');
+});
+
+it('shows the count before previews and cancels on edit and unmount', async () => {
+  const api = installBridge();
+  const user = userEvent.setup();
+  api.Configuration.mockResolvedValue({
+    configuration: { ...structuredClone(configuration), provider_editors: providers, inputs: [] },
+  });
+  api.CountProviderMatches.mockResolvedValue({
+    count: 1,
+    complete: true,
+    sample_token: 'preview-ticket',
+  });
+  let finish: () => void = () => {};
+  api.ProviderSamples.mockImplementation(
+    () =>
+      new Promise((resolve) => {
+        finish = () =>
+          resolve({
+            samples: [
+              {
+                title: 'Late preview',
+                width: 1920,
+                height: 1080,
+                thumbnail: 'data:image/jpeg;base64,AA==',
+              },
+            ],
+          });
+      }),
+  );
+  const view = render(
+    <ClientProvider>
+      <Harness />
+    </ClientProvider>,
+  );
+  const trigger = screen.getByRole('button', { name: 'Add source options' });
+  await waitFor(() => expect(trigger).toBeEnabled());
+  await user.click(trigger);
+  await user.click(screen.getByRole('button', { name: 'Fixture images' }));
+  const editor = within(screen.getByRole('region', { name: 'Source editor' }));
+  const root = editor.getByRole('textbox', { name: 'Image directory' });
+  await user.type(root, '/draft');
+  const check = editor.getByRole('button', { name: 'Check results' });
+  await user.click(check);
+  expect(await editor.findByText('1 wallpaper matches your filters')).toBeVisible();
+  const first = api.CountProviderMatches.mock.calls[0][1];
+  expect(api.ProviderSamples).toHaveBeenCalledWith('preview-ticket', first);
+  await user.type(root, 's');
+  expect(api.CancelProviderCount).toHaveBeenCalledWith(first);
+  await act(async () => finish());
+  expect(editor.queryByText('Late preview')).toBeNull();
+  expect(editor.queryByText('1 wallpaper matches your filters')).toBeNull();
+  await user.click(check);
+  expect(await editor.findByText('1 wallpaper matches your filters')).toBeVisible();
+  const second = api.CountProviderMatches.mock.calls[1][1];
+  expect(second).not.toBe(first);
+  view.unmount();
+  expect(api.CancelProviderCount).toHaveBeenLastCalledWith(second);
+  await act(async () => finish());
 });

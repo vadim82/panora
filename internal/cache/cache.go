@@ -2,11 +2,13 @@
 package cache
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"hash"
 	"image"
 	_ "image/jpeg"
 	_ "image/png"
@@ -237,6 +239,12 @@ func inspectImage(ctx context.Context, f io.ReadSeeker, size int64) (image.Confi
 // Check the header before allocating pixels. Preview supplies the validated
 // record so a replaced header cannot authorize a larger allocation.
 func decodeImage(ctx context.Context, f io.ReadSeeker, size int64, known *Result) (image.Image, string, error) {
+	return decodeStill(ctx, f, size, known, nil)
+}
+
+// When staging, bind the pixels that seed the thumbnail cache to the exact
+// digest calculated during the original copy, including any bytes past EOI.
+func decodeStill(ctx context.Context, f io.ReadSeeker, size int64, known *Result, digest []byte) (image.Image, string, error) {
 	config, format, err := inspectImage(ctx, f, size)
 	if err != nil {
 		return nil, "", err
@@ -247,9 +255,23 @@ func decodeImage(ctx context.Context, f io.ReadSeeker, size int64, known *Result
 	if _, err := f.Seek(0, io.SeekStart); err != nil {
 		return nil, "", err
 	}
-	decoded, decodedFormat, err := image.Decode(io.LimitReader(contextReader{ctx, f}, size))
+	input := io.LimitReader(contextReader{ctx, f}, size)
+	var checked hash.Hash
+	if digest != nil {
+		checked = sha256.New()
+		input = io.TeeReader(input, checked)
+	}
+	decoded, decodedFormat, err := image.Decode(input)
 	if err != nil {
 		return nil, "", fmt.Errorf("decode playback image: %w", err)
+	}
+	if digest != nil {
+		if _, err := io.Copy(io.Discard, input); err != nil {
+			return nil, "", fmt.Errorf("finish reading staged image: %w", err)
+		}
+		if !bytes.Equal(checked.Sum(nil), digest) {
+			return nil, "", fmt.Errorf("staged image changed during decoding")
+		}
 	}
 	if decodedFormat != format || decoded.Bounds().Size() != image.Pt(config.Width, config.Height) {
 		return nil, "", fmt.Errorf("image format or dimensions changed while decoding")
@@ -355,11 +377,12 @@ func (c *Cache) materialize(ctx context.Context, content source.Content, video b
 	if n > limit {
 		return Result{}, &Error{Stage: "decode", Code: "invalid_content", Err: fmt.Errorf("selected image exceeds the %d-byte limit", limit)}
 	}
-	bounds, ext, poster, err := c.inspectStagedContent(ctx, f, n, video)
+	sum := hash.Sum(nil)
+	bounds, ext, poster, err := c.inspectStagedContent(ctx, f, n, video, sum)
 	if err != nil {
 		return Result{}, &Error{Stage: "decode", Code: "invalid_content", Err: err}
 	}
-	digest := hex.EncodeToString(hash.Sum(nil))
+	digest := hex.EncodeToString(sum)
 	result := Result{Path: filepath.Join(c.options.Dir, digest+ext), Hash: digest, Width: bounds.X, Height: bounds.Y, Bytes: n, CodedSize: bounds.CodedSize, Subpixels: bounds.Subpixels}
 	c.mu.Lock()
 	defer c.mu.Unlock()

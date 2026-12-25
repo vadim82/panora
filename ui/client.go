@@ -22,6 +22,7 @@ type Client struct {
 	configOpener    func(context.Context, string) error
 	countMu         sync.Mutex
 	cancelCount     context.CancelFunc
+	countID         string
 	action          sync.Mutex
 	dialog          sync.Mutex
 	manager         serviceManager

@@ -689,3 +689,34 @@ describe('History and Excluded', () => {
     expect(within(list).getAllByRole('listitem')).toHaveLength(1);
   });
 });
+
+it('shares one preview across ten identical images and retries a busy second page in place', async () => {
+  const api = installBridge(),
+    user = userEvent.setup();
+  api.History.mockImplementation(async (before) => ({
+    page: before
+      ? { entries: [old] }
+      : {
+          entries: Array.from({ length: 10 }, (_, index) => ({ ...first, id: 'entry-' + index })),
+          next_before: 'second',
+        },
+  }));
+  const preview = api.Preview.getMockImplementation()!;
+  let busy = true;
+  api.Preview.mockImplementation(async (id) => (id === 2 && busy ? { code: 'busy' } : preview(id)));
+  mount();
+  await openHistory();
+  expect(await screen.findAllByRole('img', { name: 'Preview of coast.jpg' })).toHaveLength(10);
+  expect(api.Preview.mock.calls).toEqual([[1]]);
+  await user.click(screen.getByRole('button', { name: 'Older →' }));
+  await screen.findByText(/Preview busy/);
+  expect(api.Preview.mock.calls).toEqual([[1], [2], [2]]);
+  busy = false;
+  const reload = screen.getByRole('button', { name: 'Reload history' });
+  reload.focus();
+  await user.keyboard('{Enter}');
+  await screen.findByRole('img', { name: /Preview of .*Mountain/ });
+  expect(api.History).toHaveBeenLastCalledWith('second');
+  expect(screen.getByText('Page 2 · 1 image')).toBeVisible();
+  await waitFor(() => expect(reload).toHaveFocus());
+});

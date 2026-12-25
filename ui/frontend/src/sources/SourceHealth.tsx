@@ -2,7 +2,9 @@ import { Button, Notice, TextInput } from '../components/ui';
 import { useRef, useState } from 'react';
 import { copyText, usePanora } from '../client';
 import { playbackWarnings } from '../now/playbackWarnings';
-import type { Configuration, Failure, ProviderHealth, Retry } from '../types';
+import type { ClientContext } from '../client';
+import type { useOnboarding } from '../onboarding/Onboarding';
+import type { Configuration, Failure, HistoryEntry, ProviderHealth, Retry } from '../types';
 import {
   alphaCountKey,
   DraftSearchMatches,
@@ -138,12 +140,63 @@ function Retries({
     </>
   );
 }
-export function reviewImageRules(navigate: (page: 'providers') => void): void {
-  navigate('providers');
+export function desktopIssue(reason?: string) {
+  return [
+    'backend_ambiguous',
+    'backend_unavailable',
+    'desktop_capabilities_unavailable',
+    'unsupported_presentation',
+  ].includes(reason || '');
+}
+
+export function reviewImageRules(
+  ui: ClientContext,
+  flow: ReturnType<typeof useOnboarding>,
+  entry?: HistoryEntry | null,
+  reason = entry?.reason,
+) {
+  const config = ui.liveConfiguration || ui.configuration;
+  const providerID = entry?.provider;
+  const id =
+    entry?.source_id ||
+    (entry && entry.id === ui.snapshot?.status?.current?.id
+      ? ui.snapshot.status.current.source_id
+      : undefined);
+  const source =
+    providerID === 'local'
+      ? config?.folders.find((item) => item.id === id)
+      : providerID === 'wallhaven'
+        ? config?.searches.find((item) => item.id === id)
+        : providerID === 'omarchy'
+          ? config?.omarchy_theme?.id === id
+            ? config?.omarchy_theme
+            : undefined
+          : config?.inputs?.find((item) => item.provider_id === providerID && item.id === id);
+  const resolution = source && 'rule_resolution' in source ? source.rule_resolution : undefined;
+  const desktop =
+    desktopIssue(reason) ||
+    (reason === 'rule_unavailable' &&
+      desktopIssue(resolution?.reason || config?.rule_resolution?.reason));
+  if (!desktop && providerID && id && source?.image_rules) {
+    flow.openSource({ kind: 'review', providerID, id });
+    return;
+  }
+  if (!desktop && !source && (id || reason === 'selection_failed' || reason === 'no_images')) {
+    ui.navigate('providers');
+    requestAnimationFrame(() => {
+      if (ui.getState().page === 'providers') document.getElementById('source-add')?.focus();
+    });
+    return;
+  }
+  ui.navigate('settings');
   requestAnimationFrame(() => {
-    const field = document.getElementById('providers-title');
-    field?.scrollIntoView?.({ block: 'nearest' });
-    field?.focus();
+    if (ui.getState().page !== 'settings') return;
+    const details = document.getElementById(desktop ? 'desktop-options' : 'image-filters');
+    if (details instanceof HTMLDetailsElement && !details.hidden) {
+      details.open = true;
+      details.querySelector('summary')?.focus();
+      details.scrollIntoView?.({ block: 'nearest' });
+    } else document.getElementById('enable-image-filters')?.focus();
   });
 }
 export function SourceHealth({

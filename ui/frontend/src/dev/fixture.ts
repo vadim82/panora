@@ -609,6 +609,8 @@ export function installFixture(
     },
     AlphaCoders: async () => ({ connected: false }),
     OpenAlphaCodersPage: async () => ({ opened: false }),
+    ProviderSamples: async () => ({ samples: [] }),
+    CancelProviderCount: async () => true,
     CountProviderMatches: async () => ({
       error: 'No external providers are installed in this preview.',
     }),

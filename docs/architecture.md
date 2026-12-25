@@ -172,11 +172,9 @@ and platform-specific dependencies behind the adapter boundary.
    entries with an explanation; use validated cached bytes when available.
 2. For a fresh choice, read committed candidates for the enabled input revisions.
    Independent background discovery commits each page with its next cursor.
-   A slow refresh does not hold the playback action lock. Exclude Wallhaven
-   and Alpha Coders candidates with known nonmatching dimensions from the
-   draw. Previously decoded dimensions take precedence over the search
-   listing's dimensions. Shuffle also uses known dimensions for other HTTPS
-   candidates. Local discovery reads bounded image headers before committing
+   A slow refresh does not hold the playback action lock. Both modes skip remote
+   candidates with known incompatible dimensions. Previously decoded
+   dimensions take precedence over a listing's dimensions. Local discovery reads bounded image headers before committing
    each page. Selection uses those dimensions for uncached local candidates and
    checks actual bytes only for the selected candidates. Previously cached
    local images can be rematerialized and checked again after eviction.
@@ -214,6 +212,12 @@ Catalog rows count before eligibility filtering. If the pool exceeds the
 budget, Panora reports `catalog_failed` and asks you to narrow inputs.
 Selection makes at most 32 attempts of up to four seconds each. See
 [configuration](configuration.md) for image and cache limits.
+
+Match monitor shares a successful display query across one selection or
+refill. Before dispatch the service verifies that the adapter and geometry
+still match. History reads snapshot the cursor, entries and exclusions before
+querying the display and catalog outside the action lock. A concurrent
+navigation can invalidate the response and return `busy`.
 
 ## Upcoming wallpaper preparation
 
@@ -394,6 +398,8 @@ The shared cache mutex serializes it with preview reads, publication and evictio
 Preview and dimension reads wait for short lock conflicts with cancelable
 delays of 5, 10, 20, 40 and 80 ms. Longer conflicts return `busy`.
 Playback's cache owns a separate, bounded in-memory store of encoded thumbnails.
+Staging a still uses its decoded pixels to prepare the first thumbnail.
+Evicted thumbnails can be rebuilt from the verified cache copy.
 Full-size cache identity and content are verified before serving a thumbnail,
 including when the encoded bytes are already in memory.
 See [cache status](socket-api.md#cache-status), [image previews](socket-api.md#image-previews)

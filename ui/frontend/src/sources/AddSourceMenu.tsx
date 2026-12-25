@@ -3,6 +3,21 @@ import { Button } from '../components/ui';
 import type { ProviderEditorDescription } from '../types';
 import type { Source } from './sourceFacts';
 
+export type SourceChoice = { kind: Source['kind']; label: string; providerID?: string };
+export function sourceChoices(
+  canAddOmarchy: boolean,
+  external: ProviderEditorDescription[] = [],
+): SourceChoice[] {
+  const choices: SourceChoice[] = [
+    { kind: 'local', label: 'Folder' },
+    { kind: 'wallhaven', label: 'Wallhaven search' },
+  ];
+  if (canAddOmarchy) choices.push({ kind: 'omarchy', label: 'Omarchy theme' });
+  for (const { id, name } of external)
+    choices.push({ kind: 'external', label: name, providerID: id });
+  return choices;
+}
+
 export function AddSourceMenu({
   disabled,
   onChoose,
@@ -69,12 +84,9 @@ export function AddSourceMenu({
         Add source <span className="source-add-caret" aria-hidden="true" />
       </Button>
       <div id="source-add-options" className="action-menu-items" hidden={!expanded}>
-        <Button onClick={() => choose('local')}>Folder</Button>
-        <Button onClick={() => choose('wallhaven')}>Wallhaven search</Button>
-        {canAddOmarchy && <Button onClick={() => choose('omarchy')}>Omarchy theme</Button>}
-        {external.map(({ id, name }) => (
-          <Button key={id} onClick={() => choose('external', id)}>
-            {name}
+        {sourceChoices(canAddOmarchy, external).map(({ kind, providerID, label }) => (
+          <Button key={providerID || kind} onClick={() => choose(kind, providerID)}>
+            {label}
           </Button>
         ))}
       </div>

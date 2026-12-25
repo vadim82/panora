@@ -169,13 +169,11 @@ func (s *Service) candidatePools(ctx context.Context, config Config, budget int,
 func (s *Service) selectionPools(ctx context.Context, config Config, budget int, warn func(string), selection selectionContext) ([]providerPool, error) {
 	pools := []providerPool{}
 	remaining := budget
-	shuffle := config.Playback.RotationMode == rotationShuffleAllImages
 	resolveRules := s.sourceRuleResolverForBackend(ctx, config, selection.backend)
 	for _, p := range config.Providers {
 		if !p.Enabled || source.ValidInputProviderID(p.ID) && !s.request.inputProviderAvailable(p.ID) {
 			continue
 		}
-		filterRemoteDimensions := shuffle || p.ID == "wallhaven" || p.ID == source.AlphaCodersID
 		group := providerPool{id: p.ID}
 		for _, configuredInput := range providerInputs(p, config.Filters.MaxDepth, sourceDefaultRules(config)) {
 			if configuredInput.disabled {
@@ -187,7 +185,7 @@ func (s *Service) selectionPools(ctx context.Context, config Config, budget int,
 				warn(p.ID + "/" + id + ": " + resolution.Reason)
 				continue
 			}
-			candidates, err := s.store.Candidates(ctx, p.ID, id, configuredInput.revision, remaining)
+			candidates, err := s.store.SelectionPool(ctx, p.ID, id, configuredInput.revision, remaining)
 			if err != nil {
 				return nil, err
 			}
@@ -210,7 +208,7 @@ func (s *Service) selectionPools(ctx context.Context, config Config, budget int,
 				// Retained dimensions can outlive an evicted copy of a mutable
 				// local original. Let materialization reopen and validate it.
 				remote := content == nil || content.Kind == "https"
-				if filterRemoteDimensions && remote && !matchesKnownDimensions(c, rules, inputRatio) {
+				if remote && !matchesKnownDimensions(c, rules, inputRatio) {
 					continue
 				}
 				if p.ID == "local" && c.Hash == "" {

@@ -284,13 +284,51 @@ func TestThumbnailCacheBoundsAndRebuildsEvictedPreview(t *testing.T) {
 	}
 }
 
+func TestStagedStillPreviewRequiresVerifiedPublication(t *testing.T) {
+	c := newCache(t, 1, 0)
+	first, data := fixture(t, 17)
+	second, _ := fixture(t, 18)
+	known, err := c.Materialize(t.Context(), first)
+	if err != nil {
+		t.Fatal(err)
+	}
+	key := previewKey{known: known, edge: MaxPreviewDimension}
+	if i := c.previews.find(key); i < 0 || len(c.previews.entries[i].preview.Data) == 0 {
+		t.Fatal("no thumbnail after publication")
+	}
+	if _, err := c.Materialize(t.Context(), second, known.Path); !errors.Is(err, ErrCapacity) || len(c.previews.entries) != 1 {
+		t.Fatalf("unpublished image changed thumbnail cache: %v", err)
+	}
+	if _, err := c.Materialize(t.Context(), second); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.Preview(t.Context(), known); !errors.Is(err, ErrPreviewUnavailable) || c.previews.find(key) >= 0 {
+		t.Fatalf("evicted file still has a usable preview: %v", err)
+	}
+
+	// The decoder succeeds on both versions. Only the trailing data differs.
+	before := sha256.Sum256(append(bytes.Clone(data), 'a'))
+	after := append(bytes.Clone(data), 'b')
+	if _, _, err := decodeStill(t.Context(), bytes.NewReader(after), int64(len(after)), nil, before[:]); err == nil {
+		t.Fatal("decoded a thumbnail from altered staged bytes")
+	}
+}
+
 func BenchmarkLargeWallpaperPreview(b *testing.B) {
+	benchmarkWallpaperPreview(b, 7680, 2160)
+}
+
+func BenchmarkWideWallpaperPreview(b *testing.B) {
+	benchmarkWallpaperPreview(b, 5120, 1440)
+}
+
+func benchmarkWallpaperPreview(b *testing.B, width, height int) {
 	c, err := New(Options{Dir: b.TempDir()})
 	if err != nil {
 		b.Fatal(err)
 	}
 	b.Cleanup(c.Close)
-	original := image.NewRGBA(image.Rect(0, 0, 7680, 2160))
+	original := image.NewRGBA(image.Rect(0, 0, width, height))
 	for y := 0; y < original.Bounds().Dy(); y++ {
 		for x := 0; x < original.Bounds().Dx(); x++ {
 			original.SetRGBA(x, y, color.RGBA{R: uint8(x / 9), G: uint8(y / 7), B: uint8((x+y)/13 + (x*y)%31), A: 255})
@@ -306,18 +344,39 @@ func BenchmarkLargeWallpaperPreview(b *testing.B) {
 	if err != nil || closeErr != nil {
 		b.Fatal(errors.Join(err, closeErr))
 	}
-	known, err := c.Materialize(b.Context(), source.Content{Kind: "local", MediaKind: "image", Path: path})
+	content := source.Content{Kind: "local", MediaKind: "image", Path: path}
+	b.Run("stage-and-read", func(b *testing.B) {
+		b.ReportAllocs()
+		for b.Loop() {
+			known, err := c.Materialize(b.Context(), content)
+			if err != nil {
+				b.Fatal(err)
+			}
+			if _, err := c.Preview(b.Context(), known); err != nil {
+				b.Fatal(err)
+			}
+			b.StopTimer()
+			if err := os.Remove(known.Path); err != nil {
+				b.Fatal(err)
+			}
+			c.previews = previewCache{}
+			b.StartTimer()
+		}
+	})
+	known, err := c.Materialize(b.Context(), content)
 	if err != nil {
 		b.Fatal(err)
 	}
 	b.Logf("cached JPEG: %d bytes", known.Bytes)
-	for _, name := range []string{"cold", "repeated"} {
+	// Restore the post-publication state before each first read.
+	staged := c.previews
+	for _, name := range []string{"first", "cold", "repeated"} {
 		b.Run(name, func(b *testing.B) {
-			if _, err := c.Preview(b.Context(), known); err != nil {
-				b.Fatal(err)
-			}
 			b.ReportAllocs()
 			for b.Loop() {
+				if name == "first" {
+					c.previews = staged
+				}
 				if name == "cold" {
 					c.previews = previewCache{}
 				}

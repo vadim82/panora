@@ -386,3 +386,103 @@ test('hidden settings do not poll and passive reads leave playback available', a
   expect(screen.getByRole('button', { name: 'Pause rotation' })).toBeEnabled();
   await act(async () => finish({}));
 });
+
+test.each(['Now', 'History'])(
+  '%s recovery opens and focuses the affected controls',
+  async (origin) => {
+    const api = installBridge(),
+      user = userEvent.setup();
+    const config = structuredClone(configuration);
+    const current = {
+      ...snapshot.current!,
+      source_id: config.folders[0].id,
+      availability: 'unavailable',
+      reason: 'backend_ambiguous',
+    };
+    const state = {
+      ...snapshot,
+      status: {
+        ...snapshot.status,
+        last_error: { code: 'backend_ambiguous', message: 'Choose a backend' },
+      },
+      current,
+    };
+    api.Status.mockImplementation(async () => structuredClone(state));
+    api.Configuration.mockImplementation(async () => ({ configuration: structuredClone(config) }));
+    api.History.mockImplementation(async () => ({ page: { entries: [structuredClone(current)] } }));
+    render(
+      <ClientProvider>
+        <ImageSettingsProvider>
+          <App />
+        </ImageSettingsProvider>
+      </ClientProvider>,
+    );
+    const review = async () => {
+      await user.click(screen.getByRole('button', { name: origin }));
+      const button = await screen.findByRole('button', {
+        name: /^Review (desktop settings|image settings|image filters)/,
+      });
+      button.focus();
+      await user.keyboard('{Enter}');
+    };
+    await review();
+    await waitFor(() =>
+      expect(document.querySelector('#desktop-options[open] summary')).toHaveFocus(),
+    );
+    current.reason = 'filter_mismatch';
+    state.status.last_error = { code: 'rule_unavailable', message: 'Review rules' };
+    await act(async () => {
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    await review();
+    await waitFor(() =>
+      expect(document.querySelector('#image-filters[open] summary')).toHaveFocus(),
+    );
+    config.revision = 'updated';
+    config.folders[0].image_rules = { ...config.rules };
+    await act(async () => {
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    await user.click(screen.getByRole('button', { name: 'Sources' }));
+    await user.click(await screen.findByRole('button', { name: 'Reload settings' }));
+    await review();
+    await waitFor(() =>
+      expect(
+        document.querySelector('#folder-options[open] #folder-filter-rule-mode'),
+      ).toHaveFocus(),
+    );
+  },
+);
+
+test('defers Sources until visited and retains edits across navigation', async () => {
+  const api = installBridge(),
+    user = userEvent.setup();
+  api.Configuration.mockResolvedValue({
+    configuration: {
+      ...configuration,
+      folders: Array.from({ length: 40 }, (_, i) => ({
+        ...configuration.folders[0],
+        id: String(i),
+        name: 'folder' + i,
+      })),
+    },
+  });
+  render(
+    <ClientProvider>
+      <ImageSettingsProvider>
+        <App />
+      </ImageSettingsProvider>
+    </ClientProvider>,
+  );
+  await screen.findByLabelText('Image actions');
+  expect(document.querySelectorAll('#page-providers *')).toHaveLength(0);
+  await user.click(screen.getByRole('button', { name: 'Sources' }));
+  await user.click(screen.getByRole('button', { name: 'Add source options' }));
+  await user.click(screen.getByRole('button', { name: 'Wallhaven search' }));
+  const draft = await screen.findByRole('textbox', { name: 'Search terms (optional)' });
+  await user.type(draft, 'sky');
+  await user.click(screen.getByRole('button', { name: 'Now' }));
+  await user.click(screen.getByRole('button', { name: 'Sources' }));
+  expect(draft).toBeVisible();
+  expect(draft).toHaveValue('sky');
+});

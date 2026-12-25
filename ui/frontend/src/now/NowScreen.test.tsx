@@ -169,7 +169,8 @@ describe('Now', () => {
     latest.status!.current = { ...current, id: 'newly-accepted', image_id: 2 };
     mock.Status.mockResolvedValue(latest);
     await act(() => release({ path: '/Pictures/Favorites' }));
-    expect(await screen.findByText(/The wallpaper changed/)).toBeVisible();
+    await waitFor(() => expect(mock.Status).toHaveBeenCalledTimes(2));
+    expect(screen.queryByText(/The wallpaper changed/)).toBeNull();
     expect(mock.SaveWallpaper).toHaveBeenCalledWith(
       expect.objectContaining({ history: current.id, image_id: current.image_id }),
     );
@@ -1204,4 +1205,76 @@ describe('Now', () => {
     expect(screen.getByTestId('page')).toHaveTextContent('providers');
     expect(mock.Action).not.toHaveBeenCalled();
   });
+});
+
+it.each(['Next wallpaper', 'Poll', 'new service'] as const)(
+  'removes save feedback after %s',
+  async (action) => {
+    const api = installBridge(),
+      user = userEvent.setup();
+    api.Configuration.mockResolvedValue({
+      configuration: { ...configuration, save_folder: '/Favorites' },
+    });
+    api.SaveWallpaper.mockResolvedValue({ saved: true, already_saved: action === 'Poll' });
+    const updated = structuredClone(snapshot);
+    if (action === 'new service') updated.status!.instance_id = 'other';
+    else {
+      updated.status!.current = { id: 'entry-B', image_id: 1 };
+      updated.current!.id = 'entry-B';
+    }
+    mount();
+    await ready();
+    await user.click(screen.getByLabelText('Image actions'));
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    const message = /Saved to|Already saved/;
+    expect(await screen.findByText(message)).toBeVisible();
+    api.Status.mockResolvedValue(updated);
+    api.Action.mockResolvedValue(updated);
+    await user.click(
+      screen.getByRole('button', { name: action === 'new service' ? 'Poll' : action }),
+    );
+    await waitFor(() => expect(screen.queryByText(message)).toBeNull());
+  },
+);
+it('never attaches an obsolete save response to the updated current image', async () => {
+  const api = installBridge(),
+    user = userEvent.setup();
+  api.Configuration.mockResolvedValue({
+    configuration: { ...configuration, save_folder: '/Favorites' },
+  });
+  const updated = structuredClone(snapshot);
+  updated.status!.current = { id: 'entry-B', image_id: 2 };
+  updated.current = { ...snapshot.current!, id: 'entry-B', image_id: 2 };
+  api.SaveWallpaper.mockImplementation(async () => ({
+    ...updated,
+    saved: true,
+    folder_name: 'Favorites',
+  }));
+  mount();
+  await ready();
+  await user.click(screen.getByLabelText('Image actions'));
+  await user.click(screen.getByRole('button', { name: 'Save' }));
+  await waitFor(() => expect(api.Preview).toHaveBeenCalledWith(2));
+  expect(screen.queryByText('Saved to Favorites')).toBeNull();
+});
+it('offers a direct path to Sources when all sources are disabled', async () => {
+  const api = installBridge();
+  api.Status.mockResolvedValue({
+    ...snapshot,
+    status: { ...snapshot.status, setup_required: true },
+  });
+  api.Configuration.mockResolvedValue({
+    configuration: {
+      ...configuration,
+      folders: configuration.folders.map((folder) => ({
+        ...folder,
+        enabled: false,
+        input_enabled: false,
+      })),
+    },
+  });
+  mount();
+  await userEvent.click(await screen.findByRole('button', { name: 'Enable a source' }));
+  expect(screen.getByTestId('page')).toHaveTextContent('providers');
+  expect(api.Action).not.toHaveBeenCalled();
 });

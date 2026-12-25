@@ -13,12 +13,25 @@ export function useSaveWallpaper(disabled: boolean) {
   const config = ui.liveConfiguration || ui.configuration;
   const { instance_id: instance, current } = ui.snapshot?.status || {};
   const [pending, setPending] = useState(false);
-  const [feedback, setFeedback] = useState<Feedback>();
+  const [resultFeedback, publish] = useState<{
+    instance: string;
+    history: string;
+    feedback: Feedback;
+  }>();
+  const feedback =
+    resultFeedback && resultFeedback.instance === instance && resultFeedback.history === current?.id
+      ? resultFeedback.feedback
+      : undefined;
   if (config?.save_folder === undefined || !current || !instance) return {};
 
   async function save(event: MouseEvent<HTMLButtonElement>, pick: boolean) {
     if (!config || !instance || !current || pending) return;
     const revision = config.revision;
+    const setFeedback = (feedback: Feedback | undefined) => {
+      const status = ui.getState().snapshot?.status;
+      if (status?.instance_id !== instance || status.current?.id !== current.id) return;
+      publish(feedback ? { instance, history: current.id, feedback } : undefined);
+    };
     const menu = event.currentTarget.closest('details');
     if (menu) {
       menu.querySelector('summary')?.focus();

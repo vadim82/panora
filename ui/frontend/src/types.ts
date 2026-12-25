@@ -278,6 +278,7 @@ export interface ConfiguredInput {
   rule_resolution?: RuleResolution;
 }
 export interface ProviderMatchResult {
+  sample_token?: string;
   samples?: SearchSample[];
   version?: number;
   count?: number;
@@ -563,12 +564,17 @@ export interface Bridge {
   AddProviderInput(edit: ProviderInputEdit): Promise<Result>;
   UpdateProviderInput(edit: ProviderInputEdit): Promise<Result>;
   RemoveProviderInput(edit: ProviderInputEdit): Promise<Result>;
-  CountProviderMatches(query: {
-    provider_id: string;
-    revision: string;
-    settings: ProviderValues;
-    image_rules?: SourceImageRules;
-  }): Promise<ProviderMatchResult>;
+  CountProviderMatches(
+    query: {
+      provider_id: string;
+      revision: string;
+      settings: ProviderValues;
+      image_rules?: SourceImageRules;
+    },
+    id: string,
+  ): Promise<ProviderMatchResult>;
+  ProviderSamples(token: string, id: string): Promise<{ samples?: SearchSample[] }>;
+  CancelProviderCount(id: string): Promise<boolean>;
   SuggestProviderInput(query: {
     provider_id: string;
     field: string;

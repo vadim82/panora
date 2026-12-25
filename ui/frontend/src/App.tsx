@@ -1,4 +1,4 @@
-import { Component, useLayoutEffect, useRef } from 'react';
+import { Component, useLayoutEffect, useRef, useState } from 'react';
 import type { FocusEvent, ReactNode } from 'react';
 import panoraIcon from '../../../assets/branding/icons/2026-11-02/masters/canyon-passage.svg?url';
 import { bridge, usePanora } from './client';
@@ -34,6 +34,12 @@ export function App() {
       <AppContent />
     </OnboardingProvider>
   );
+}
+// Mount a screen on first use, then keep its local drafts across visits.
+function Visited({ active, children }: { active: boolean; children: ReactNode }) {
+  const [visited, setVisited] = useState(active);
+  if (active && !visited) setVisited(true);
+  return active || visited ? children : null;
 }
 function AppContent() {
   const ui = usePanora();
@@ -156,7 +162,13 @@ function AppContent() {
           aria-labelledby={`${page}-title`}
           hidden={ui.page !== page}
         >
-          {(page !== 'about' || ui.page === 'about') && <Screen />}
+          {page === 'about' ? (
+            ui.page === 'about' && <Screen />
+          ) : (
+            <Visited active={ui.page === page}>
+              <Screen />
+            </Visited>
+          )}
         </section>
       ))}
     </main>

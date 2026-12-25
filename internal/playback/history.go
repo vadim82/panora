@@ -3,6 +3,7 @@ package playback
 import (
 	"context"
 	"errors"
+	"slices"
 	"time"
 
 	"github.com/vadim82/panora/internal/catalog"
@@ -53,20 +54,27 @@ func (s *Service) History(ctx context.Context, before string, limit int) (Histor
 	if !s.actionMu.TryLock() {
 		return HistoryPage{}, &Error{Code: "busy", Message: "another playback operation is running; try again after it finishes"}
 	}
-	defer s.actionMu.Unlock()
+	state := s.state
+	state.History = slices.Clone(state.History)
+	exclusions := s.exclusions
+	key := s.currentLookaheadKey(nil)
+	s.actionMu.Unlock()
+
 	if ctx.Err() != nil || s.ctx.Err() != nil {
 		return HistoryPage{}, &Error{Code: "canceled", Message: "history request canceled or service stopping"}
 	}
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
+	stop := context.AfterFunc(s.ctx, cancel)
+	defer stop()
 	page := HistoryPage{Version: StatusVersion, Entries: []HistoryEntry{}}
-	if s.state.Cursor >= 0 {
-		page.CurrentID = s.state.History[s.state.Cursor].ID
+	if state.Cursor >= 0 {
+		page.CurrentID = state.History[state.Cursor].ID
 	}
-	end := len(s.state.History)
+	end := len(state.History)
 	if before != "" {
 		end = -1
-		for i, e := range s.state.History {
+		for i, e := range state.History {
 			if e.ID == before {
 				end = i
 				break
@@ -76,13 +84,13 @@ func (s *Service) History(ctx context.Context, before string, limit int) (Histor
 			return page, &Error{Code: "history_not_found", Message: "history entry was pruned or does not exist; reload history"}
 		}
 	}
-	config, _, configErr := LoadConfig(s.request.ConfigPath)
-	resolveRules := s.sourceRuleResolver(ctx, config)
+	config, _, saved, configErr := ReadConfig(s.request.ConfigPath)
+	resolveRules := s.sourceRuleResolverForBackend(ctx, config, key.backend)
 	for i := end - 1; i >= 0 && len(page.Entries) < limit; i-- {
 		if err := ctx.Err(); err != nil {
 			return HistoryPage{}, err
 		}
-		e := s.state.History[i]
+		e := state.History[i]
 		rules, ratio, resolution := resolveRules(e.Identity)
 		candidate, err := s.store.LookupCandidate(ctx, e.Identity)
 		if err != nil {
@@ -90,7 +98,7 @@ func (s *Service) History(ctx context.Context, before string, limit int) (Histor
 		}
 		origin := imageOrigin(e.Identity, candidate)
 		item := HistoryEntry{
-			ID: e.ID, ImageID: e.Identity.ImageID, SourceID: e.SourceID, AcceptedAt: e.AcceptedAt, Current: i == s.state.Cursor,
+			ID: e.ID, ImageID: e.Identity.ImageID, SourceID: e.SourceID, AcceptedAt: e.AcceptedAt, Current: i == state.Cursor,
 			Provider: origin.Provider, Image: origin.Image, OriginalPath: origin.OriginalPath, Attribution: origin.Attribution,
 			Availability: "unverified", Reason: "recheck_on_replay",
 		}
@@ -119,7 +127,7 @@ func (s *Service) History(ctx context.Context, before string, limit int) (Histor
 			item.Availability, item.Reason = "unavailable", "outside_enabled_inputs"
 		case e.Identity.ProviderID == omarchyProvider && !s.isActiveThemeHistory(e.Identity):
 			item.Availability, item.Reason = "unavailable", "outside_active_theme"
-		case s.exclusions.Contains(e.Identity.ImageID, hash):
+		case exclusions.Contains(e.Identity.ImageID, hash):
 			item.Availability, item.Reason = "unavailable", "excluded"
 		default:
 			if present && hasMetadata && item.Dimensions != nil {
@@ -138,6 +146,17 @@ func (s *Service) History(ctx context.Context, before string, limit int) (Histor
 	}
 	if end > len(page.Entries) && len(page.Entries) > 0 {
 		page.NextBefore = page.Entries[len(page.Entries)-1].ID
+	}
+	_, _, latest, _ := ReadConfig(s.request.ConfigPath)
+	if ctx.Err() != nil || s.ctx.Err() != nil {
+		return HistoryPage{}, &Error{Code: "canceled", Message: "history request canceled or service stopping"}
+	}
+	if !s.actionMu.TryLock() {
+		return HistoryPage{}, &Error{Code: "busy", Message: "playback changed; retry history"}
+	}
+	defer s.actionMu.Unlock()
+	if key != s.currentLookaheadKey(nil) || !slices.Equal(saved, latest) || !slices.Equal(state.History, s.state.History) {
+		return HistoryPage{}, &Error{Code: "busy", Message: "playback changed; retry history"}
 	}
 	return page, nil
 }

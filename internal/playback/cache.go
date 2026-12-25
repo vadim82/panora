@@ -218,6 +218,8 @@ func (s *Service) materializeImage(ctx context.Context, choice playbackChoice, c
 	choice.hash = result.Hash
 	metadata := imageOrigin(choice.identity, candidate)
 	metadata.Dimensions = &source.Dimensions{Width: result.Width, Height: result.Height}
+	choice.displayBackend = resolution.Backend
+	choice.display = resolution.Display
 	choice.image = &metadata
 	return choice, nil
 }
