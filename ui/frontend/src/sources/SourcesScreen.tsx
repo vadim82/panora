@@ -2,7 +2,7 @@ import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 're
 import { Button, Field, Notice, TextInput } from '../components/ui';
 import { ActionMenu } from '../components/ui/ActionMenu';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
-import { usePanora } from '../client';
+import { bridge, usePanora } from '../client';
 import { StartWallpapers, useOnboarding } from '../onboarding/Onboarding';
 import { AddSourceMenu } from './AddSourceMenu';
 import { OmarchyThemeEditor } from './OmarchyThemeEditor';
@@ -72,6 +72,20 @@ export function SourcesScreen() {
       };
     }) ?? []),
   ];
+  const hasWide = sources.some((source) => sourceProvider(source) === 'ultrawide-wallpapers');
+  const [wideChecked, setWideChecked] = useState(0);
+  useEffect(() => {
+    if (!hasWide || lastConfirmed || view) return;
+    let active = true;
+    void bridge('Ultrawide', [{ action: 'status' }])
+      .then((r) => {
+        if (active && r.state) setWideChecked(r.state.checked);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [hasWide, lastConfirmed, view]);
   const opened = view?.source;
   const openedKey = opened && sourceKey(opened);
   const missing = opened && !sources.some((source) => sourceKey(source) === openedKey);
@@ -514,6 +528,9 @@ export function SourcesScreen() {
                 removed && 'Removed from saved sources',
                 facts.attention && facts.check,
                 facts.origin,
+                sourceProvider(source) === 'ultrawide-wallpapers' &&
+                  wideChecked > 0 &&
+                  'Catalog checked ' + new Date(wideChecked * 1000).toLocaleString(),
                 source.kind === 'omarchy' && source.input.enabled && !removed && 'In rotation',
                 saving && 'Saving…',
               ]
@@ -586,6 +603,23 @@ export function SourcesScreen() {
                         >
                           {paused ? 'Include in rotation' : 'Take out of rotation'}
                         </Button>
+                        {sourceProvider(source) === 'ultrawide-wallpapers' && (
+                          <Button
+                            disabled={!mutable}
+                            onClick={(event) => {
+                              closeActions(event.currentTarget);
+                              setNotice('Refreshing Ultrawide Wallpapers…');
+                              void bridge('Ultrawide', [{ action: 'refresh' }])
+                                .then((r) => {
+                                  if (r.state) setWideChecked(r.state.checked);
+                                  setNotice(r.error || 'Ultrawide catalog checked.');
+                                })
+                                .catch(() => setNotice('Could not refresh the Ultrawide catalog.'));
+                            }}
+                          >
+                            Refresh catalog
+                          </Button>
+                        )}
                         {failed && (
                           <Button
                             disabled={!mutable}

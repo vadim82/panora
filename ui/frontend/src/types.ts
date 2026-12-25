@@ -241,6 +241,37 @@ export interface AlphaCheck {
   scopes: { name: string; count: number; pages: number; more: boolean; error?: string }[];
   samples: AlphaSample[];
 }
+export interface WideRequest {
+  action: 'status' | 'refresh' | 'check' | 'thumbnail' | 'tags';
+  revision?: string;
+  settings?: ProviderValues;
+  image_rules?: SourceImageRules;
+  offset?: number;
+  snapshot?: string;
+  id?: string;
+  prefix?: string;
+}
+export interface WideEntry {
+  id: string;
+  title: string;
+  author: string;
+  description: string;
+  keywords: string[];
+  resolution: string;
+  ai: boolean;
+  ai_probable: boolean;
+}
+export interface WideResult {
+  state?: { checked: number; changed: number; retry: number; revision: string };
+  error?: string;
+  thumbnail?: string;
+  check?: {
+    snapshot: string;
+    total: number;
+    entries?: WideEntry[];
+    tags?: { name: string; count: number }[];
+  };
+}
 export interface AlphaRequest {
   action: 'status' | 'connect' | 'remove' | 'tags' | 'check' | 'thumbnail' | 'catalog';
   revision?: string;
@@ -550,6 +581,7 @@ export interface Bridge {
   CheckWallhaven(
     query: WallhavenCheckRequest,
   ): Promise<{ samples?: SearchSample[]; error?: string }>;
+  Ultrawide(query: WideRequest): Promise<WideResult>;
   AlphaCoders(query: AlphaRequest): Promise<AlphaResult>;
   OpenAlphaCodersPage(url: string): Promise<OpenResult>;
   AddProviderInput(edit: ProviderInputEdit): Promise<Result>;

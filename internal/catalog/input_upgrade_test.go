@@ -72,11 +72,16 @@ func TestInputRevisionUpgradePreservesPlaybackAndRetry(t *testing.T) {
 }
 
 func TestLocalScanCompletionFencesStaleCandidates(t *testing.T) {
+	for _, provider := range []string{"local", source.UltrawideID} {
+		t.Run(provider, func(t *testing.T) { testScanCompletion(t, provider) })
+	}
+}
+func testScanCompletion(t *testing.T, provider string) {
 	store, path := openTest(t)
 	ctx := t.Context()
 	start := func() Scan {
 		t.Helper()
-		scan, err := store.StartScan(ctx, "local", "home", "rev", false)
+		scan, err := store.StartScan(ctx, provider, "home", "rev", false)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -92,7 +97,7 @@ func TestLocalScanCompletionFencesStaleCandidates(t *testing.T) {
 	}
 	old := populate(start(), candidate("old"), "null")
 	populate(start(), candidate("new-a"), `{"page":2}`)
-	if rows, err := store.Candidates(ctx, "local", "home", "rev", 10); err != nil || len(rows) != 2 {
+	if rows, err := store.Candidates(ctx, provider, "home", "rev", 10); err != nil || len(rows) != 2 {
 		t.Fatalf("partial scan hid prior candidates: %v, %v", rows, err)
 	}
 	store.Close()
@@ -103,7 +108,7 @@ func TestLocalScanCompletionFencesStaleCandidates(t *testing.T) {
 	defer reopened.Close()
 	store = reopened
 	populate(start(), candidate("new-b"), "null")
-	if rows, err := store.Candidates(ctx, "local", "home", "rev", 10); err != nil || len(rows) != 2 || rows[0].Candidate.ID != "new-a" || rows[1].Candidate.ID != "new-b" {
+	if rows, err := store.Candidates(ctx, provider, "home", "rev", 10); err != nil || len(rows) != 2 || rows[0].Candidate.ID != "new-a" || rows[1].Candidate.ID != "new-b" {
 		t.Fatalf("completed scan retained the stale candidate: %v, %v", rows, err)
 	}
 	if c, err := store.LookupCandidate(ctx, old); err != nil || c.ID != "old" {

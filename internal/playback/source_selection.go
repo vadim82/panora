@@ -175,7 +175,7 @@ func (s *Service) selectionPools(ctx context.Context, config Config, budget int,
 		if !p.Enabled || source.ValidInputProviderID(p.ID) && !s.request.inputProviderAvailable(p.ID) {
 			continue
 		}
-		filterRemoteDimensions := shuffle || p.ID == "wallhaven" || p.ID == source.AlphaCodersID
+		filterRemoteDimensions := shuffle || p.ID == "wallhaven" || p.ID == source.AlphaCodersID || p.ID == source.UltrawideID
 		group := providerPool{id: p.ID}
 		for _, configuredInput := range providerInputs(p, config.Filters.MaxDepth, sourceDefaultRules(config)) {
 			if configuredInput.disabled {

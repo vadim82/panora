@@ -504,3 +504,14 @@ read-only neighbor eligibility before replay upgrades the retained dimensions.
 The GNOME decoder rounds the fractional height to 102 pixels in both profiles.
 Generated square-pixel fixtures exercise sizes below, at and above each cap,
 including a portrait source that exceeds only the profile height.
+
+## Experimental Ultrawide Wallpapers
+
+Run `mise exec -- go test -tags ultrawide ./internal/...` in addition to
+`mise exec -- task check`. Synthetic tests cover the catalog, conditional
+requests, stale pages, search rules, SQLite discovery, the socket and editor.
+For native validation use an [isolated guest](installed-release-checklist.md#choose-an-isolated-test-environment).
+Exercise [the editor workflow](providers/ultrawide.md#browse-before-saving)
+at narrow and wide window sizes. Check focus return, offline restart, refresh
+while paused and removal during playback. Record network requests separately
+for metadata, previews and selected originals.

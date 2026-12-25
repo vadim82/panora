@@ -86,9 +86,9 @@ Mismatched revisions stay available through retained history.
    then upsert identities/memberships and advance progress. Reject stale or
    repeated commits without changing newer work.
 4. Store terminal cursors as SQL NULL and record the completed scan epoch.
-   During local refresh, candidates from the last completed scan remain in
+   During local and Ultrawide refresh, candidates from the last completed scan remain in
    selection while newly observed files become available. A completed scan
-   retires unobserved local memberships from fresh selection. Remote scans
+   retires unobserved memberships from fresh selection. Other remote scans
    accumulate metadata as pages and result order can vary across refreshes.
 
 Opaque provider references remain associated with their input revision. Reported
@@ -241,3 +241,13 @@ excluded identical content. Excluded images never reach desktop intent/applicati
 Newest-first keyset pages use `before` and a 1–10 entry limit. They read origin
 identity and retained attribution without opening source files or downloading
 images. Exclude/restore never delete user originals or cache files.
+
+## Experimental Ultrawide snapshot
+
+The first persisted refresh creates the optional `ultrawide_snapshot` extension
+table in the version-6 catalog. Its singleton row holds compact metadata, HTTP
+validators, content revision and timestamps. Publication replaces the row in
+one transaction after validation. An unsuccessful refresh retains prior data
+and records a retry deadline. The service rebuilds the in-memory index on
+startup. Older builds ignore the table. Full-snapshot scans use the same
+completed-epoch membership checks as local scans, including in rule previews.

@@ -19,3 +19,7 @@ See [desktop integration](desktop.md) for adapter behavior and
 [verification](verification.md) for the scope of the trials.
 See [#191](https://github.com/vadim82/panora/issues/191) for installed Apple
 silicon multi-display and physical Omarchy and macOS wake and reconnect checks.
+
+[Ultrawide Wallpapers](providers/ultrawide.md) is a development-only source.
+It is excluded from distribution builds pending upstream review and native
+desktop verification.

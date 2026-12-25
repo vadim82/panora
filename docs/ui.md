@@ -202,6 +202,10 @@ previews** reveals additional thumbnails from the pages already checked. Save
 the source to include it in regular discovery. **Manage key** replaces or removes
 the key shared by all Alpha Coders searches. See [Alpha Coders](providers/alpha-coders.md).
 
+### Ultrawide Wallpapers (experimental)
+
+See [browse before saving](providers/ultrawide.md#browse-before-saving) for keyword searches, thumbnail previews and manual catalog refresh.
+
 ### Installed providers
 
 Providers with a compatible [editor manifest](providers/editor-manifest.md)

@@ -32,14 +32,15 @@ func (s *Service) StartDiscovery() {
 }
 
 type discoverySchedule struct {
-	provider   ProviderConfig
-	input      providerInput
-	next       time.Time
-	cancel     context.CancelFunc
-	health     InputRefreshHealth
-	used       int
-	retryAt    time.Time
-	recovering bool
+	catalogRevision string
+	provider        ProviderConfig
+	input           providerInput
+	next            time.Time
+	cancel          context.CancelFunc
+	health          InputRefreshHealth
+	used            int
+	retryAt         time.Time
+	recovering      bool
 }
 
 func (job *discoverySchedule) deadline() time.Time {
@@ -71,10 +72,11 @@ func (s *Service) canRecoverDiscovery(key catalog.RetryKey, gate catalog.RetrySt
 }
 
 type discoveryResult struct {
-	key    string
-	job    *discoverySchedule
-	err    error
-	counts RefreshCounts
+	catalogRevision string
+	key             string
+	job             *discoverySchedule
+	err             error
+	counts          RefreshCounts
 }
 
 func discoveryKey(provider, input string) string { return provider + "/" + input }
@@ -232,6 +234,7 @@ func (s *Service) runDiscovery() {
 		if result.err != nil {
 			job.health.State = "failed"
 		} else {
+			job.catalogRevision = result.catalogRevision
 			job.used = 0
 			s.depletedInputs.CompareAndDelete(result.key, job.input.revision)
 			now := time.Now().UTC()
@@ -282,6 +285,16 @@ func (s *Service) runDiscovery() {
 			for key, job := range jobs {
 				retryKey := catalog.RetryKey{ProviderID: job.provider.ID, InputID: job.input.id, Revision: job.input.revision, Scope: "discovery"}
 				gate := s.retryGate(retryKey, "provider_metadata")
+				if job.provider.ID == source.UltrawideID && active[key] == nil && job.next.IsZero() && !now.Before(gate.NextAt) {
+					if provider, ok := s.request.provider(source.UltrawideID).(source.UltrawideEditor); ok {
+						state := provider.Status()
+						changed := state.Revision != "" && job.catalogRevision != state.Revision
+						due := job.health.State != "failed" && !paused && state.Checked+86400 <= now.Unix() && state.Retry <= now.Unix()
+						if changed || due {
+							job.next = now
+						}
+					}
+				}
 				if job.provider.ID == source.AlphaCodersID && gate.NextAt.IsZero() && job.health.Failure != nil &&
 					(job.health.Failure.Code == "auth_required" || job.health.Failure.Code == "auth_rejected") &&
 					s.request.inputProviderAvailable(job.provider.ID) {
@@ -326,7 +339,11 @@ func (s *Service) runDiscovery() {
 				}
 				job.retryAt = time.Time{}
 				job.recovering = false
-				ctx, cancel := context.WithTimeout(s.ctx, 3*time.Second)
+				lifetime := 3 * time.Second
+				if job.provider.ID == source.UltrawideID {
+					lifetime += 12 * time.Second
+				}
+				ctx, cancel := context.WithTimeout(s.ctx, lifetime)
 				job.cancel = cancel
 				job.next = time.Time{}
 				now := time.Now().UTC()
@@ -343,8 +360,23 @@ func (s *Service) runDiscovery() {
 				budget := max(1, maxDiscoveryPages/len(jobs))
 				p, input := job.provider, job.input
 				go func() {
-					counts, err := s.refreshInputCounts(ctx, p, input, budget)
-					completed <- discoveryResult{key: key, job: job, counts: counts, err: err}
+					result := discoveryResult{key: key, job: job}
+					if p.ID == source.UltrawideID {
+						if provider, ok := s.request.provider(p.ID).(source.UltrawideEditor); ok {
+							err := provider.Refresh(ctx, false)
+							state := provider.Status()
+							if err != nil && state.Revision == "" {
+								result.err = err
+								completed <- result
+								return
+							}
+							result.catalogRevision = state.Revision
+						}
+					}
+					scanCtx, stop := context.WithTimeout(ctx, 3*time.Second)
+					defer stop()
+					result.counts, result.err = s.refreshInputCounts(scanCtx, p, input, budget)
+					completed <- result
 				}()
 			}
 		}

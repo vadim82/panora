@@ -33,7 +33,14 @@ export function sourceIdentity(source: Source, themeName?: string) {
       ? source.input.path
       : source.kind === 'wallhaven'
         ? source.input.query
-        : '';
+        : source.input.provider_id === 'ultrawide-wallpapers'
+          ? [
+              source.input.values.query,
+              ...(Array.isArray(source.input.values.tags) ? source.input.values.tags : []),
+            ]
+              .filter(Boolean)
+              .join(' · ')
+          : '';
   const type =
     source.kind === 'local'
       ? 'Folder'

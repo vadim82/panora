@@ -650,3 +650,22 @@ selected tag or keyword. Omit `image_rules` to inherit the saved shared rules.
 Checks fetch no originals and make no catalog or playback changes. Connection
 actions return only the connection state. Credentials are excluded from
 configuration, status, discovery references, and candidate URLs.
+
+## Ultrawide Wallpapers editor
+
+Experimental services accept `POST /v1/providers/ultrawide-wallpapers` with a
+JSON body of at most 16 KiB. Responses have version 1 and `state` with catalog
+`revision` and Unix seconds `checked`, `changed`, `retry` (zero when absent).
+Use the [provider input routes](#installed-provider-editor-routes) for writes.
+
+| Action | Fields and behavior |
+| --- | --- |
+| `status` | Read local snapshot health without network work |
+| `refresh` | Request conditional revalidation, respecting retry deadlines |
+| `tags` | Supply configuration `revision`, `settings`, optional `image_rules`, and `prefix` for up to ten `check.tags` with name and count |
+| `check` | Same draft without prefix. Returns `check.total`, `check.snapshot` and up to 24 `check.entries`. Send the same draft, `snapshot` and next `offset` to continue |
+| `thumbnail` | Supply entry `id` and `snapshot` to receive a WebP data URL in `thumbnail` |
+
+Only the initial draft check can fetch a missing catalog. Draft checks never
+enroll a search. A changed snapshot requires restarting from offset zero.
+[Settings and filters](providers/ultrawide.md#settings)

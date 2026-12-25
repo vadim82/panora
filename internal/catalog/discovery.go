@@ -144,7 +144,11 @@ func ensureImage(ctx context.Context, tx *sql.Tx, provider, input, revision, sco
 	// Retain optional attribution for this membership without merging the opaque
 	// provider reference, whose object fields may have changed meaning.
 	var priorJSON string
-	priorErr := tx.QueryRowContext(ctx, `SELECT candidate_json FROM input_images m JOIN images i ON i.id=m.image_id WHERE m.provider_id=? AND m.input_id=? AND m.settings_revision=? AND i.identity_scope=? AND i.provider_image_id=?`, provider, input, revision, scope, c.ID).Scan(&priorJSON)
+	// Resolve the unique image first so SQLite can probe the complete membership
+	// key instead of scanning every earlier record on each insert.
+	priorErr := tx.QueryRowContext(ctx, `SELECT candidate_json FROM input_images
+ WHERE provider_id=?1 AND input_id=?2 AND settings_revision=?3 AND image_id=(
+ SELECT id FROM images WHERE provider_id=?1 AND identity_scope=?4 AND provider_image_id=?5)`, provider, input, revision, scope, c.ID).Scan(&priorJSON)
 	if priorErr == nil {
 		var prior source.Candidate
 		if err := json.Unmarshal([]byte(priorJSON), &prior); err != nil {
@@ -202,7 +206,7 @@ func (s *Store) Candidates(ctx context.Context, provider, input, revision string
  LEFT JOIN cached_video_display v ON v.hash=c.hash
  LEFT JOIN discovery_progress d ON d.provider_id=m.provider_id AND d.input_id=m.input_id AND d.settings_revision=m.settings_revision
  WHERE m.provider_id=? AND m.input_id=? AND m.settings_revision=?
- AND (m.provider_id<>'local' OR m.seen_epoch>=COALESCE(d.complete_epoch,0))
+ AND (m.provider_id NOT IN ('local','ultrawide-wallpapers') OR m.seen_epoch>=COALESCE(d.complete_epoch,0))
  ORDER BY m.image_id LIMIT ?`, provider, input, revision, limit+1)
 	if err != nil {
 		return nil, err

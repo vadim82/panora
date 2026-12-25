@@ -12,6 +12,7 @@ import (
 	"github.com/vadim82/panora/internal/catalog"
 	"github.com/vadim82/panora/internal/desktop"
 	"github.com/vadim82/panora/internal/localfiles"
+	"github.com/vadim82/panora/internal/source"
 )
 
 // actionMu gives the scheduler and clients one owner for mutations. Status has
@@ -76,6 +77,24 @@ func newService(ctx context.Context, options ServiceOptions, resolve Resolver, c
 			store.Close()
 		}
 	}()
+	if wide, ok := request.provider(source.UltrawideID).(source.UltrawideEditor); ok {
+		if err := wide.Restore(ctx, store); err != nil {
+			// Isolate damaged optional metadata from the rest of playback.
+			if ctx.Err() != nil {
+				return nil, ctx.Err()
+			}
+			if request.SourceLogger != nil {
+				request.SourceLogger.Warn("Ultrawide catalog could not be restored")
+			}
+			delete(request.Providers, source.UltrawideID)
+			for i := range request.ProviderEditors {
+				if request.ProviderEditors[i].ID == source.UltrawideID {
+					request.ProviderEditors[i].Editor = nil
+					request.ProviderEditors[i].EditorError = "Could not restore the Ultrawide catalog. Check the service database."
+				}
+			}
+		}
+	}
 	if err := store.UpgradeInputRevisions(ctx, legacyInputRevisions(config)); err != nil {
 		return nil, err
 	}

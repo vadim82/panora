@@ -25,7 +25,7 @@ DELETE FROM %s WHERE rowid IN (
  %s
 )`
 
-const staleLocalMemberships = `OR (m.provider_id='local' AND EXISTS (
+const staleLocalMemberships = `OR (m.provider_id IN ('local','ultrawide-wallpapers') AND EXISTS (
  SELECT 1 FROM discovery_progress d WHERE d.provider_id=m.provider_id AND d.input_id=m.input_id
    AND d.settings_revision=m.settings_revision AND d.complete_epoch>m.seen_epoch))`
 

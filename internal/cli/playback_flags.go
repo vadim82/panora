@@ -11,6 +11,8 @@ import (
 	"github.com/vadim82/panora/internal/sources/wallhaven"
 )
 
+var registerUltrawide func(*playback.Request)
+
 func addPlaybackFlags(cmd *cobra.Command, request *playback.Request) {
 	var pluginDirectory string
 	cmd.Flags().StringVar(&pluginDirectory, "local-plugin", "", "explicit local plugin directory with plugin.json (default: bundled child process)")
@@ -25,6 +27,9 @@ func addPlaybackFlags(cmd *cobra.Command, request *playback.Request) {
 		request.Providers[source.AlphaCodersID] = alphacoders.New(configPath + ".alpha-coders-key")
 		request.ProviderEditors = append(request.ProviderEditors, playback.ProviderEditor{ID: source.AlphaCodersID, Name: "Alpha Coders", Editor: &source.EditorManifest{Version: 1, Groups: []source.EditorGroup{}}})
 
+		if registerUltrawide != nil {
+			registerUltrawide(request)
+		}
 		if pluginDirectory != "" {
 			client, err := source.Load(pluginDirectory)
 			if err != nil {

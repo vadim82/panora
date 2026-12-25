@@ -237,3 +237,68 @@ it('connects Alpha Coders and checks approved tags before saving a source', asyn
   );
   expect(JSON.stringify(api.AddProviderInput.mock.calls)).not.toContain('test-key');
 });
+
+it('checks a draft Ultrawide search, pages within a snapshot and discards stale results', async () => {
+  const api = installBridge();
+  const user = userEvent.setup();
+  const config: Configuration = {
+    ...structuredClone(configuration),
+    rules: { ...rule, max_depth: 3 },
+    provider_editors: [
+      {
+        id: 'ultrawide-wallpapers',
+        name: 'Ultrawide Wallpapers',
+        editor: { version: 1, groups: [] },
+      },
+    ],
+    inputs: [],
+  };
+  api.Configuration.mockImplementation(async () => ({ configuration: structuredClone(config) }));
+  const state = { checked: 1, changed: 1, revision: 'rev', retry: 0 };
+  api.Ultrawide.mockImplementation(async (q) => {
+    if (q.action === 'thumbnail') return { state, thumbnail: 'data:image/webp;base64,AA==' };
+    if (q.action === 'check')
+      return {
+        state,
+        check: {
+          snapshot: 'rev',
+          total: 2,
+          entries: [
+            {
+              id: String(q.offset || 0),
+              title: q.offset ? 'Forest' : 'Lake',
+              resolution: '5120x1440',
+              description: 'Mountains',
+              keywords: ['nature'],
+              ai: false,
+              ai_probable: false,
+              author: 'Sam',
+            },
+          ],
+        },
+      };
+    return { state };
+  });
+  render(
+    <ClientProvider>
+      <Harness />
+    </ClientProvider>,
+  );
+  const add = screen.getByRole('button', { name: 'Add source options' });
+  await waitFor(() => expect(add).toBeEnabled());
+  await user.click(add);
+  await user.click(screen.getByRole('button', { name: 'Ultrawide Wallpapers' }));
+  const editor = within(screen.getByRole('region', { name: 'Source editor' }));
+  await user.click(await editor.findByRole('button', { name: 'Refresh catalog' }));
+  await user.click(editor.getByRole('button', { name: 'Check results' }));
+  expect(await editor.findByRole('button', { name: 'Preview Lake' })).toBeVisible();
+  await user.click(editor.getByRole('button', { name: 'Show more previews' }));
+  expect(await editor.findByRole('button', { name: 'Preview Forest' })).toBeVisible();
+  expect(api.Ultrawide).toHaveBeenCalledWith(
+    expect.objectContaining({ action: 'check', offset: 1, snapshot: 'rev' }),
+  );
+  expect(editor.getByText('Showing 2 of 2 catalog matches')).toBeVisible();
+  await user.type(editor.getByPlaceholderText('Title, author, keywords or description'), 'Lake');
+  expect(editor.queryByText('Forest')).toBeNull();
+  expect(api.AddProviderInput).not.toHaveBeenCalled();
+});

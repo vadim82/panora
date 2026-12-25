@@ -596,6 +596,7 @@ export function SourceRules({
         </>
       )}
       {!alphaRules &&
+        provider !== 'ultrawide-wallpapers' &&
         (enrolled && inputID ? (
           <Button
             variant="secondary"

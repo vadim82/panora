@@ -23,7 +23,7 @@ The service reports `setup_required` until an input is enabled.
 | `internal/cache` | Selected-file copy/download, validation, publication and eviction |
 | `internal/source` | Provider interface, versioned editor manifests, program registry and bounded JSON-RPC child processes |
 | `internal/omarchytheme` | Read-only active theme state, palette and still enumeration |
-| `internal/sources/*` | Local traversal, Wallhaven and Alpha Coders metadata implementations |
+| `internal/sources/*` | Local traversal, Wallhaven, Alpha Coders and experimental Ultrawide metadata implementations |
 | `internal/desktop` | Backend readiness, Fit preparation and wallpaper application |
 | `internal/localfiles`, `internal/filelock` | Shared regular-file checks for image reads, path checks and advisory locks |
 
@@ -172,8 +172,8 @@ and platform-specific dependencies behind the adapter boundary.
    entries with an explanation; use validated cached bytes when available.
 2. For a fresh choice, read committed candidates for the enabled input revisions.
    Independent background discovery commits each page with its next cursor.
-   A slow refresh does not hold the playback action lock. Exclude Wallhaven
-   and Alpha Coders candidates with known nonmatching dimensions from the
+   A slow refresh does not hold the playback action lock. Exclude Wallhaven,
+   Alpha Coders and Ultrawide candidates with known nonmatching dimensions from the
    draw. Previously decoded dimensions take precedence over the search
    listing's dimensions. Shuffle also uses known dimensions for other HTTPS
    candidates. Local discovery reads bounded image headers before committing
@@ -339,7 +339,7 @@ materialization blocks only that image/input/revision, leaving other candidates
 and metadata discovery available. Cached bytes are checked before network gates and remain usable;
 healthy providers continue independently. Changing input discovery settings
 starts a new revision, while provider-wide limits survive edits and restart.
-Manual Next/Previous use the same gates. No manual refresh/retry/cancel endpoint
+Manual Next/Previous use the same gates. No general manual refresh/retry/cancel endpoint
 is exposed; obsolete jobs cancel on configuration changes and shutdown joins work.
 
 Related retry gates commit together. Provider deadlines and the catalog write
@@ -410,3 +410,13 @@ The bar uses the [shell snapshot](socket-api.md#thin-shell-snapshot-json-v1)
 and sends explicit CLI playback commands. Snapshot reads preserve the
 service, image, and history identity of any retained preview. They do not
 start the service, write settings, or recover original files.
+
+## Experimental Ultrawide discovery
+
+With the `ultrawide` build tag the CLI injects the in-process provider through
+`internal/source`. The coordinator allows a separate 12-second acquisition
+budget before the usual three-second discovery pass. Searches share one
+conditional fetch and immutable index. A changed revision schedules enabled
+inputs, including after explicit refresh while paused. The [catalog](catalog.md#experimental-ultrawide-snapshot)
+owns persistence. The provider resolves only indexed paths on the fixed
+GitHub repository. Playback owns original downloads, eligibility and rotation.

@@ -78,6 +78,17 @@ export function installFixture(
     restart_required: [],
     rule_resolution: { state: 'resolved' },
   };
+  const wideState = { checked: 0, changed: 0, revision: '', retry: 0 };
+  if (scenario === 'ultrawide') {
+    config.provider_editors = [
+      {
+        id: 'ultrawide-wallpapers',
+        name: 'Ultrawide Wallpapers',
+        editor: { version: 1, groups: [] },
+      },
+    ];
+    config.rules = { ...config.rules, min_width: 5120, min_height: 1440, ratio: '32:9' };
+  }
   const entries: HistoryEntry[] = [
     {
       id: 'preview-2',
@@ -606,6 +617,40 @@ export function installFixture(
           height: 1440,
         })),
       };
+    },
+    Ultrawide: async ({ action, offset = 0, id, settings, prefix }) => {
+      if (action === 'check' || action === 'refresh') {
+        wideState.checked = Math.floor(Date.now() / 1000);
+        wideState.changed ||= wideState.checked;
+        wideState.revision = 'demo';
+      }
+      const state = copy(wideState);
+      if (action === 'thumbnail')
+        return { state, thumbnail: [left, center, right][Number(id) % 3] };
+      if (action === 'tags')
+        return {
+          state,
+          check: {
+            snapshot: 'demo',
+            total: 0,
+            tags: ['canyon', 'desert', 'sunrise']
+              .filter((name) => name.startsWith(prefix || ''))
+              .map((name) => ({ name, count: 27 })),
+          },
+        };
+      if (action !== 'check') return { state };
+      const total = settings?.query === 'empty' ? 0 : 27;
+      const entries = Array.from({ length: Math.min(24, total - offset) }, (_, index) => ({
+        id: String(index + offset),
+        title: 'Desert sunrise ' + (offset + index + 1),
+        author: 'Demo',
+        resolution: '5120x1440',
+        description: 'Morning light over the canyon.',
+        keywords: ['canyon', 'desert', 'sunrise'],
+        ai: false,
+        ai_probable: false,
+      }));
+      return { state, check: { entries, snapshot: 'demo', total } };
     },
     AlphaCoders: async () => ({ connected: false }),
     OpenAlphaCodersPage: async () => ({ opened: false }),

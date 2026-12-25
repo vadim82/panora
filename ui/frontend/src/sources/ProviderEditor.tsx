@@ -4,6 +4,7 @@ import { bridge, usePanora } from '../client';
 import { Button, Field, FormActions, Notice, TextInput } from '../components/ui';
 import type { ConfiguredInput, ProviderEditorDescription, ProviderInputEdit } from '../types';
 import type { EditorCallbacks } from './editorCallbacks';
+import { UltrawideEditor } from './UltrawideEditor';
 import { AlphaCodersFields, AlphaCodersResults } from './AlphaCodersFields';
 import { ProviderField, ProviderFields } from './ProviderFields';
 import { fieldError, fieldVisible, manifestDefaults, manifestFields } from './providerManifest';
@@ -77,6 +78,7 @@ function ManifestEditor({
     };
   });
   const { values, rules, name } = editor;
+  const wide = providerID === 'ultrawide-wallpapers';
   const alpha = providerID === 'alpha-coders';
   const [alphaConnected, setAlphaConnected] = useState(false);
   const updateAlphaConnection = useCallback(
@@ -164,13 +166,14 @@ function ManifestEditor({
       (field) => fieldVisible(field, values) && fieldError(field, values[field.key]),
     );
     const ruleError = sourceRuleError(rules, config.rules);
-    if (!name.trim() || invalid || ruleError) {
+    if ((!wide && !name.trim()) || invalid || ruleError) {
       setShowErrors(true);
-      const target = !name.trim()
-        ? 'provider-input-name'
-        : invalid
-          ? `provider-field-${invalid.key}`
-          : `provider-rule-${rules.rule_mode === 'inherit' ? 'rule-mode' : ruleError?.field}`;
+      const target =
+        !wide && !name.trim()
+          ? 'provider-input-name'
+          : invalid
+            ? `provider-field-${invalid.key}`
+            : `provider-rule-${rules.rule_mode === 'inherit' ? 'rule-mode' : ruleError?.field}`;
       requestAnimationFrame(() => document.getElementById(target)?.focus());
       return;
     }
@@ -186,7 +189,9 @@ function ManifestEditor({
     const patch: ProviderInputEdit = {
       revision: editor.revision,
       provider_id: providerID,
-      ...(!existing || name !== editor.savedName ? { name: name.trim() } : {}),
+      ...(!existing || name !== editor.savedName
+        ? { name: name.trim() || (wide ? 'Ultrawide Wallpapers' : '') }
+        : {}),
       ...(!existing || dirtyValues ? { values: cleaned } : {}),
       ...sourceRulePatch(rules, editor.savedRules, Boolean(existing)),
       ...(existing ? { id: input.id } : { enabled }),
@@ -223,6 +228,22 @@ function ManifestEditor({
       setWorking(false);
     }
   }
+  const ruleEditor = (
+    <SourceRules
+      prefix="provider-rule"
+      provider={providerID}
+      inputID={input?.id || null}
+      revision={editor.revision}
+      enrolled={Boolean(existing && previewSource?.enabled && !dirtyValues)}
+      draft={rules}
+      inherited={config.rules}
+      disabled={!mutable || working}
+      validate={showErrors}
+      onChange={(patch) =>
+        setEditor((current) => ({ ...current, rules: { ...current.rules, ...patch } }))
+      }
+    />
+  );
   const title = existing
     ? `${description?.name || 'Provider'} settings`
     : editor.missing
@@ -244,7 +265,7 @@ function ManifestEditor({
         <fieldset disabled={working || ui.busy}>
           <Field
             htmlFor="provider-input-name"
-            error={showErrors && !name.trim() ? 'Enter a source name.' : undefined}
+            error={showErrors && !wide && !name.trim() ? 'Enter a source name.' : undefined}
           >
             Name
             <TextInput
@@ -304,21 +325,18 @@ function ManifestEditor({
               )}
             />
           ))}
-          {(!alpha || alphaConnected) && (
-            <SourceRules
-              prefix="provider-rule"
-              provider={providerID}
-              inputID={input?.id || null}
+          {wide ? (
+            <UltrawideEditor
+              values={values}
               revision={editor.revision}
-              enrolled={Boolean(existing && previewSource?.enabled && !dirtyValues)}
-              draft={rules}
-              inherited={config.rules}
-              disabled={!mutable || working}
-              validate={showErrors}
-              onChange={(patch) =>
-                setEditor((current) => ({ ...current, rules: { ...current.rules, ...patch } }))
-              }
-            />
+              rules={rules.rule_mode === 'custom' ? sourceRules(rules) : undefined}
+              disabled={!mutable || Boolean(sourceRuleError(rules, config.rules))}
+              onChange={(values) => setEditor((current) => ({ ...current, values }))}
+            >
+              {ruleEditor}
+            </UltrawideEditor>
+          ) : (
+            (!alpha || alphaConnected) && ruleEditor
           )}
           {!existing && (
             <label className="search-check">

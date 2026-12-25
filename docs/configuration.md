@@ -22,6 +22,9 @@ are preserved. An explicit `--config` path must already exist.
 
 ## Installed providers
 
+Experimental builds also support [Ultrawide Wallpapers search settings](providers/ultrawide.md#settings)
+through the shared provider input writer.
+
 Install a trusted local provider bundle with `panora provider install DIRECTORY`
 and restart the service. Panora loads installed programs from the
 `panora/providers/` subdirectory of the OS user config directory. The

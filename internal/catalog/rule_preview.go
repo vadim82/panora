@@ -37,7 +37,7 @@ func (s *Store) RulePreviewCandidates(ctx context.Context, inputs []InputRevisio
  selected AS (SELECT MIN(m.rowid) AS membership FROM input_images m JOIN requested r
  ON r.provider_id=m.provider_id AND r.input_id=m.input_id AND r.settings_revision=m.settings_revision
  LEFT JOIN discovery_progress d ON d.provider_id=m.provider_id AND d.input_id=m.input_id AND d.settings_revision=m.settings_revision
- WHERE m.provider_id<>'local' OR m.seen_epoch>=COALESCE(d.complete_epoch,0)
+ WHERE m.provider_id NOT IN ('local','ultrawide-wallpapers') OR m.seen_epoch>=COALESCE(d.complete_epoch,0)
  GROUP BY m.image_id ORDER BY m.image_id LIMIT ?)
  SELECT m.image_id,m.provider_id,m.input_id,m.settings_revision,m.candidate_json
  FROM selected x JOIN input_images m ON m.rowid=x.membership ORDER BY m.image_id`

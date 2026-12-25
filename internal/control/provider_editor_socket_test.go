@@ -60,3 +60,21 @@ func TestProviderSuggestionsPrivateSocketRoundTrip(t *testing.T) {
 		t.Fatal("accepted an empty suggestion prefix")
 	}
 }
+
+type wideEditorFixture struct{ testService }
+
+func (*wideEditorFixture) Ultrawide(_ context.Context, q playback.UltrawideRequest) (playback.UltrawideResult, error) {
+	if q.Action != "check" || q.Offset != 24 || q.Snapshot != "abc" {
+		return playback.UltrawideResult{}, &Error{Code: "invalid_request", Message: "bad page"}
+	}
+	return playback.UltrawideResult{Check: &source.UltrawideResults{Snapshot: q.Snapshot, Total: 31}}, nil
+}
+
+func TestUltrawideSocket(t *testing.T) {
+	path := socketPath(t)
+	serveFixture(t, path, Handler(&wideEditorFixture{}))
+	got, err := Ultrawide(t.Context(), path, playback.UltrawideRequest{Action: "check", Offset: 24, Snapshot: "abc"})
+	if err != nil || got.Check == nil || got.Check.Total != 31 {
+		t.Fatalf("result=%+v err=%v", got, err)
+	}
+}

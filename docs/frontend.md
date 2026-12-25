@@ -63,6 +63,7 @@ banner identifies simulated data. Select a state with the `fixture` query:
 | `first-run` | Local folder first, with optional Wallhaven enrollment in Sources |
 | `empty` | Configured sources with no accepted wallpaper or history |
 | `wallhaven-preview` | Wallhaven samples on a 5120 × 1440 display. Use search terms `empty` or `error` for those states. |
+| `ultrawide` | Open Add source → Ultrawide Wallpapers for simulated browsing, paging and refresh. Search for `empty` for no matches. Saving requires the experimental service. |
 | `source-error` | A source failure and automatic retry details |
 | `sources` | Several included/turned-off folders/searches, long paths and an unavailable input |
 | `disconnected` | Retained last-known state and disabled stale actions |
