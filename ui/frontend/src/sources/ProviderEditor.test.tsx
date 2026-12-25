@@ -1,11 +1,11 @@
 import { useEffect } from 'react';
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { ClientProvider, usePanora } from '../client';
 import { OnboardingProvider } from '../onboarding/Onboarding';
 import { configuration, installBridge } from '../test/fixtures';
-import type { Configuration, ProviderEditorDescription } from '../types';
+import type { Configuration, ProviderEditorDescription, ProviderMatchResult } from '../types';
 import { SourcesScreen } from './SourcesScreen';
 import first from '../../../../docs/providers/examples/editor/fixture-images.json';
 import second from '../../../../docs/providers/examples/editor/fixture-album.json';
@@ -61,7 +61,7 @@ it('opens two manifest layouts and isolates an unsupported provider editor', asy
     };
     return { configuration: structuredClone(config) };
   });
-  api.SuggestProviderInput.mockResolvedValueOnce({ values: ['forest'] });
+  api.SuggestProviderInput.mockResolvedValueOnce({ values: ['forest'], counts: [123] });
 
   render(
     <ClientProvider>
@@ -94,19 +94,21 @@ it('opens two manifest layouts and isolates an unsupported provider editor', asy
   await user.type(editor.getByRole('textbox', { name: 'Image directory' }), '/photos');
   await user.selectOptions(editor.getByRole('combobox', { name: 'Album' }), 'featured');
   await user.type(editor.getByRole('textbox', { name: 'Featured caption' }), 'Clouds');
-  await user.click(editor.getByRole('checkbox', { name: /send matching input prefixes/i }));
+  expect(editor.queryByRole('checkbox', { name: /suggestions/i })).toBeNull();
+  expect(api.SuggestProviderInput).not.toHaveBeenCalled();
   const tag = editor.getByRole('combobox', { name: 'Tag' });
   await user.type(tag, 'fo');
-  await editor.findByRole('option', { name: 'forest' });
+  await editor.findByRole('option', { name: 'forest 123 total' });
   await user.keyboard('{ArrowDown}{Enter}');
   expect(editor.getByRole('button', { name: 'Remove forest' })).toBeVisible();
+  expect(api.SuggestProviderInput).toHaveBeenCalledTimes(1);
   expect(api.SuggestProviderInput).toHaveBeenCalledWith({
     provider_id: 'fixture-images',
     field: 'tags',
     prefix: 'fo',
     limit: 10,
   });
-  let finishStale: (value: { values: string[] }) => void = () => {};
+  let finishStale: (value: { values: string[]; counts: number[] }) => void = () => {};
   api.SuggestProviderInput.mockReturnValueOnce(
     new Promise((resolve) => {
       finishStale = resolve;
@@ -119,11 +121,11 @@ it('opens two manifest layouts and isolates an unsupported provider editor', asy
     ),
   );
   await user.clear(tag);
-  api.SuggestProviderInput.mockResolvedValueOnce({ values: ['lake'] });
+  api.SuggestProviderInput.mockResolvedValueOnce({ values: ['forest', 'lake'], counts: [74, 0] });
   await user.type(tag, 'la');
-  await editor.findByRole('option', { name: 'lake' });
-  await act(async () => finishStale({ values: ['old response'] }));
-  expect(editor.getByRole('option', { name: 'lake' })).toBeVisible();
+  await editor.findByRole('option', { name: 'lake 0 total' });
+  await act(async () => finishStale({ values: ['lake'], counts: [85] }));
+  expect(editor.getByRole('option', { name: 'lake 0 total' })).toBeVisible();
   await user.keyboard('{Escape}');
   expect(tag).toHaveFocus();
   expect(editor.queryByRole('listbox')).toBeNull();
@@ -149,7 +151,30 @@ it('opens two manifest layouts and isolates an unsupported provider editor', asy
   editor = within(screen.getByRole('region', { name: 'Source editor' }));
   expect(editor.getByRole('spinbutton', { name: 'Minimum width (pixels)' })).toHaveValue(3840);
   expect(editor.getByRole('textbox', { name: 'Featured caption' })).toHaveValue('Clouds');
+  expect(editor.queryByText('Preview source matches')).toBeNull();
+  const details = editor.getByText('Downloaded images');
+  expect(details.closest('details')).not.toHaveAttribute('open');
+  await user.click(details);
+  await user.click(editor.getByRole('button', { name: 'Check downloaded images' }));
+  expect(await editor.findByText(/1 file passed, 0 failed, 0 not checked/)).toBeVisible();
+  expect(api.CountProviderMatches).not.toHaveBeenCalled();
+  api.SuggestProviderInput.mockResolvedValueOnce({ values: ['river'] });
+  await user.type(editor.getByRole('combobox', { name: 'Tag' }), 'ri');
+  expect(await editor.findByRole('option', { name: 'river' })).toBeVisible();
   await user.selectOptions(editor.getByRole('combobox', { name: 'Filter settings' }), 'inherit');
+  expect(editor.getByRole('button', { name: 'Check results' })).toBeDisabled();
+  expect(editor.getByRole('button', { name: 'Save' })).toBeDisabled();
+  expect(editor.getByText(/Press Enter in Tag/)).toBeVisible();
+  await user.clear(editor.getByRole('combobox', { name: 'Tag' }));
+  await user.click(editor.getByRole('button', { name: 'Check results' }));
+  expect(api.CountProviderMatches).toHaveBeenCalledWith({
+    revision: 'fixture-saved',
+    provider_id: 'fixture-images',
+    settings: { root: '/photos', album: 'featured', caption: 'Clouds', tags: ['forest', 'la'] },
+  });
+  expect(await editor.findByText('0 wallpapers match your filters')).toBeVisible();
+  expect(editor.queryByRole('img')).toBeNull();
+  expect(api.UpdateProviderInput).not.toHaveBeenCalled();
   await user.click(editor.getByRole('button', { name: 'Save' }));
   expect(api.UpdateProviderInput).toHaveBeenCalledWith(
     expect.objectContaining({
@@ -159,6 +184,158 @@ it('opens two manifest layouts and isolates an unsupported provider editor', asy
       inherit_rules: true,
     }),
   );
+});
+
+it('checks the unsaved provider draft on request and discards stale counts and previews', async () => {
+  const api = installBridge();
+  const user = userEvent.setup();
+  api.Configuration.mockResolvedValue({
+    configuration: {
+      ...structuredClone(configuration),
+      rules: { ...rule, max_depth: 2 },
+      provider_editors: providers,
+      inputs: [],
+    },
+  });
+  render(
+    <ClientProvider>
+      <Harness />
+    </ClientProvider>,
+  );
+  const trigger = screen.getByRole('button', { name: 'Add source options' });
+  await waitFor(() => expect(trigger).toBeEnabled());
+  await user.click(trigger);
+  await user.click(screen.getByRole('button', { name: 'Fixture images' }));
+  const editor = within(screen.getByRole('region', { name: 'Source editor' }));
+  const check = editor.getByRole('button', { name: 'Check results' });
+  const root = editor.getByRole('textbox', { name: 'Image directory' });
+  expect(editor.queryByText('Downloaded images')).toBeNull();
+  await user.click(check);
+  await waitFor(() => expect(root).toHaveFocus());
+  expect(root).toHaveAccessibleDescription('Enter a value.');
+  await user.type(root, '/draft');
+  await user.selectOptions(editor.getByRole('combobox', { name: 'Filter settings' }), 'custom');
+  const width = editor.getByRole('spinbutton', { name: 'Minimum width (pixels)' });
+  await user.clear(width);
+  await user.click(check);
+  await waitFor(() => expect(width).toHaveFocus());
+  await user.type(width, '3840');
+  expect(api.CountProviderMatches).not.toHaveBeenCalled();
+
+  const samples = Array.from({ length: 6 }, (_, i) => ({
+    title: 'Cliff ' + (i + 1),
+    width: 5120,
+    height: 1440,
+    thumbnail: 'data:image/jpeg;base64,AA==',
+  }));
+  let finish: (data: ProviderMatchResult) => void = () => {};
+  api.CountProviderMatches.mockReturnValueOnce(
+    new Promise((resolve) => {
+      finish = resolve;
+    }),
+  );
+  await user.click(check);
+  expect(check).toHaveAttribute('aria-disabled', 'true');
+  expect(api.CountProviderMatches).toHaveBeenCalledWith({
+    revision: 'reviewed',
+    provider_id: 'fixture-images',
+    settings: { root: '/draft', album: 'all', tags: [] },
+    image_rules: { ...rule, min_width: 3840 },
+  });
+  await user.type(root, 's');
+  await user.keyboard('{Backspace}');
+  await act(async () => finish({ count: 999, complete: true, samples }));
+  expect(editor.queryByText(/999 wallpapers/)).toBeNull();
+  expect(editor.queryByRole('img')).toBeNull();
+  expect(check).toBeEnabled();
+  api.CountProviderMatches.mockResolvedValueOnce({
+    count: 7,
+    complete: false,
+    unknown: 2,
+    samples,
+  });
+  await user.click(check);
+  expect(await editor.findByText('At least 7 wallpapers match your filters')).toBeVisible();
+  expect(editor.getByText(/2 more could not be checked/)).toBeVisible();
+  expect(editor.getAllByRole('img')).toHaveLength(3);
+  expect(editor.getByRole('img', { name: 'Cliff 1' })).toHaveAttribute('src', samples[0].thumbnail);
+  expect(editor.getByText('Cliff 1')).toBeVisible();
+  expect(editor.getAllByText('5120 × 1440')).toHaveLength(3);
+  await user.click(editor.getByRole('button', { name: 'Show more previews' }));
+  expect(editor.getAllByRole('img')).toHaveLength(6);
+  expect(editor.getByRole('button', { name: 'Show fewer previews' })).toHaveFocus();
+  expect(api.CountProviderMatches).toHaveBeenCalledTimes(2);
+  await user.clear(width);
+  expect(editor.queryByText(/7 wallpapers/)).toBeNull();
+  expect(editor.queryByRole('img')).toBeNull();
+  expect(api.AddProviderInput).not.toHaveBeenCalled();
+  expect(api.RulePreview).not.toHaveBeenCalled();
+  expect(api.Action).not.toHaveBeenCalled();
+});
+
+it('shows popular tags on focus and clearing, without reopening after selection', async () => {
+  const api = installBridge();
+  api.Configuration.mockResolvedValue({
+    configuration: { ...structuredClone(configuration), provider_editors: providers, inputs: [] },
+  });
+  api.SuggestProviderInput.mockResolvedValue({ values: ['sky', 'sea'], counts: [89, 44] });
+  render(
+    <ClientProvider>
+      <Harness />
+    </ClientProvider>,
+  );
+  const trigger = screen.getByRole('button', { name: 'Add source options' });
+  await waitFor(() => expect(trigger).toBeEnabled());
+  const user = userEvent.setup();
+  await user.click(trigger);
+  await user.click(screen.getByRole('button', { name: 'Fixture images' }));
+  const editor = within(screen.getByRole('region', { name: 'Source editor' }));
+  const tag = editor.getByRole('combobox', { name: 'Tag' });
+  vi.useFakeTimers();
+  const settle = () =>
+    act(async () => {
+      await vi.advanceTimersByTimeAsync(200);
+    });
+  try {
+    act(() => tag.focus());
+
+    await settle();
+    expect(api.SuggestProviderInput).toHaveBeenCalledWith({
+      provider_id: 'fixture-images',
+      field: 'tags',
+      prefix: '',
+      limit: 10,
+    });
+    expect(editor.getByRole('option', { name: 'sky 89 total', selected: false })).toBeVisible();
+    expect(tag).toHaveValue('');
+    fireEvent.change(tag, { target: { value: 's' } });
+    await settle();
+    expect(api.SuggestProviderInput).toHaveBeenCalledTimes(1);
+    expect(editor.queryByRole('listbox')).toBeNull();
+    fireEvent.change(tag, { target: { value: '' } });
+    await settle();
+    fireEvent.click(editor.getByRole('option', { name: 'sky 89 total' }));
+    await settle();
+    expect(editor.getByRole('button', { name: 'Remove sky' })).toBeVisible();
+    expect(api.SuggestProviderInput).toHaveBeenCalledTimes(2);
+    expect(editor.queryByRole('listbox')).toBeNull();
+    expect(tag).toHaveFocus();
+    fireEvent.keyDown(tag, { key: 'ArrowDown' });
+    await settle();
+    expect(editor.getByRole('option', { name: 'sea 44 total' })).toBeVisible();
+    fireEvent.keyDown(tag, { key: 'Escape' });
+    expect(tag).toHaveFocus();
+    expect(editor.queryByRole('listbox')).toBeNull();
+    api.SuggestProviderInput.mockRejectedValueOnce(new Error('Unsupported empty prefix'));
+    fireEvent.click(tag);
+    await settle();
+    expect(editor.queryByRole('listbox')).toBeNull();
+    fireEvent.change(tag, { target: { value: 'cloud' } });
+    fireEvent.keyDown(tag, { key: 'Enter' });
+    expect(editor.getByRole('button', { name: 'Remove cloud' })).toBeVisible();
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 it('connects Alpha Coders and checks approved tags before saving a source', async () => {
@@ -221,6 +398,7 @@ it('connects Alpha Coders and checks approved tags before saving a source', asyn
   await user.type(tolerance, '10');
   await user.click(editor.getByRole('button', { name: 'Check results' }));
   expect(await editor.findByText('8 candidates found')).toBeVisible();
+  expect(api.CountProviderMatches).not.toHaveBeenCalled();
   expect(editor.getByText('Abstract · 8')).toBeVisible();
   await user.click(editor.getByRole('button', { name: 'Add source' }));
   expect(api.AddProviderInput).toHaveBeenCalledWith(

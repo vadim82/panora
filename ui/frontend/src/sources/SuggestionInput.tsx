@@ -2,7 +2,11 @@ import { useEffect, useId, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Button, TextInput } from '../components/ui';
 
-export type Suggestions = ((prefix: string) => Promise<string[]>) | readonly string[];
+export type DraftEntry = { value: string; change(value: string): void };
+type Suggestion = { value: string; count?: number };
+export type Suggestions = ((prefix: string) => Promise<Suggestion[]>) | readonly string[];
+
+const totals = new Intl.NumberFormat();
 
 export function SuggestionInput({
   id,
@@ -12,10 +16,11 @@ export function SuggestionInput({
   leadingControl,
   placeholder,
   suggest,
+  suggestOnEmpty = false,
   selected,
   onAdd,
+  draftEntry,
   approvedOnly,
-  renderOption,
 }: {
   id?: string;
   label: string;
@@ -24,64 +29,74 @@ export function SuggestionInput({
   leadingControl?: ReactNode;
   placeholder?: string;
   suggest?: Suggestions;
+  suggestOnEmpty?: boolean;
   selected: string[];
+  draftEntry?: DraftEntry;
   onAdd(value: string): boolean;
   approvedOnly?: boolean;
-  renderOption?(value: string): ReactNode;
 }) {
   const listID = useId();
-  const [entry, setEntry] = useState('');
+  const [localEntry, setLocalEntry] = useState('');
+  const entry = draftEntry?.value ?? localEntry;
+  const setEntry = draftEntry?.change ?? setLocalEntry;
   const [suggesting, setSuggesting] = useState(false);
   const [active, setActive] = useState(-1);
-  const [response, setResponse] = useState<{ prefix: string; values: string[] } | null>(null);
+  const [response, setResponse] = useState<{
+    prefix: string;
+    options: Suggestion[];
+    failed?: boolean;
+  } | null>(null);
   const prefix = entry.trim();
-  const remote = typeof suggest === 'function';
-  const matches = remote ? (response?.prefix === prefix ? response.values : undefined) : suggest;
   const normalized = prefix.toLowerCase();
   const selectedNames = selected.map((value) => value.toLowerCase());
-  const values =
-    suggesting && matches
-      ? matches
-          .filter((value) => {
-            const name = value.toLowerCase();
-            return (remote || name.startsWith(normalized)) && !selectedNames.includes(name);
-          })
-          .slice(0, 10)
-      : [];
-  const expanded = Boolean(values.length);
+  let options: Suggestion[] = [];
+  if (suggesting && typeof suggest === 'function' && response?.prefix === prefix) {
+    options = response.options.filter(({ value }) => !selectedNames.includes(value.toLowerCase()));
+  } else if (suggesting && suggest && typeof suggest !== 'function') {
+    options = suggest
+      .filter((value) => {
+        const name = value.toLowerCase();
+        return name.startsWith(normalized) && !selectedNames.includes(name);
+      })
+      .slice(0, 10)
+      .map((value) => ({ value }));
+  }
+  const expanded = Boolean(options.length);
+
+  const lookup =
+    suggesting &&
+    typeof suggest === 'function' &&
+    (prefix === '' ? suggestOnEmpty : prefix.length >= 2) &&
+    new TextEncoder().encode(prefix).length <= 128;
+  const pending = lookup && response?.prefix !== prefix;
 
   useEffect(() => {
-    if (
-      !suggesting ||
-      typeof suggest !== 'function' ||
-      prefix.length < 2 ||
-      new TextEncoder().encode(prefix).length > 128
-    )
-      return;
+    if (!lookup) return;
     let cancelled = false;
     const timer = window.setTimeout(() => {
       void suggest(prefix)
-        .then((values) => {
+        .then((results) => {
           if (!cancelled) {
-            const unique = new Map<string, string>();
-            for (const value of values.slice(0, 10)) {
+            const unique = new Map<string, Suggestion>();
+            for (const option of results.slice(0, 10)) {
+              const { value } = option;
               if (value.trim() && new TextEncoder().encode(value).length <= 128) {
-                unique.set(value.toLowerCase(), value);
+                unique.set(value.toLowerCase(), option);
               }
             }
-            setResponse({ prefix, values: [...unique.values()] });
+            setResponse({ prefix, options: [...unique.values()] });
             setActive(-1);
           }
         })
         .catch(() => {
-          if (!cancelled) setResponse({ prefix, values: [] });
+          if (!cancelled) setResponse({ prefix, options: [], failed: true });
         });
     }, 180);
     return () => {
       window.clearTimeout(timer);
       cancelled = true;
     };
-  }, [prefix, suggest, suggesting]);
+  }, [lookup, prefix, suggest]);
 
   useEffect(() => {
     if (expanded && active >= 0) {
@@ -91,6 +106,7 @@ export function SuggestionInput({
 
   function add(value: string) {
     if (value && onAdd(value)) {
+      if (suggestOnEmpty) setSuggesting(false);
       setEntry('');
       setResponse(null);
       setActive(-1);
@@ -115,8 +131,12 @@ export function SuggestionInput({
           aria-controls={suggest ? listID : undefined}
           aria-activedescendant={expanded && active >= 0 ? `${listID}-${active}` : undefined}
           onFocus={() => setSuggesting(true)}
+          onClick={() => {
+            if (suggestOnEmpty && !prefix) setSuggesting(true);
+          }}
           onBlur={() => {
             setSuggesting(false);
+            setResponse(null);
             setActive(-1);
           }}
           onChange={(event) => {
@@ -129,23 +149,36 @@ export function SuggestionInput({
             if (event.nativeEvent.isComposing) return;
             if (event.key === 'Enter') {
               event.preventDefault();
-              add(values[active] || (approvedOnly ? values[0] : prefix));
+              add(options[active]?.value || (approvedOnly ? options[0]?.value || '' : prefix));
+            } else if (event.key === 'ArrowDown' && suggestOnEmpty && !suggesting) {
+              event.preventDefault();
+              setSuggesting(true);
             } else if (expanded && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
               event.preventDefault();
               const step = event.key === 'ArrowDown' ? 1 : -1;
               setActive(
                 active === -1 && step === -1
-                  ? values.length - 1
-                  : (active + step + values.length) % values.length,
+                  ? options.length - 1
+                  : (active + step + options.length) % options.length,
               );
-            } else if (expanded && event.key === 'Escape') {
+            } else if ((expanded || (suggestOnEmpty && pending)) && event.key === 'Escape') {
               event.preventDefault();
               event.stopPropagation();
               setSuggesting(false);
+              setResponse(null);
               setActive(-1);
             }
           }}
         />
+        {suggestOnEmpty && lookup && !expanded && (
+          <span className="subtext" role="status">
+            {pending
+              ? 'Looking up suggestions…'
+              : response?.failed
+                ? 'Suggestions unavailable. You can still enter a value.'
+                : 'No more suggestions.'}
+          </span>
+        )}
         {suggest && (
           <ul
             id={listID}
@@ -154,7 +187,7 @@ export function SuggestionInput({
             tabIndex={-1}
             hidden={!expanded}
           >
-            {values.map((value, index) => (
+            {options.map(({ value, count }, index) => (
               <li
                 id={`${listID}-${index}`}
                 key={value}
@@ -163,7 +196,14 @@ export function SuggestionInput({
                 onMouseDown={(event) => event.preventDefault()}
                 onClick={() => add(value)}
               >
-                {renderOption ? renderOption(value) : value}
+                {count !== undefined && Number.isSafeInteger(count) && count >= 0 ? (
+                  <span className="provider-tag-option">
+                    <span>{value}</span>{' '}
+                    <span className="subtext">{totals.format(count)} total</span>
+                  </span>
+                ) : (
+                  value
+                )}
               </li>
             ))}
           </ul>

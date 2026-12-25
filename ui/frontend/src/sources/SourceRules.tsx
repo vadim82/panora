@@ -151,6 +151,7 @@ interface Props {
   inputID: string | null;
   revision: string;
   enrolled: boolean;
+  downloadedOnly?: boolean;
   draft: SourceRuleDraft;
   inherited: ImageRules;
   disabled: boolean;
@@ -165,6 +166,7 @@ export function SourceRules({
   inputID,
   revision,
   enrolled,
+  downloadedOnly = false,
   draft,
   inherited,
   disabled,
@@ -176,6 +178,7 @@ export function SourceRules({
   const alphaRules = provider === 'alpha-coders';
   const [editMinimum, setEditMinimum] = useState(false);
   const [preview, setPreview] = useState<RulePreview | null>(null);
+  const [previewError, setPreviewError] = useState('');
   const [notice, setNotice] = useState('');
   const [attempted, setAttempted] = useState(false);
   const [working, setWorking] = useState<'preview' | 'screen' | null>(null);
@@ -198,6 +201,7 @@ export function SourceRules({
   useEffect(() => {
     token.current++;
     setPreview(null);
+    setPreviewError('');
     setNotice('');
   }, [scope]);
   useEffect(
@@ -269,6 +273,7 @@ export function SourceRules({
     const requestToken = ++token.current;
     lock.current = true;
     setWorking('preview');
+    setPreviewError('');
     setNotice('');
     try {
       const result = await ui.request('RulePreview', [
@@ -281,7 +286,7 @@ export function SourceRules({
       ]);
       if (requestToken !== token.current || requestScope !== latestScope.current) return;
       setPreview(result.preview || null);
-      setNotice(result.error || '');
+      setPreviewError(result.error || '');
     } finally {
       lock.current = false;
       setWorking(null);
@@ -321,6 +326,61 @@ export function SourceRules({
       restoreFocus(origin, requestScope);
     }
   }
+  const fileCheck = (
+    <>
+      {!alphaRules &&
+        (enrolled && inputID ? (
+          <Button
+            variant="secondary"
+            pending={working === 'preview'}
+            disabled={locked}
+            onClick={(event) => void inspect(event.currentTarget)}
+          >
+            {working === 'preview'
+              ? 'Checking…'
+              : downloadedOnly
+                ? 'Check downloaded images'
+                : 'Preview source matches'}
+          </Button>
+        ) : (
+          <p className="subtext">
+            Save and enable this source before checking its known images. Saving does not change
+            your wallpaper.
+          </p>
+        ))}
+      {previewError && <Notice>{previewError}</Notice>}
+      {preview?.reason === 'source_not_enabled_or_enrolled' ? (
+        <Notice>Save and enable this source before checking its known images.</Notice>
+      ) : preview && preview.rule_resolution && preview.rule_resolution.state !== 'resolved' ? (
+        <Notice>
+          The source's screen shape could not be resolved. Choose an explicit ratio or reconnect a
+          supported display, then preview again.
+        </Notice>
+      ) : preview && downloadedOnly ? (
+        <Notice>
+          {preview.matched} {preview.matched === 1 ? 'file' : 'files'} passed, {preview.rejected}{' '}
+          failed, {preview.unknown} not checked.
+          {!preview.complete && ' This check covered only part of the saved source.'}
+          {' No new images were downloaded.'}
+        </Notice>
+      ) : preview && preview.inspected === 0 ? (
+        <Notice>
+          No known images were inspected yet. Wait for this source's checks; this does not mean it
+          has no matching images.
+        </Notice>
+      ) : (
+        preview && (
+          <Notice>
+            {preview.matched} matching images from {preview.inspected} inspected for this source.{' '}
+            {preview.rejected} rejected. {preview.unknown} unknown. Up to {preview.limit} known
+            images checked.
+            {!preview.complete && ' This is a partial catalog check.'}
+            {' No new images were fetched and your wallpaper is unchanged.'}
+          </Notice>
+        )
+      )}
+    </>
+  );
   const dimensionFields = (
     <>
       <Field
@@ -595,46 +655,16 @@ export function SourceRules({
           )}
         </>
       )}
-      {!alphaRules &&
-        (enrolled && inputID ? (
-          <Button
-            variant="secondary"
-            pending={working === 'preview'}
-            disabled={locked}
-            onClick={(event) => void inspect(event.currentTarget)}
-          >
-            {working === 'preview' ? 'Checking…' : 'Preview source matches'}
-          </Button>
-        ) : (
-          <p className="subtext">
-            Save and enable this source before checking its known images. Saving does not change
-            your wallpaper.
-          </p>
-        ))}
       {notice && <Notice>{notice}</Notice>}
-      {preview?.reason === 'source_not_enabled_or_enrolled' ? (
-        <Notice>Save and enable this source before checking its known images.</Notice>
-      ) : preview && preview.rule_resolution && preview.rule_resolution.state !== 'resolved' ? (
-        <Notice>
-          The source's screen shape could not be resolved. Choose an explicit ratio or reconnect a
-          supported display, then preview again.
-        </Notice>
-      ) : preview && preview.inspected === 0 ? (
-        <Notice>
-          No known images were inspected yet. Wait for this source's checks; this does not mean it
-          has no matching images.
-        </Notice>
-      ) : (
-        preview && (
-          <Notice>
-            {preview.matched} matching images from {preview.inspected} inspected for this source.{' '}
-            {preview.rejected} rejected. {preview.unknown} unknown. Up to {preview.limit} known
-            images checked.
-            {!preview.complete && ' This is a partial catalog check.'}
-            {' No new images were fetched and your wallpaper is unchanged.'}
-          </Notice>
-        )
-      )}
+      {downloadedOnly
+        ? enrolled &&
+          inputID && (
+            <details>
+              <summary>Downloaded images</summary>
+              {fileCheck}
+            </details>
+          )
+        : fileCheck}
     </fieldset>
   );
 }

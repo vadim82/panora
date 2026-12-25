@@ -29,6 +29,7 @@ func (c *Client) editProviderInput(method string, edit playback.ProviderInputEdi
 
 type ProviderSuggestions struct {
 	Values []string `json:"values,omitempty"`
+	Counts []int32  `json:"counts,omitempty"`
 	Error  string   `json:"error,omitempty"`
 }
 
@@ -39,7 +40,7 @@ func (c *Client) SuggestProviderInput(query control.ProviderSuggestRequest) Prov
 	if err != nil {
 		return ProviderSuggestions{Error: "Provider suggestions are unavailable."}
 	}
-	return ProviderSuggestions{Values: result.Values}
+	return ProviderSuggestions{Values: result.Values, Counts: result.Counts}
 }
 
 type WallhavenCheckResponse struct {
@@ -55,4 +56,27 @@ func (c *Client) CheckWallhaven(req playback.WallhavenCheckRequest) WallhavenChe
 		return WallhavenCheckResponse{Error: err.Error()}
 	}
 	return WallhavenCheckResponse{WallhavenCheck: result}
+}
+
+type ProviderCountResponse struct {
+	control.ProviderCountResult
+	Error string `json:"error,omitempty"`
+}
+
+func (c *Client) CountProviderMatches(req playback.ProviderCountRequest) ProviderCountResponse {
+	ctx, cancel := context.WithTimeout(c.ctx, 15*time.Second)
+	defer cancel()
+	// Only the latest draft is visible. Release the provider worker even
+	// when the previous check is still waiting on thumbnails.
+	c.countMu.Lock()
+	if c.cancelCount != nil {
+		c.cancelCount()
+	}
+	c.cancelCount = cancel
+	c.countMu.Unlock()
+	result, err := control.CountProviderMatches(ctx, c.socket, req)
+	if err != nil {
+		return ProviderCountResponse{Error: err.Error()}
+	}
+	return ProviderCountResponse{ProviderCountResult: result}
 }

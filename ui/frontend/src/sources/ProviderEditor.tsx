@@ -3,6 +3,8 @@ import type { FormEvent } from 'react';
 import { bridge, usePanora } from '../client';
 import { Button, Field, FormActions, Notice, TextInput } from '../components/ui';
 import type { ConfiguredInput, ProviderEditorDescription, ProviderInputEdit } from '../types';
+import { ProviderResults } from './ProviderResults';
+import { useDraftCheck } from './useDraftCheck';
 import type { EditorCallbacks } from './editorCallbacks';
 import { AlphaCodersFields, AlphaCodersResults } from './AlphaCodersFields';
 import { ProviderField, ProviderFields } from './ProviderFields';
@@ -84,15 +86,19 @@ function ManifestEditor({
     [],
   );
   const [enabled, setEnabled] = useState(true);
-  const [suggestions, setSuggestions] = useState(false);
   const [showErrors, setShowErrors] = useState(false);
   const [notice, setNotice] = useState('');
   const [working, setWorking] = useState(false);
   const lock = useRef(false);
   const restore = useRef(false);
   const existing = input && !editor.missing;
+  const [pendingFields, setPendingFields] = useState<Record<string, string>>({});
+  const pendingField = fields.find(
+    (field) => pendingFields[field.key]?.trim() && fieldVisible(field, values),
+  );
   const dirtyValues = changedValues(values, editor.saved);
   const dirty =
+    Boolean(pendingField) ||
     editor.missing ||
     dirtyValues ||
     name !== editor.savedName ||
@@ -138,7 +144,10 @@ function ManifestEditor({
               const result = await bridge('SuggestProviderInput', [
                 { provider_id: providerID, field: key, prefix, limit: 10 },
               ]);
-              return result.values ?? [];
+              if (result.error) throw new Error(result.error);
+              const values = result.values ?? [];
+              const counts = result.counts?.length === values.length ? result.counts : undefined;
+              return values.map((value, index) => ({ value, count: counts?.[index] }));
             },
           ]),
       ),
@@ -157,9 +166,7 @@ function ManifestEditor({
     }
   });
 
-  async function save(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!mutable || (alpha && !alphaConnected) || lock.current || (existing && !dirty)) return;
+  function validatedSettings() {
     const invalid = fields.find(
       (field) => fieldVisible(field, values) && fieldError(field, values[field.key]),
     );
@@ -182,6 +189,60 @@ function ManifestEditor({
         else cleaned[field.key] = Number(number);
       }
     }
+    return cleaned;
+  }
+
+  // Track draft identity so an edit followed by undo cannot revive an old request.
+  const countScope = useMemo(
+    () => ({
+      values,
+      rules,
+      revision: editor.revision,
+      pendingField,
+      providerID,
+      page: ui.page,
+      connected: ui.connected,
+      instance: ui.snapshot?.status?.instance_id,
+    }),
+    [
+      values,
+      rules,
+      editor.revision,
+      pendingField,
+      providerID,
+      ui.page,
+      ui.connected,
+      ui.snapshot?.status?.instance_id,
+    ],
+  );
+  const count = useDraftCheck(countScope, async () => {
+    const settings = validatedSettings();
+    if (!settings) return;
+    const result = await bridge('CountProviderMatches', [
+      {
+        provider_id: providerID,
+        revision: editor.revision,
+        settings,
+        ...(rules.rule_mode === 'custom' && { image_rules: sourceRules(rules) }),
+      },
+    ]);
+    if (result.error) throw new Error(result.error);
+    if (result.count === undefined) throw new Error('The provider did not return a match count.');
+    return { ...result, count: result.count };
+  });
+
+  async function save(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (
+      pendingField ||
+      !mutable ||
+      (alpha && !alphaConnected) ||
+      lock.current ||
+      (existing && !dirty)
+    )
+      return;
+    const cleaned = validatedSettings();
+    if (!cleaned) return;
     const origin = document.activeElement;
     const patch: ProviderInputEdit = {
       revision: editor.revision,
@@ -263,16 +324,6 @@ function ManifestEditor({
               onChange={(values) => setEditor((current) => ({ ...current, values }))}
             />
           )}
-          {Object.keys(lookup).length > 0 && (
-            <label className="search-check">
-              <input
-                type="checkbox"
-                checked={suggestions}
-                onChange={(event) => setSuggestions(event.target.checked)}
-              />
-              Send matching input prefixes to this provider for suggestions
-            </label>
-          )}
           {manifest.groups.map((group) => (
             <ProviderFields
               key={group.id}
@@ -285,11 +336,12 @@ function ManifestEditor({
                   field={field}
                   value={values[field.key]}
                   error={showErrors ? fieldError(field, values[field.key]) : undefined}
-                  suggest={
-                    suggestions && mutable && ui.page === 'providers'
-                      ? lookup[field.key]
-                      : undefined
-                  }
+                  draftEntry={{
+                    value: pendingFields[field.key] ?? '',
+                    change: (value) =>
+                      setPendingFields((current) => ({ ...current, [field.key]: value })),
+                  }}
+                  suggest={mutable && ui.page === 'providers' ? lookup[field.key] : undefined}
                   onChange={(value) =>
                     setEditor((current) => ({
                       ...current,
@@ -310,6 +362,7 @@ function ManifestEditor({
               provider={providerID}
               inputID={input?.id || null}
               revision={editor.revision}
+              downloadedOnly={!alpha}
               enrolled={Boolean(existing && previewSource?.enabled && !dirtyValues)}
               draft={rules}
               inherited={config.rules}
@@ -329,6 +382,29 @@ function ManifestEditor({
               />
               Include in rotation
             </label>
+          )}
+          {pendingField && (
+            <p role="status">
+              Press Enter in {pendingField.label} to add the value, or clear the field before
+              checking or saving.
+            </p>
+          )}
+          {!alpha && (
+            <div className="search-check-results">
+              <Button
+                variant="secondary"
+                aria-busy={count.pending}
+                aria-disabled={count.pending || !mutable || Boolean(pendingField)}
+                disabled={!mutable || Boolean(pendingField)}
+                onClick={() => {
+                  if (!count.pending) void count.inspect();
+                }}
+              >
+                {count.pending ? 'Checking…' : 'Check results'}
+              </Button>
+              {count.error && <Notice tone="error">{count.error}</Notice>}
+              {count.result && <ProviderResults {...count.result} />}
+            </div>
           )}
           {alpha && alphaConnected && (
             <AlphaCodersResults
@@ -355,7 +431,12 @@ function ManifestEditor({
             type="submit"
             variant="primary"
             pending={working}
-            disabled={!mutable || (alpha && !alphaConnected) || Boolean(existing && !dirty)}
+            disabled={
+              !mutable ||
+              Boolean(pendingField) ||
+              (alpha && !alphaConnected) ||
+              Boolean(existing && !dirty)
+            }
           >
             {existing ? 'Save' : editor.missing ? 'Save as new source' : 'Add source'}
           </Button>

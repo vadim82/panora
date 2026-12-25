@@ -246,16 +246,16 @@ func (c *Client) Resolve(ctx context.Context, params ResolveParams) (Resolved, e
 	return result, err
 }
 
-func (c *Client) Suggest(ctx context.Context, params SuggestParams) ([]string, error) {
+func (c *Client) Suggest(ctx context.Context, params SuggestParams) (SuggestionResult, error) {
 	if !params.Valid() {
-		return nil, fmt.Errorf("invalid suggestion request")
+		return SuggestionResult{}, fmt.Errorf("invalid suggestion request")
 	}
-	var result suggestionResult
+	var result SuggestionResult
 	if err := c.call(ctx, SuggestMethod, params, &result); err != nil {
-		return nil, err
+		return SuggestionResult{}, err
 	}
-	if !result.valid(params.Limit) {
-		return nil, fmt.Errorf("provider returned invalid suggestions")
+	if !result.Valid(params.Limit) {
+		return SuggestionResult{}, fmt.Errorf("provider returned invalid suggestions")
 	}
-	return result.Values, nil
+	return result, nil
 }

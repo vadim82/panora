@@ -75,7 +75,7 @@ unknown parameters are rejected. Provider-specific `config` and `ref` remain JSO
 | `validate` | Non-null `config` | `{}` on success |
 | `discover` | Non-null `config`, explicit nullable `cursor`, `limit` from 1–100, optional `filter` | `candidates` array and explicit nullable `next_cursor` |
 | `resolve` | Non-null `config`, candidate `id`, non-null opaque `ref` | `content` and optional dimensions/attribution |
-| `suggest` (optional) | Declared `field` key, nonblank `prefix` (up to 128 UTF-8 bytes), `limit` from 1–10 | `values` array of at most `limit` nonblank strings, up to 128 UTF-8 bytes each |
+| `suggest` (optional) | Declared `field` key, explicit `prefix` string (up to 128 UTF-8 bytes), `limit` from 1–10 | `values` array of at most `limit` nonblank strings, up to 128 UTF-8 bytes each, and optional `counts` |
 
 `describe` works offline. Its `operations` must include `describe`, `validate`,
 `discover` and `resolve`. Its
@@ -84,10 +84,29 @@ and content kind `local`. Unknown optional result metadata is ignored. A nonempt
 `requires` array in a description, candidate or resolved result is rejected; the
 host supports no additional mandatory capabilities.
 
-`suggest` is available for opted-in fields in an
-[editor manifest](editor-manifest.md). Send only the field, prefix and limit.
-Empty suggestions return `{"values":[]}`. The editor's suggestion request has a
-two-second service deadline.
+The editor automatically requests suggestions for fields that declare
+`suggest` in the [editor manifest](editor-manifest.md). Send only the
+field, prefix and limit alongside the protocol version.
+An empty string requests popular suggestions. A missing, null or
+whitespace-only prefix is invalid. Return `{"values":[]}` when there
+are no suggestions. The service deadline is two seconds.
+
+Optional `counts` give catalog totals before draft filters. Include one
+integer from 0 to 2147483647 per value in the same order. For example,
+`{"values":["forest","fog"],"counts":[123,42]}` shows the two totals
+without changing the strings the editor saves. Omit `counts` when totals
+are unavailable. Older clients ignore this field.
+
+For an explicit **Check results** request, providers advertising
+`thumbnails` may receive `{"ids":["a","b"]}` alongside the protocol
+version. Expect one to six distinct, nonempty candidate IDs of up to
+4096 bytes each. Return `{"thumbnails":["",""]}` with one entry per
+ID in request order. Supply a base64 data URI for JPEG, PNG or WebP
+or an empty string for each unavailable preview. Use the small preview
+asset only. Panora checks the image header against the declared type,
+limits each image to 96 KiB before base64 encoding and 2048 pixels per
+side, and allows four seconds for the batch. A failed batch leaves
+the count available.
 
 A description request and response:
 

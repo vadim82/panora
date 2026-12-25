@@ -93,7 +93,10 @@ export function AlphaCodersFields({
         ...tagsInput.current.filter((row) => row.key !== key).slice(-12),
         { key, tags },
       ];
-      return tags.map(({ name }) => name);
+      return tags.map(({ name, wallpaper_count }) => ({
+        value: name,
+        count: wallpaper_count ?? 0,
+      }));
     } catch (err) {
       setSuggestError(err instanceof Error ? err.message : 'Tag suggestions are unavailable.');
       return [];
@@ -194,14 +197,6 @@ export function AlphaCodersFields({
                 approvedOnly
                 selected={selected}
                 suggest={tags.length < 5 ? suggest : undefined}
-                renderOption={(name) => (
-                  <span className="alpha-tag-option">
-                    <span>{name}</span>
-                    <span className="subtext">
-                      {count.format(option(name)?.wallpaper_count || 0)} total
-                    </span>
-                  </span>
-                )}
                 onAdd={(name) => {
                   const tag = option(name);
                   if (!tag || tags.length >= 5 || tags.some(({ id }) => id === tag.id))

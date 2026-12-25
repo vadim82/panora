@@ -20,6 +20,8 @@ type Client struct {
 	savePicker      func(context.Context) (string, error)
 	opener          func(context.Context, string) error
 	configOpener    func(context.Context, string) error
+	countMu         sync.Mutex
+	cancelCount     context.CancelFunc
 	action          sync.Mutex
 	dialog          sync.Mutex
 	manager         serviceManager

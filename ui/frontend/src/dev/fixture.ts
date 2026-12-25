@@ -609,6 +609,9 @@ export function installFixture(
     },
     AlphaCoders: async () => ({ connected: false }),
     OpenAlphaCodersPage: async () => ({ opened: false }),
+    CountProviderMatches: async () => ({
+      error: 'No external providers are installed in this preview.',
+    }),
     SuggestProviderInput: async () => ({ values: [] }),
     RemoveSearch: async (edit) => {
       const conflict = checkRevision(edit.revision);

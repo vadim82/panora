@@ -214,10 +214,10 @@ func providerInputNotFound() *Error {
 	return &Error{Code: "invalid_request", Message: "provider source no longer exists; reload settings"}
 }
 
-func (s *Service) SuggestProviderInput(ctx context.Context, id string, params source.SuggestParams) ([]string, error) {
+func (s *Service) SuggestProviderInput(ctx context.Context, id string, params source.SuggestParams) (source.SuggestionResult, error) {
 	editor, err := s.providerEditor(id)
 	if err != nil {
-		return nil, err
+		return source.SuggestionResult{}, err
 	}
 	for _, group := range editor.Groups {
 		for _, field := range group.Fields {
@@ -230,12 +230,12 @@ func (s *Service) SuggestProviderInput(ctx context.Context, id string, params so
 				defer cancel()
 				stop := context.AfterFunc(s.ctx, cancel)
 				defer stop()
-				if values, err := provider.Suggest(operation, params); err == nil {
-					return values, nil
+				if result, err := provider.Suggest(operation, params); err == nil {
+					return result, nil
 				}
-				return nil, &Error{Code: "unsupported", Message: "suggestions are unavailable; enter a value manually"}
+				return source.SuggestionResult{}, &Error{Code: "unsupported", Message: "suggestions are unavailable; enter a value manually"}
 			}
 		}
 	}
-	return nil, &Error{Code: "unsupported", Message: "this field does not offer suggestions"}
+	return source.SuggestionResult{}, &Error{Code: "unsupported", Message: "this field does not offer suggestions"}
 }
