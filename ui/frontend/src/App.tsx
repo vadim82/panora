@@ -83,6 +83,12 @@ function AppContent() {
         window.scrollBy(0, bounds.top - headerBottom - 6);
         return;
       }
+      // At high zoom WebKit may scroll only the caret into view. Leave
+      // room for the whole field and its focus ring when tabbing.
+      if (bounds.bottom + 6 > window.innerHeight && target.closest('.source-detail')) {
+        target.scrollIntoView({ block: 'center', behavior: 'instant' });
+        return;
+      }
       // WebKit can tab underneath sticky actions even with scroll margins at high zoom.
       const editor = target.closest('.manifest-source-editor, .search-editor');
       if (!editor) return;

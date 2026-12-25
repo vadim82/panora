@@ -152,6 +152,30 @@ test('keyboard navigation reaches source setup, cancels its draft and enters set
   expect(api.Action).not.toHaveBeenCalled();
 });
 
+test('reveals the whole folder field when WebKit only scrolls its caret into view', async () => {
+  installBridge();
+  const user = userEvent.setup();
+  render(
+    <ClientProvider>
+      <ImageSettingsProvider>
+        <App />
+      </ImageSettingsProvider>
+    </ClientProvider>,
+  );
+  await user.click(screen.getByRole('button', { name: 'Sources' }));
+  await user.click(await screen.findByRole('button', { name: /Edit Folder Wallpapers/ }));
+  const field = screen.getByRole('textbox', { name: 'Folder path' });
+  vi.spyOn(field, 'getBoundingClientRect').mockReturnValue(
+    new DOMRect(41, window.innerHeight - 25, 433, 34),
+  );
+  field.scrollIntoView = vi.fn();
+  await user.tab();
+  expect(field).toHaveFocus();
+  await waitFor(() =>
+    expect(field.scrollIntoView).toHaveBeenCalledWith({ block: 'center', behavior: 'instant' }),
+  );
+});
+
 test('opens picture fit from the wallpaper menu and frames the current image without applying it', async () => {
   const api = installBridge();
   const original = await api.Status();
