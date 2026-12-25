@@ -210,6 +210,26 @@ echo owe >>"$LOG"; echo "$ACK";;
 esac`,
 	})
 	const video = `{"status":"ok","kind":"video","ready":true}`
+	t.Run("refused before dispatch", func(t *testing.T) {
+		log := filepath.Join(t.TempDir(), "log")
+		t.Setenv("LOG", log)
+		t.Setenv("BUSY", "ready")
+		t.Setenv("RENDER", video)
+		t.Setenv("TARGET", "/a.mp4")
+		apply := func(ctx context.Context, begin func() error) error {
+			return (OmarchyBackend{}).SetWallpaperWithPreparation(ctx, ctx, "/a.mp4", DisplayOptions{Fit: "crop"}, begin)
+		}
+		stale := WithOmarchyDispatchGuard(t.Context(), func() bool { return false })
+		if err := apply(stale, func() error { t.Fatal("recorded stale intent"); return nil }); !errors.Is(err, ErrOmarchyThemeChanged) {
+			t.Fatalf("stale theme: %v", err)
+		}
+		if err := apply(t.Context(), func() error { return context.Canceled }); !errors.Is(err, context.Canceled) {
+			t.Fatalf("intent canceled: %v", err)
+		}
+		if _, err := os.Stat(log); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("unexpected dispatch: %v", err)
+		}
+	})
 	for _, tt := range []struct {
 		name, target, busy, render, ack, shellExit, want string
 		guard, fail                                      bool
