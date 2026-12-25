@@ -337,7 +337,15 @@ test('keyboard reconnect keeps its retry focus on failure and reaches the page h
   );
   const reconnect = await screen.findByRole('button', { name: 'Reconnect' });
   await waitFor(() => expect(reconnect).toBeEnabled());
-  reconnect.focus();
+  const settings = screen.getByRole('button', { name: 'Settings' });
+  expect(settings).toHaveTextContent('Settings');
+  screen.getByRole('button', { name: 'History' }).focus();
+  await user.tab();
+  expect(reconnect).toHaveFocus();
+  await user.tab();
+  expect(settings).toHaveFocus();
+  await user.tab({ shift: true });
+  expect(reconnect).toHaveFocus();
   await user.keyboard('{Enter}');
   await waitFor(() => expect(reconnect).toBeEnabled());
   expect(reconnect).toHaveFocus();

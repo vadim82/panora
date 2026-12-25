@@ -26,12 +26,15 @@ request.
 ## Everyday use
 
 The title and navigation tabs stay visible as you scroll each section.
+Tab moves through Now, Sources and History, then any recovery button and
+Settings. This order stays the same when the header wraps.
 
 - **Now** shows the whole last accepted wallpaper in the center of the
   wallpaper strip. Click the left or right navigation button, or use Left and Right
   while the strip or a navigation card has focus. The angled side cards show cached previews when available, with chevrons for
   navigation. They load independently of the center image and move below it
-  in a narrow window. Keyboard focus highlights the navigation control while
+  in a narrow window. A play badge marks video previews on either side.
+  Keyboard focus highlights the navigation control while
   keeping the current wallpaper and its menu in front. Now reuses
   recently decoded previews for matching images.
   A ready neighbor moves immediately while Panora applies the wallpaper.
@@ -69,7 +72,7 @@ The title and navigation tabs stay visible as you scroll each section.
 - Now, History and Excluded show saved Wallhaven titles when available.
   Without a title, Now uses the image ID as its heading and names Wallhaven
   in the details. History and Excluded show **Wallhaven · ID**.
-- The gear at the top right opens **Settings** for timing, picture fit, shared
+- The **Settings** button with a gear opens preferences for timing, picture fit, shared
   image rules and storage.
   When a single display and a wallpaper preview are available, **Picture fit**
   estimates framing using the selected settings. The estimate does not change

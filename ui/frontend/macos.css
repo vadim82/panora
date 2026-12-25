@@ -100,11 +100,6 @@
   line-height: 1.35;
 }
 
-[data-controls='macos'] .app-header .settings-gear {
-  width: 30px;
-  padding: 0;
-}
-
 [data-controls='macos']
   :is(.form-actions > .ui-button, .controls button, .history-pagination button, button.outline):not(
     .primary,

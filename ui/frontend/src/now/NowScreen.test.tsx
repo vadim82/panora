@@ -38,13 +38,16 @@ async function ready() {
   await waitFor(() => expect(screen.getByRole('button', { name: 'Next wallpaper' })).toBeEnabled());
 }
 describe('Now', () => {
-  it('shows still posters and identifies the current and upcoming video wallpapers', async () => {
+  it('shows still posters and identifies the current and neighboring video wallpapers', async () => {
     const mock = installBridge();
     mock.Status.mockResolvedValue({
       ...snapshot,
       status: {
         ...snapshot.status,
         current: { ...snapshot.status!.current!, path: '/cache/current.mp4' },
+        history_cursor: 1,
+        history_length: 2,
+        previous_history: { id: 'older', image_id: 3 },
         prepared_next_image_id: 2,
         prepared_next_config_revision: configuration.revision,
       },
@@ -61,7 +64,11 @@ describe('Now', () => {
     const view = mount();
     expect(await screen.findByRole('img', { name: 'Video wallpaper' })).toBeVisible();
     const next = await screen.findByRole('button', { name: 'Next wallpaper (video)' });
-    expect(next.querySelector('img')).toHaveAttribute('src', 'data:image/png;base64,AAAA');
+    const previous = await screen.findByRole('button', { name: 'Previous wallpaper (video)' });
+    for (const card of [previous, next]) {
+      expect(card.querySelector('img')).toHaveAttribute('src', 'data:image/png;base64,AAAA');
+      expect(card.querySelector('.video-indicator')).toBeVisible();
+    }
     expect(view.container.querySelector('video')).toBeNull();
     expect(mock.Action).not.toHaveBeenCalled();
   });
@@ -428,6 +435,7 @@ describe('Now', () => {
       expect(next.querySelector('img')).toHaveAttribute('src', 'data:image/png;base64,BBBB'),
     );
     expect(next.querySelector('.neighbor-chevron')).toBeInTheDocument();
+    expect(next.querySelector('.video-indicator')).toBeNull();
     expect(mock.Preview.mock.calls.map(([id]) => id).sort()).toEqual([1, 2, 3]);
     expect(mock.Action).not.toHaveBeenCalled();
     expect(mock.History).not.toHaveBeenCalled();
