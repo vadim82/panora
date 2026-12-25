@@ -114,7 +114,10 @@ export function useSaveWallpaper(disabled: boolean) {
     ),
     notice: (
       <div>
-        <Notice tone={feedback?.error ? 'error' : pending ? 'info' : 'success'}>
+        <Notice
+          aria-live={feedback?.error ? undefined : 'polite'}
+          tone={feedback?.error ? 'error' : pending ? 'info' : 'success'}
+        >
           {feedback?.message}
         </Notice>
       </div>

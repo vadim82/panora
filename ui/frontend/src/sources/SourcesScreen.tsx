@@ -136,8 +136,19 @@ export function SourcesScreen() {
       if (details) details.open = true;
       if (id === 'search-image-rules' && target.getAttribute('aria-expanded') === 'false')
         target.click();
-      target.focus();
-      return document.activeElement === target;
+      // WebKit can leave programmatic focus offscreen when the editor
+      // mounts or collapses at high zoom. Keep already visible rows still.
+      target.focus({ preventScroll: true });
+      if (document.activeElement !== target) return false;
+      const bounds = target.getBoundingClientRect();
+      const header = document.querySelector('.app-header')?.getBoundingClientRect().bottom ?? 0;
+      const actions = target
+        .closest('.search-editor, .manifest-source-editor')
+        ?.querySelector('.search-editor-actions, form > .form-actions');
+      const bottom = Math.min(window.innerHeight, actions?.getBoundingClientRect().top ?? Infinity);
+      if (bounds.top < header + 6 || bounds.bottom > bottom - 6)
+        target.scrollIntoView({ block: 'center', behavior: 'instant' });
+      return true;
     });
   }
 

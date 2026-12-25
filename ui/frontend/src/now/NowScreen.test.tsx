@@ -958,6 +958,7 @@ describe('Now', () => {
     fireEvent.keyDown(deck, { key: 'ArrowRight' });
     const message = screen.getByText('Applying wallpaper…');
     expect(message).toHaveAttribute('role', 'status');
+    expect(message).toHaveAttribute('aria-live', 'polite');
     expect(document.querySelector('.now-rotation [aria-live]')).toBeNull();
     const updated = structuredClone(snapshot);
     updated.status!.current = { id: 'accepted-2', image_id: 2 };

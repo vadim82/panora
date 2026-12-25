@@ -296,7 +296,7 @@ export function FolderEditor({
             Review the saved folder to change its settings.
           </p>
         )}
-        <Notice id="folder-notice" hidden={!notice}>
+        <Notice id="folder-notice" aria-live="polite" hidden={!notice}>
           {notice}
         </Notice>
         <FormActions className="source-editor-actions">

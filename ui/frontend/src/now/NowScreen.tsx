@@ -464,9 +464,9 @@ export function NowScreen() {
         Wallpaper
       </h1>
       {accepted && !ui.connected && (
-        <Notice id="connection" className="connection" data-connected={false}>
+        <p id="connection" className="connection" data-connected={false}>
           Disconnected · Showing last known state
-        </Notice>
+        </p>
       )}
     </div>
   );

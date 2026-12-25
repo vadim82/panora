@@ -2,7 +2,7 @@ import { OnboardingProvider } from '../onboarding/Onboarding';
 import { useEffect } from 'react';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { ClientProvider, usePanora } from '../client';
 import { ImageSettingsProvider } from '../settings/ImageSettings';
 import { capabilities, configuration, installBridge, snapshot } from '../test/fixtures';
@@ -57,6 +57,36 @@ async function edit(user: ReturnType<typeof userEvent.setup>, name: RegExp) {
 }
 
 describe('source editors', () => {
+  it('reveals the opening query and the offscreen Add source trigger on return', async () => {
+    installBridge();
+    const user = userEvent.setup();
+    await ready();
+    const moved: string[] = [];
+    const scroll = vi.spyOn(HTMLElement.prototype, 'scrollIntoView').mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      moved.push(this.id);
+    });
+    const geometry = vi
+      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockImplementation(function (this: HTMLElement) {
+        if (this.id === 'source-add') return new DOMRect(472, -42, 112, 38);
+        if (this.id === 'search-query') return new DOMRect(41, 364, 524, 34);
+        if (this.classList.contains('search-editor-actions')) return new DOMRect(41, 310, 524, 55);
+        return new DOMRect();
+      });
+    try {
+      await add(user, 'Wallhaven search');
+      expect(screen.getByRole('textbox', { name: /Search terms/ })).toHaveFocus();
+      await user.keyboard('{Escape}');
+      expect(screen.getByRole('button', { name: 'Add source options' })).toHaveFocus();
+      expect(moved).toEqual(['search-query', 'source-add']);
+    } finally {
+      scroll.mockRestore();
+      geometry.mockRestore();
+    }
+  });
+
   it('checks a 5120 × 1440 draft, drops stale results and saves only on request', async () => {
     const api = installBridge();
     const user = userEvent.setup();

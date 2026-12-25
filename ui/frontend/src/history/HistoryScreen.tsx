@@ -499,13 +499,16 @@ export function HistoryScreen() {
             </Button>
           </p>
         )}
-        <div id="history-notice" hidden={!notice && (!receipt || Boolean(shared))}>
+        <div
+          id="history-notice"
+          className={!notice && (!receipt || shared) ? 'visually-hidden' : undefined}
+        >
           {receipt?.reportedError ? (
             !shared && <p>{receipt.message}</p>
           ) : (
-            <Notice hidden={!receipt}>{receipt?.message}</Notice>
+            <Notice aria-live="polite">{receipt?.message}</Notice>
           )}
-          <Notice hidden={!notice}>{notice}</Notice>
+          <Notice aria-live="polite">{notice}</Notice>
         </div>
         {page && !page.entries.length && (
           <p id="history-empty" className="history-empty">

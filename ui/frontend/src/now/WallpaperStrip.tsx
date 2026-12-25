@@ -523,6 +523,7 @@ export function WallpaperStrip({
           id="playback-status"
           className={navigation ? 'wallpaper-pending' : 'visually-hidden'}
           role="status"
+          aria-live="polite"
           aria-atomic="true"
         >
           {navigation ? 'Applying wallpaper…' : feedback}

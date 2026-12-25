@@ -92,7 +92,7 @@
   color: var(--muted);
   text-align: center;
 }
-#history-notice {
+#history-notice:not(.visually-hidden) {
   margin-top: 14px;
   padding: 12px 14px;
   background: var(--panel);
