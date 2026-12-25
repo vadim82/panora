@@ -68,24 +68,37 @@ OBSERVER = """
 """
 
 
+def instrument(source, marker, replacement, count=1):
+    if source.count(marker) != count:
+        raise ValueError(f"expected {count} occurrence(s) of probe anchor {marker!r}")
+    return source.replace(marker, replacement)
+
+
 def build():
     ui = Path("ui").resolve()
     dist = ui / "frontend/dist"
-    [script] = re.findall(r'<script [^>]*src="(\./assets/[^"]+\.js)"', (dist / "index.html").read_text())
-    desktop = (ui / "desktop_wails.go").read_text().replace(
+    scripts = re.findall(r'<script [^>]*src="(\./assets/[^"]+\.js)"', (dist / "index.html").read_text())
+    if len(scripts) != 1:
+        raise ValueError("expected one bundled JavaScript entry in frontend/dist/index.html")
+    script = scripts[0]
+    desktop = instrument(
+        (ui / "desktop_wails.go").read_text(),
         '"embed"', '"embed"\n"fmt"\n"golang.org/x/sys/unix"'
-    ).replace(
+    )
+    desktop = instrument(
+        desktop,
         'client.ctx, cancel =', 'client.StartupProbe("startup")\nclient.ctx, cancel ='
-    ).replace(
+    )
+    desktop = instrument(
+        desktop,
         'go client.ServiceCommand("start")',
         'go func() { client.ServiceCommand("start"); client.StartupProbe("service") }()',
+        count=3,
     )
     client = (ui / "client.go").read_text()
     for signature, event in [("Status() Snapshot", "status"), ("Configuration() SettingsResult", "config")]:
         marker = f"func (c *Client) {signature} {{"
-        if client.count(marker) != 1:
-            raise ValueError(marker)
-        client = client.replace(marker, marker + f'\ndefer c.StartupProbe("{event}")')
+        client = instrument(client, marker, marker + f'\ndefer c.StartupProbe("{event}")')
     output = Path("build/panora-ui-probe").resolve()
     output.parent.mkdir(exist_ok=True)
     with TemporaryDirectory() as directory:

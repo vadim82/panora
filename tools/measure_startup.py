@@ -2,14 +2,18 @@
 
 import argparse
 import json
+from pathlib import Path
 import subprocess
 import time
 
 
 def measure(profile):
+    binary = Path("/usr/bin/panora-ui")
+    if b"window.go.main.Client.StartupProbe(name)" not in binary.read_bytes():
+        raise SystemExit("Refusing to launch an uninstrumented Panora client")
     start = time.monotonic_ns()
     result = subprocess.run(
-        ["/usr/bin/panora-ui"], check=True, stdout=subprocess.PIPE,
+        [binary], check=True, stdout=subprocess.PIPE,
         text=True, timeout=25,
     )
     phases = {}
