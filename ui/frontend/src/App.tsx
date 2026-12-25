@@ -79,7 +79,7 @@ function AppContent() {
       if (!header.current || document.activeElement !== target) return;
       const headerBottom = header.current.getBoundingClientRect().bottom;
       const bounds = target.getBoundingClientRect();
-      if (bounds.top < headerBottom && bounds.bottom > 0) {
+      if (bounds.top < headerBottom && (bounds.bottom > 0 || target.closest('.sources-manager'))) {
         window.scrollBy(0, bounds.top - headerBottom - 6);
         return;
       }
