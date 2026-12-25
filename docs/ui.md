@@ -26,12 +26,15 @@ request.
 ## Everyday use
 
 The title and navigation tabs stay visible as you scroll each section.
+Tab moves through Now, Sources and History, then any recovery button and
+Settings. This order stays the same when the header wraps.
 
 - **Now** shows the whole last accepted wallpaper in the center of the
   wallpaper strip. Click the left or right navigation button, or use Left and Right
   while the strip or a navigation card has focus. The angled side cards show cached previews when available, with chevrons for
   navigation. They load independently of the center image and move below it
-  in a narrow window. Keyboard focus highlights the navigation control while
+  in a narrow window. A play badge marks video previews on either side.
+  Keyboard focus highlights the navigation control while
   keeping the current wallpaper and its menu in front. Now reuses
   recently decoded previews for matching images.
   A ready neighbor moves immediately while Panora applies the wallpaper.
@@ -69,7 +72,7 @@ The title and navigation tabs stay visible as you scroll each section.
 - Now, History and Excluded show saved Wallhaven titles when available.
   Without a title, Now uses the image ID as its heading and names Wallhaven
   in the details. History and Excluded show **Wallhaven · ID**.
-- The gear at the top right opens **Settings** for timing, picture fit, shared
+- The **Settings** button with a gear opens preferences for timing, picture fit, shared
   image rules and storage.
   When a single display and a wallpaper preview are available, **Picture fit**
   estimates framing using the selected settings. The estimate does not change
@@ -111,9 +114,18 @@ ready. Cancel in the picker to leave setup as it was. If the check takes longer,
 the folder stays saved and **Start wallpapers** lets you continue later.
 Setup also lists the installed providers available under **Add source**.
 
+If only folders are enabled and every scan finishes empty, **No wallpapers
+found** appears and **Start wallpapers** stays unavailable. Review the folder
+path or image rules in **Sources**. Save changes to the path or rules, or take
+the source out of rotation and include it again to trigger a new scan. When a
+source is ready, choose **Start wallpapers**. An empty online check can leave
+earlier results available. Panora explains this before you choose whether to
+start with them.
+
 To preview a Wallhaven search, open its editor in **Sources** and choose
 **Check results**. Panora sends the draft to Wallhaven and shows the matching
 thumbnails from the first page with provider-reported dimensions.
+The editor keeps **Cancel** and the save action in view as previews expand.
 Use **Add search to rotation** to save and enable the search. The check leaves
 settings, the catalog and playback alone.
 
@@ -121,11 +133,15 @@ Search by name, path, query or type. Filter by **In rotation**, **Off** or
 **Needs attention**. Open a row to edit its source. Panora asks before
 discarding unsaved edits and keeps the editor open while you filter.
 **Save** and **Cancel** return focus to the source row when visible.
+If your search or filter hides a saved source, choose **Show saved source**
+to clear both and focus that row.
 
 Use a row’s **⋮** menu to include a source in rotation, take it out of rotation
 or remove it. The menu works with the editor open or closed. An **Out of
 rotation** label and a pause badge mark a source you have turned off. Removing
 a source requires confirmation and keeps original files and wallpaper history.
+Check the folder path or search details in the confirmation. An ID distinguishes
+sources with identical labels.
 
 Type a **Folder path** or use **Browse…** to pick one. Expand **Folder options**
 for local image filters and scan settings.

@@ -238,6 +238,12 @@
 }
 
 @media (width > 520px) {
+  /* Keep both badges on the edges outside the center image. */
+  #next .video-indicator {
+    left: auto;
+    right: 8px;
+  }
+
   /* WebKitGTK can flatten 3D transforms when rendering without compositing. */
   :root:not([data-controls='macos']) .wallpaper-strip .wallpaper-neighbor {
     left: 23.25%;
@@ -285,6 +291,12 @@
 }
 
 @media (max-width: 520px) {
+  /* In the row below the image, place each badge opposite its chevron. */
+  #previous .video-indicator {
+    left: auto;
+    right: 8px;
+  }
+
   .wallpaper-strip {
     grid-template-columns: 1fr 1fr;
     grid-template-rows: auto auto;

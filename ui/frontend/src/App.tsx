@@ -79,9 +79,23 @@ function AppContent() {
       if (!header.current || document.activeElement !== target) return;
       const headerBottom = header.current.getBoundingClientRect().bottom;
       const bounds = target.getBoundingClientRect();
-      if (bounds.top < headerBottom && bounds.bottom > 0) {
+      if (bounds.top < headerBottom && (bounds.bottom > 0 || target.closest('.sources-manager'))) {
         window.scrollBy(0, bounds.top - headerBottom - 6);
+        return;
       }
+      // WebKit can tab underneath sticky actions even with scroll margins at high zoom.
+      const editor = target.closest('.manifest-source-editor, .search-editor');
+      if (!editor) return;
+      const actions = editor.querySelector('form > .form-actions, .search-editor-actions');
+      if (!actions) return;
+      const footer = actions.closest('.search-editor-footer');
+      const bar = footer && getComputedStyle(footer).position === 'sticky' ? footer : actions;
+      if (!(bar.compareDocumentPosition(target) & Node.DOCUMENT_POSITION_PRECEDING)) return;
+      // The bar may still be below the viewport as the editor scrolls into view.
+      const { top, height } = bar.getBoundingClientRect();
+      const overlap = bounds.bottom + 6 - Math.min(top, window.innerHeight - height);
+      const room = bounds.top - headerBottom - 6;
+      if (overlap > 0 && room > 0) window.scrollBy(0, Math.min(overlap, room));
     });
   }
   async function recover() {
@@ -142,7 +156,20 @@ function AppContent() {
             title="Settings"
             onClick={() => ui.navigate('settings')}
           >
-            <span aria-hidden="true">⚙︎</span>
+            <svg
+              aria-hidden="true"
+              width="18"
+              height="18"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinejoin="round"
+            >
+              <path d="M10 1h4l.5 2.5 1.5.7 2.2-1.3 2.9 2.9-1.3 2.2.7 1.5 2.5.5v4l-2.5.5-.7 1.5 1.3 2.2-2.9 2.9-2.2-1.3-1.5.7L14 23h-4l-.5-2.5-1.5-.7-2.2 1.3-2.9-2.9L4.2 16l-.7-1.5L1 14v-4l2.5-.5.7-1.5-1.3-2.2 2.9-2.9L8 4.2l1.5-.7Z" />
+              <circle cx="12" cy="12" r="3.5" />
+            </svg>
+            Settings
           </button>
         </div>
       </header>

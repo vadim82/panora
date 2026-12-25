@@ -462,12 +462,6 @@ figcaption {
   .brand {
     font-size: 25px;
   }
-  nav {
-    order: 3;
-    width: 100%;
-    justify-content: space-between;
-    margin-top: 5px;
-  }
   nav button {
     min-height: 34px;
     padding: 7px 12px;

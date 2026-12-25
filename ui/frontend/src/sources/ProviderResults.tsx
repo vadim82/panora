@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { Button } from '../components/ui';
 import type { ProviderMatchResult } from '../types';
 import { SearchThumbnail } from './SearchThumbnail';
@@ -11,6 +11,12 @@ export function ProviderResults({
   suggestion,
 }: ProviderMatchResult & { count: number; suggestion: string }) {
   const [expanded, setExpanded] = useState(false);
+  const toggle = useRef<HTMLButtonElement>(null);
+  function revealToggle() {
+    if (toggle.current === document.activeElement)
+      toggle.current?.scrollIntoView({ block: 'nearest' });
+  }
+  useLayoutEffect(revealToggle, [expanded]);
   const previews = (samples ?? []).filter((sample) => sample.thumbnail).slice(0, 6);
   return (
     <>
@@ -35,7 +41,7 @@ export function ProviderResults({
         )}
       </div>
       {previews.length > 0 && (
-        <div className="search-sample-list provider-samples">
+        <div className="search-sample-list provider-samples" onLoadCapture={revealToggle}>
           {previews.slice(0, expanded ? 6 : 3).map((sample, index) => (
             <div key={index}>
               <SearchThumbnail url={sample.thumbnail} alt={sample.title || 'Wallpaper preview'} />
@@ -52,7 +58,7 @@ export function ProviderResults({
         </div>
       )}
       {previews.length > 3 && (
-        <Button aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
+        <Button ref={toggle} aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
           {expanded ? 'Show fewer previews' : 'Show more previews'}
         </Button>
       )}

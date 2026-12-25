@@ -335,13 +335,8 @@ html:has(.ui-confirm-dialog) {
   font-size: 12px;
 }
 .app-header .settings-gear {
-  width: 36px;
-  padding: 0;
-  color: var(--muted);
-  font-family: 'DejaVu Sans', 'Segoe UI Symbol', 'Apple Symbols', sans-serif;
-  font-size: 17px;
-  font-variant-emoji: text;
-  line-height: 1;
+  padding: 0 8px;
+  color: var(--ink);
 }
 .app-header .settings-gear[aria-current] {
   background: var(--hover);
@@ -349,13 +344,8 @@ html:has(.ui-confirm-dialog) {
 }
 @media (max-width: 590px) {
   .app-header {
-    gap: 0;
-    padding-block-start: 8px;
-  }
-  .app-header nav {
-    order: 3;
-    flex-basis: 100%;
-    justify-content: flex-start;
+    gap: 4px 12px;
+    padding-block: 6px;
   }
 }
 .action-menu {

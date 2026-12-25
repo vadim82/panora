@@ -44,7 +44,9 @@ export function SourcesScreen() {
   const [retry, setRetry] = useState<SaveFailure | null>(null);
   const [removing, setRemoving] = useState<Source | null>(null);
   const [discard, setDiscard] = useState<{ proceed(): void } | null>(null);
-  const [notice, setNotice] = useState('');
+  const [{ message, savedKey }, setFeedback] = useState<{ message: string; savedKey?: string }>({
+    message: '',
+  });
   const [picking, setPicking] = useState(false);
   const dirty = useRef(false);
   const operation = useRef(false);
@@ -114,6 +116,16 @@ export function SourcesScreen() {
   // Searching or filtering keeps an open editor and its row available.
   const matchingRows = new Set(matches);
   const shown = entries.filter((entry) => entry.key === openedKey || matchingRows.has(entry));
+
+  const hiddenSave =
+    savedKey &&
+    !shown.some(({ key }) => key === savedKey) &&
+    sources.some((source) => sourceKey(source) === savedKey);
+  const removingLabel = removing && entries.find(({ key }) => key === sourceKey(removing))?.label;
+
+  function setNotice(message: string, savedKey?: string) {
+    setFeedback({ message, savedKey });
+  }
 
   function restoreFocus(targets: string[]) {
     if (ui.getState().page !== 'providers') return false;
@@ -383,13 +395,10 @@ export function SourcesScreen() {
     },
     onSaved(id, message, origin) {
       const restore = canRestoreSourceFocus(origin);
-      if (id && view)
-        select(
-          null,
-          ...(restore ? [rowID(`${view.providerID || view.kind}-${id}`), filterID(filter)] : []),
-        );
-      else select(null, ...(restore ? ['source-add'] : []));
-      setNotice(message);
+      const key = id && view ? `${view.providerID || view.kind}-${id}` : undefined;
+      const targets = key ? [rowID(key), 'show-saved-source', filterID(filter)] : ['source-add'];
+      select(null, ...(restore ? targets : []));
+      setNotice(message, key);
     },
   };
 
@@ -494,8 +503,25 @@ export function SourcesScreen() {
             </Button>
           </div>
         )}
-        <Notice className="source-operation-notice" hidden={!notice}>
-          {notice}
+        <Notice className="source-operation-notice" hidden={!message}>
+          {message}
+          {hiddenSave && (
+            <>
+              {' '}
+              <Button
+                className="outline"
+                id="show-saved-source"
+                onClick={() => {
+                  focus.current = [rowID(savedKey), filterID('All')];
+                  setQuery('');
+                  setFilter('All');
+                  setNotice(message);
+                }}
+              >
+                Show saved source
+              </Button>
+            </>
+          )}
         </Notice>
         <StartWallpapers />
         <div className="source-tools">
@@ -505,7 +531,10 @@ export function SourcesScreen() {
               id="source-search"
               value={query}
               placeholder="Find a source or type…"
-              onChange={(event) => setQuery(event.target.value)}
+              onChange={(event) => {
+                setQuery(event.target.value);
+                if (savedKey) setNotice(message);
+              }}
             />
           </Field>
           <div className="source-filters" role="group" aria-label="Filter sources">
@@ -514,7 +543,10 @@ export function SourcesScreen() {
                 key={item}
                 id={filterID(item)}
                 aria-pressed={item === filter}
-                onClick={() => setFilter(item)}
+                onClick={() => {
+                  setFilter(item);
+                  if (item !== filter && savedKey) setNotice(message);
+                }}
               >
                 {item}
               </Button>
@@ -678,9 +710,12 @@ export function SourcesScreen() {
         active={ui.page === 'providers'}
         title={removing ? `Remove “${sourceIdentity(removing).name}”?` : 'Remove source?'}
         description={
-          removing && sourceKey(removing) === openedKey && dirty.current
-            ? 'This source and its unsaved edits will be removed. Originals and history are kept.'
-            : 'This source will stop supplying wallpapers. Originals and history are kept.'
+          <>
+            {removingLabel && <strong>{removingLabel}. </strong>}
+            {removing && sourceKey(removing) === openedKey && dirty.current
+              ? 'This source and its unsaved edits will be removed. Originals and history are kept.'
+              : 'This source will stop supplying wallpapers. Originals and history are kept.'}
+          </>
         }
         confirmLabel={
           removing?.kind === 'wallhaven'

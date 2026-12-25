@@ -225,6 +225,8 @@ it('checks the unsaved provider draft on request and discards stale counts and p
   await user.type(width, '3840');
   expect(api.CountProviderMatches).not.toHaveBeenCalled();
 
+  const cancel = editor.getByRole('button', { name: 'Cancel' });
+  const save = editor.getByRole('button', { name: 'Add source' });
   const samples = Array.from({ length: 6 }, (_, i) => ({
     title: 'Cliff ' + (i + 1),
     width: 5120,
@@ -264,12 +266,20 @@ it('checks the unsaved provider draft on request and discards stale counts and p
   expect(await editor.findByText('At least 7 wallpapers match your filters')).toBeVisible();
   expect(editor.getByText(/2 more could not be checked/)).toBeVisible();
   expect(editor.getAllByRole('img')).toHaveLength(3);
+  expect(editor.getByRole('button', { name: 'Add source' })).toBe(save);
+  expect(editor.getByRole('button', { name: 'Cancel' })).toBe(cancel);
   expect(editor.getByRole('img', { name: 'Cliff 1' })).toHaveAttribute('src', samples[0].thumbnail);
   expect(editor.getByText('Cliff 1')).toBeVisible();
   expect(editor.getAllByText('5120 × 1440')).toHaveLength(3);
   await user.click(editor.getByRole('button', { name: 'Show more previews' }));
   expect(editor.getAllByRole('img')).toHaveLength(6);
   expect(editor.getByRole('button', { name: 'Show fewer previews' })).toHaveFocus();
+  await user.tab();
+  expect(cancel).toHaveFocus();
+  await user.tab();
+  expect(save).toHaveFocus();
+  await user.tab({ shift: true });
+  expect(cancel).toHaveFocus();
   expect(api.CountProviderMatches).toHaveBeenCalledTimes(2);
   await user.clear(width);
   expect(editor.queryByText(/7 wallpapers/)).toBeNull();

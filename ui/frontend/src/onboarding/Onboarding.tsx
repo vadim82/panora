@@ -48,18 +48,33 @@ function isFreshSetup(state: ClientState) {
     !status.providers?.some((provider) => !provider.enabled),
   );
 }
-function warming(state: ClientState) {
+function firstScan(state: ClientState) {
   const status = state.snapshot?.status;
-  const inputs =
-    status?.providers?.flatMap((provider) => (provider.enabled ? provider.inputs : [])) || [];
-  return (
-    !status?.current &&
-    !inputs.some((input) => input.state === 'ready') &&
-    Boolean(
-      status?.refreshing ||
-      inputs.some((input) => input.state === 'pending' || input.state === 'refreshing'),
-    )
-  );
+  if (status?.setup_required) return 'checking';
+  if (status?.current || status?.prepared_next_image_id) return 'available';
+  const states = (status?.providers || []).flatMap((provider) => {
+    if (!provider.enabled) return [];
+    const inputs = provider.inputs.map((input) => input.state);
+    // The provider summary also covers inputs beyond the status detail limit.
+    if (provider.omitted_inputs) inputs.push(provider.state);
+    return inputs.filter((value) => value !== 'disabled');
+  });
+  if (states.includes('ready')) return 'available';
+  if (status?.refreshing || states.includes('pending') || states.includes('refreshing'))
+    return 'checking';
+  // Theme discovery is separate. Failed checks may still have cached candidates.
+  const config = state.liveConfiguration || state.configuration;
+  if (
+    !config?.omarchy_theme?.enabled &&
+    states.length &&
+    states.every((value) => value === 'empty')
+  ) {
+    // A completed folder scan retires missing files. Remote checks only add results.
+    if (config?.searches.some((s) => s.enabled) || config?.inputs?.some((s) => s.enabled))
+      return 'remote-empty';
+    return 'empty';
+  }
+  return 'available';
 }
 type SourceIntent = SourceChoice | { kind: 'review'; providerID: string; id: string };
 interface OnboardingState {
@@ -250,6 +265,7 @@ export function OnboardingProvider({ children }: PropsWithChildren) {
           await startPlayback('now', document.activeElement, sameSource, mayDisplay);
           return;
         }
+        if (health?.state === 'empty') return;
         if (health && !['pending', 'refreshing', 'ready'].includes(health.state)) {
           setNotice(
             'Your folder was saved. Check its access and image rules in Sources before starting.',
@@ -289,6 +305,9 @@ export function OnboardingProvider({ children }: PropsWithChildren) {
     const origin = document.activeElement;
     try {
       await ui.refresh();
+      // Show the remote recovery explanation before attempting retained results.
+      if (firstScan(initial) !== 'remote-empty' && firstScan(ui.getState()) === 'remote-empty')
+        return;
       await startPlayback(initial.page, origin);
     } finally {
       lock.current = false;
@@ -319,7 +338,8 @@ export function OnboardingProvider({ children }: PropsWithChildren) {
       return;
     }
     if (!status.current) {
-      if (warming(fresh)) return;
+      const scan = firstScan(fresh);
+      if (scan === 'checking' || scan === 'empty') return;
       setPending(true);
       const result = await ui.request('Action', ['next'], {
         mutation: true,
@@ -487,13 +507,41 @@ export function AddSources() {
     </>
   );
 }
+const scanMessages = {
+  pending: [
+    'Check wallpaper status',
+    'An earlier request is unconfirmed. Check its result before sending another.',
+  ],
+  resume: [
+    'Your first wallpaper is ready',
+    'Resume automatic rotation without displaying another first image.',
+  ],
+  checking: [
+    'Checking your sources',
+    'Panora is checking your sources. Start wallpapers will be available when a source is ready.',
+  ],
+  empty: [
+    'No wallpapers found',
+    'In Sources, review your folder and its image rules. Change the path or rules, or turn the folder off and back on to scan again.',
+  ],
+  'remote-empty': [
+    'No new wallpapers found',
+    'In Sources, edit your search or image rules and save to scan again. Start can try earlier results and turn on rotation if a wallpaper is available.',
+  ],
+  available: [
+    'Ready to start wallpapers',
+    'Your sources are saved. Start displays the first image, then turns on automatic rotation.',
+  ],
+};
 export function StartWallpapers() {
   const ui = usePanora(),
     flow = useOnboarding();
   const current = ui.snapshot?.status?.current;
-  const checking = warming(ui) || Boolean(ui.snapshot?.status?.setup_required);
   if (current && !flow.blocked) return null;
   if (!hasSources(ui) && !flow.pending && !flow.needsResume && !flow.working) return null;
+  const scan = firstScan(ui);
+  const [title, explanation] =
+    scanMessages[flow.pending ? 'pending' : flow.needsResume ? 'resume' : scan];
   const disabled =
     flow.working ||
     flow.enrolling ||
@@ -508,29 +556,13 @@ export function StartWallpapers() {
       aria-label="Start wallpapers"
       aria-busy={flow.working || flow.enrolling}
     >
-      <h2>
-        {flow.pending
-          ? 'Check wallpaper status'
-          : flow.needsResume
-            ? 'Your first wallpaper is ready'
-            : checking
-              ? 'Checking your sources'
-              : 'Ready to start wallpapers'}
-      </h2>
-      <p>
-        {flow.pending
-          ? 'An earlier request is unconfirmed. Check its result before sending another.'
-          : flow.needsResume
-            ? 'Resume automatic rotation without displaying another first image.'
-            : checking
-              ? 'Panora is checking your sources. Start wallpapers will be available when a source is ready.'
-              : 'Your sources are saved. Start displays the first image, then turns on automatic rotation.'}
-      </p>
+      <h2>{title}</h2>
+      <p role="status">{explanation}</p>
       <FormActions>
         <Button
           type="button"
           className="primary"
-          disabled={disabled || flow.pending || checking}
+          disabled={disabled || flow.pending || scan === 'checking' || scan === 'empty'}
           onClick={() => void flow.start()}
         >
           {flow.working || flow.enrolling
