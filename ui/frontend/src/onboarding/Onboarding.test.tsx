@@ -667,3 +667,26 @@ it.each(['prepared', 'failed refresh'])(
     expect(flow.api.Action.mock.calls.map(([name]) => name)).toEqual(['next', 'resume']);
   },
 );
+
+it('explains an empty remote refresh before trying retained results without a prepared image', async () => {
+  const flow = sourceFirst();
+  await flow.api.AddSearch({ revision: flow.config.revision, query: 'forest' });
+  const status = flow.current.status!;
+  status.providers = [
+    {
+      id: 'wallhaven',
+      enabled: true,
+      state: 'ready',
+      inputs: [{ id: 'wallhaven-1', state: 'ready' }],
+    },
+  ];
+  flow.mount();
+  await ready();
+  const start = screen.getByRole('button', { name: 'Start wallpapers' });
+  status.providers[0].state = status.providers[0].inputs[0].state = 'empty';
+  await userEvent.click(start);
+  expect(firstWallpaper().getByText(/image rules.*scan again.*earlier results/i)).toBeVisible();
+  expect(flow.api.Action).not.toHaveBeenCalled();
+  await userEvent.click(start);
+  expect(flow.api.Action.mock.calls.map(([name]) => name)).toEqual(['next', 'resume']);
+});

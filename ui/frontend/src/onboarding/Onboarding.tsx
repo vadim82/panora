@@ -68,8 +68,12 @@ function firstScan(state: ClientState) {
     !config?.omarchy_theme?.enabled &&
     states.length &&
     states.every((value) => value === 'empty')
-  )
+  ) {
+    // A completed folder scan retires missing files. Remote checks only add results.
+    if (config?.searches.some((s) => s.enabled) || config?.inputs?.some((s) => s.enabled))
+      return 'remote-empty';
     return 'empty';
+  }
   return 'available';
 }
 type SourceIntent = SourceChoice | { kind: 'review'; providerID: string; id: string };
@@ -301,6 +305,9 @@ export function OnboardingProvider({ children }: PropsWithChildren) {
     const origin = document.activeElement;
     try {
       await ui.refresh();
+      // Show the remote recovery explanation before attempting retained results.
+      if (firstScan(initial) !== 'remote-empty' && firstScan(ui.getState()) === 'remote-empty')
+        return;
       await startPlayback(initial.page, origin);
     } finally {
       lock.current = false;
@@ -331,7 +338,8 @@ export function OnboardingProvider({ children }: PropsWithChildren) {
       return;
     }
     if (!status.current) {
-      if (firstScan(fresh) !== 'available') return;
+      const scan = firstScan(fresh);
+      if (scan === 'checking' || scan === 'empty') return;
       setPending(true);
       const result = await ui.request('Action', ['next'], {
         mutation: true,
@@ -499,6 +507,32 @@ export function AddSources() {
     </>
   );
 }
+const scanMessages = {
+  pending: [
+    'Check wallpaper status',
+    'An earlier request is unconfirmed. Check its result before sending another.',
+  ],
+  resume: [
+    'Your first wallpaper is ready',
+    'Resume automatic rotation without displaying another first image.',
+  ],
+  checking: [
+    'Checking your sources',
+    'Panora is checking your sources. Start wallpapers will be available when a source is ready.',
+  ],
+  empty: [
+    'No wallpapers found',
+    'In Sources, review your folder and its image rules. Change the path or rules, or turn the folder off and back on to scan again.',
+  ],
+  'remote-empty': [
+    'No new wallpapers found',
+    'In Sources, edit your search or image rules and save to scan again. Start can try earlier results and turn on rotation if a wallpaper is available.',
+  ],
+  available: [
+    'Ready to start wallpapers',
+    'Your sources are saved. Start displays the first image, then turns on automatic rotation.',
+  ],
+};
 export function StartWallpapers() {
   const ui = usePanora(),
     flow = useOnboarding();
@@ -506,8 +540,8 @@ export function StartWallpapers() {
   if (current && !flow.blocked) return null;
   if (!hasSources(ui) && !flow.pending && !flow.needsResume && !flow.working) return null;
   const scan = firstScan(ui);
-  const checking = scan === 'checking';
-  const empty = scan === 'empty';
+  const [title, explanation] =
+    scanMessages[flow.pending ? 'pending' : flow.needsResume ? 'resume' : scan];
   const disabled =
     flow.working ||
     flow.enrolling ||
@@ -522,33 +556,13 @@ export function StartWallpapers() {
       aria-label="Start wallpapers"
       aria-busy={flow.working || flow.enrolling}
     >
-      <h2>
-        {flow.pending
-          ? 'Check wallpaper status'
-          : flow.needsResume
-            ? 'Your first wallpaper is ready'
-            : checking
-              ? 'Checking your sources'
-              : empty
-                ? 'No wallpapers found'
-                : 'Ready to start wallpapers'}
-      </h2>
-      <p role="status">
-        {flow.pending
-          ? 'An earlier request is unconfirmed. Check its result before sending another.'
-          : flow.needsResume
-            ? 'Resume automatic rotation without displaying another first image.'
-            : checking
-              ? 'Panora is checking your sources. Start wallpapers will be available when a source is ready.'
-              : empty
-                ? 'In Sources, review your folder or search and its image rules. Change the path or rules, or turn the source off and back on to scan again.'
-                : 'Your sources are saved. Start displays the first image, then turns on automatic rotation.'}
-      </p>
+      <h2>{title}</h2>
+      <p role="status">{explanation}</p>
       <FormActions>
         <Button
           type="button"
           className="primary"
-          disabled={disabled || flow.pending || checking || empty}
+          disabled={disabled || flow.pending || scan === 'checking' || scan === 'empty'}
           onClick={() => void flow.start()}
         >
           {flow.working || flow.enrolling
