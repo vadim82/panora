@@ -122,8 +122,9 @@ func (OmarchyBackend) SetWallpaperWithPreparation(ctx, preparation context.Conte
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 
-	if guard, ok := ctx.Value(omarchyGuardKey{}).(func() bool); ok {
-		return applyGuardedOmarchyWallpaper(ctx, preparation, executable, path, guard, beforeDispatch)
+	guard, _ := ctx.Value(omarchyGuardKey{}).(func() bool)
+	if _, err := exec.LookPath("owe"); guard != nil || (err == nil && oweRenderer() != nil) {
+		return applyLockedOmarchyWallpaper(ctx, preparation, executable, path, guard, beforeDispatch)
 	}
 	if err := beforeDispatch(); err != nil {
 		return err
@@ -164,7 +165,7 @@ func TryOmarchyThemeLock() (func(), error) {
 	return filelock.Try(filepath.Join(runtime, "omarchy-theme-set.lock"))
 }
 
-func applyGuardedOmarchyWallpaper(ctx, preparation context.Context, executable, path string, guard func() bool, beforeDispatch func() error) error {
+func applyLockedOmarchyWallpaper(ctx, preparation context.Context, executable, path string, guard func() bool, beforeDispatch func() error) error {
 	release, err := TryOmarchyThemeLock()
 	if err != nil {
 		if errors.Is(err, filelock.ErrBusy) {
@@ -173,14 +174,16 @@ func applyGuardedOmarchyWallpaper(ctx, preparation context.Context, executable, 
 		return err
 	}
 	defer release()
-	if !guard() {
+	if guard != nil && !guard() {
 		return ErrOmarchyThemeChanged
 	}
 	// Omarchy 4.5.0's setter has no lock of its own and uses the native
 	// background plugin. A newer shell exposes background sequencing and its
 	// matching CLI takes the lock itself. Call the shell directly for that
 	// protocol so the generation check remains serialized across dispatch.
-	_, capabilityErr := runBackendCommand(preparation, "omarchy-shell", "shell", "themeIntroBusy")
+	probe, cancel := context.WithTimeout(preparation, 2*time.Second)
+	defer cancel()
+	busy, capabilityErr := runBackendCommand(probe, "omarchy-shell", "shell", "themeIntroBusy")
 	if capabilityErr != nil && strings.HasSuffix(capabilityErr.Error(), "stderr: Function not found.") {
 		if err := beforeDispatch(); err != nil {
 			return err
@@ -192,6 +195,30 @@ func applyGuardedOmarchyWallpaper(ctx, preparation context.Context, executable, 
 	}
 	if capabilityErr != nil {
 		return fmt.Errorf("%w: could not confirm the native shell is ready", ErrOmarchyThemeChanged)
+	}
+	// When leaving an OWE video, the sequenced switch can leave the
+	// outgoing snapshot covering an already running replacement for 10s.
+	// Keep native intro and queued theme transitions on the shell path.
+	if strings.TrimSpace(busy) == "ready" && oweRenderer() != nil {
+		render, err := readOWEStatus(probe, "render-status")
+		if err == nil && render.Kind == "video" && !render.Intro {
+			if err := beforeDispatch(); err != nil {
+				return err
+			}
+			output, err := runBackendCommand(ctx, "owe", "set", path)
+			if err != nil {
+				return fmt.Errorf("switch OWE wallpaper: %w", err)
+			}
+			if err := parseOWEResponse(output, &oweStatus{}); err != nil {
+				return err
+			}
+			// OWE updates the link and renderer. The shell also needs the
+			// new path to show a still when the renderer hands back control.
+			if _, err := runBackendCommand(ctx, "omarchy-shell", "background", "set", path); err != nil {
+				return fmt.Errorf("update Omarchy background after OWE switch: %w", err)
+			}
+			return nil
+		}
 	}
 	// Panora's hash-named cache images have no native theme intros.
 	if err := beforeDispatch(); err != nil {

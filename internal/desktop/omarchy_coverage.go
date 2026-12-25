@@ -118,7 +118,7 @@ func readCoverageJSON(ctx context.Context, query string, result any) error {
 	return json.Unmarshal([]byte(output), result)
 }
 
-type oweCoverageStatus struct {
+type oweStatus struct {
 	Status, Path, Kind   string
 	Paused, Ready, Intro bool
 	SourcePath           string `json:"source_path"`
@@ -137,7 +137,7 @@ func (p *CoveragePause) Update(ctx context.Context, path string, threshold int) 
 		p.Release(ctx)
 		return
 	}
-	info := coverageRenderer()
+	info := oweRenderer()
 	if info == nil || !sameRenderer(p.owned, info) {
 		p.owned = nil
 	}
@@ -152,7 +152,7 @@ func (p *CoveragePause) Update(ctx context.Context, path string, threshold int) 
 	if coverage < float64(threshold) && p.owned == nil {
 		return
 	}
-	native, err := readOWECoverageStatus(ctx, "status")
+	native, err := readOWEStatus(ctx, "status")
 	if err != nil {
 		return
 	}
@@ -163,8 +163,8 @@ func (p *CoveragePause) Update(ctx context.Context, path string, threshold int) 
 	if native.Paused || native.Intro {
 		return
 	}
-	render, err := readOWECoverageStatus(ctx, "render-status")
-	if err != nil || render.Path != path || render.Kind != "video" || !render.Ready || render.Intro || render.Paused || !sameRenderer(info, coverageRenderer()) {
+	render, err := readOWEStatus(ctx, "render-status")
+	if err != nil || render.Path != path || render.Kind != "video" || !render.Ready || render.Intro || render.Paused || !sameRenderer(info, oweRenderer()) {
 		return
 	}
 	p.owned, p.path = info, path
@@ -175,11 +175,11 @@ func (p *CoveragePause) Release(ctx context.Context) {
 	if p.owned == nil {
 		return
 	}
-	if !sameRenderer(p.owned, coverageRenderer()) {
+	if !sameRenderer(p.owned, oweRenderer()) {
 		p.owned = nil
 		return
 	}
-	render, err := readOWECoverageStatus(ctx, "render-status")
+	render, err := readOWEStatus(ctx, "render-status")
 	if err != nil {
 		return
 	}
@@ -187,11 +187,11 @@ func (p *CoveragePause) Release(ctx context.Context) {
 		p.owned = nil
 		return
 	}
-	native, err := readOWECoverageStatus(ctx, "status")
+	native, err := readOWEStatus(ctx, "status")
 	if err != nil {
 		return
 	}
-	if native.Paused || native.Intro || native.SourcePath != p.path || !sameRenderer(p.owned, coverageRenderer()) {
+	if native.Paused || native.Intro || native.SourcePath != p.path || !sameRenderer(p.owned, oweRenderer()) {
 		p.owned = nil
 		return
 	}
@@ -200,14 +200,14 @@ func (p *CoveragePause) Release(ctx context.Context) {
 	}
 	// A native policy can change between the two IPC servers' requests.
 	// Restore its pause if it raced with our resume.
-	native, err = readOWECoverageStatus(ctx, "status")
-	if err == nil && native.Paused && !native.Intro && native.SourcePath == p.path && sameRenderer(p.owned, coverageRenderer()) {
+	native, err = readOWEStatus(ctx, "status")
+	if err == nil && native.Paused && !native.Intro && native.SourcePath == p.path && sameRenderer(p.owned, oweRenderer()) {
 		_ = rendererCoverageCommand(ctx, "pause")
 	}
 	p.owned = nil
 }
 
-func coverageRenderer() os.FileInfo {
+func oweRenderer() os.FileInfo {
 	runtime := os.Getenv("XDG_RUNTIME_DIR")
 	if !filepath.IsAbs(runtime) {
 		return nil
@@ -223,26 +223,26 @@ func sameRenderer(a, b os.FileInfo) bool {
 	return a != nil && b != nil && os.SameFile(a, b)
 }
 
-func readOWECoverageStatus(ctx context.Context, query string) (oweCoverageStatus, error) {
-	var reply oweCoverageStatus
+func readOWEStatus(ctx context.Context, query string) (oweStatus, error) {
+	var reply oweStatus
 	output, err := runBackendCommand(ctx, "owe", query)
 	if err != nil {
 		return reply, err
 	}
-	err = parseOWECoverageResponse(output, &reply)
+	err = parseOWEResponse(output, &reply)
 	return reply, err
 }
 
 func rendererCoverageCommand(ctx context.Context, command string) error {
-	var reply oweCoverageStatus
+	var reply oweStatus
 	output, err := runBackendCommand(ctx, "owe", "render", fmt.Sprintf(`{"cmd":%q}`, command))
 	if err != nil {
 		return err
 	}
-	return parseOWECoverageResponse(output, &reply)
+	return parseOWEResponse(output, &reply)
 }
 
-func parseOWECoverageResponse(output string, reply *oweCoverageStatus) error {
+func parseOWEResponse(output string, reply *oweStatus) error {
 	if err := json.Unmarshal([]byte(output), reply); err != nil || reply.Status != "ok" {
 		return fmt.Errorf("OWE did not acknowledge the request")
 	}
