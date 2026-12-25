@@ -569,6 +569,14 @@ export function SourcesScreen() {
         {shown.length > 0 && (
           <ul className="source-list" aria-label="Saved sources">
             {shown.map(({ source, key, name, type, context, label, facts }) => {
+              const provider = source.kind === 'wallhaven' ? 'Wallhaven' : type;
+              const summary =
+                [
+                  source.kind !== 'local' && provider !== name && provider,
+                  context !== name && context,
+                ]
+                  .filter(Boolean)
+                  .join(' · ') || type;
               const active = openedKey === key;
               const removed = active && missing;
               const paused = !removed && !source.input.input_enabled;
@@ -580,8 +588,6 @@ export function SourcesScreen() {
               const details = [
                 removed && 'Removed from saved sources',
                 facts.attention && facts.check,
-                facts.origin,
-                source.kind === 'omarchy' && source.input.enabled && !removed && 'In rotation',
                 saving && 'Saving…',
               ]
                 .filter(Boolean)
@@ -589,7 +595,7 @@ export function SourcesScreen() {
               const description = [
                 paused && `source-rotation-${key}`,
                 details && `source-facts-${key}`,
-                !removed && `source-image-rules-${key}`,
+                facts.origin && `source-origin-${key}`,
               ]
                 .filter(Boolean)
                 .join(' ');
@@ -615,18 +621,15 @@ export function SourcesScreen() {
                         <span className="source-row-title">
                           <strong title={name}>{name}</strong>
                           {paused && <span id={`source-rotation-${key}`}>Out of rotation</span>}
-                          {!removed && (
-                            <span id={`source-image-rules-${key}`}>
-                              {source.input.image_rules
-                                ? 'Source-specific image rules'
-                                : 'Shared image rules'}
-                            </span>
-                          )}
                         </span>
-                        <span className="source-context" title={context}>
-                          {type}
-                          {context && ` · ${context}`}
+                        <span className="source-context" title={summary}>
+                          {summary}
                         </span>
+                        {facts.origin && (
+                          <span hidden id={`source-origin-${key}`}>
+                            {facts.origin}
+                          </span>
+                        )}
                         {details && (
                           <span
                             id={`source-facts-${key}`}

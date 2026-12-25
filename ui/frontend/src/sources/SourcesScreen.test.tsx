@@ -1447,7 +1447,7 @@ describe('Sources manager', () => {
     expect(screen.getByRole('button', { name: 'All' })).toHaveAttribute('aria-pressed', 'true');
   });
 
-  it('shows saved image rule modes on collapsed source rows', async () => {
+  it('keeps image rules in the editor and shows the provider and query once', async () => {
     const api = installBridge();
     const config = structuredClone(configuration);
     const rules = { min_width: 5120, min_height: 1440, ratio: '32:9', ratio_presets: [] };
@@ -1467,10 +1467,14 @@ describe('Sources manager', () => {
     const custom = screen.getByRole('button', { name: /Edit Wallhaven search Custom search/ });
     expect(shared).toHaveAttribute('aria-expanded', 'false');
     expect(custom).toHaveAttribute('aria-expanded', 'false');
-    expect(within(shared).getByText('Shared image rules')).toBeVisible();
-    expect(within(custom).getByText('Source-specific image rules')).toBeVisible();
-    expect(shared).toHaveAccessibleDescription('Shared image rules');
-    expect(custom).toHaveAccessibleDescription('Source-specific image rules');
+    for (const row of [shared, custom]) {
+      expect(within(row).getByText('Wallhaven · forest')).toBeVisible();
+      expect(row).not.toHaveTextContent(/image rules/i);
+    }
+    await userEvent.click(shared);
+    expect(screen.getByText(/Shared · At least/)).toBeVisible();
+    await userEvent.click(custom);
+    expect(screen.getByText(/^At least 5120 × 1440 · 32:9$/)).toBeVisible();
   });
 
   it.each([0, 1, 30])('shows and searches %i configured inputs', async (count) => {
@@ -1557,7 +1561,9 @@ describe('Sources manager', () => {
     expect(list.getByText('Waiting to retry')).toBeVisible();
     expect(list.getByText('Provider disabled')).toBeVisible();
     await user.click(screen.getByRole('button', { name: 'Off' }));
-    expect(list.getByText(/Current wallpaper’s source/)).toBeVisible();
+    expect(list.getByRole('button', { name: /Edit Folder.*Pictures/ })).toHaveAccessibleDescription(
+      /Current wallpaper’s source/,
+    );
     expect(list.getAllByRole('button', { name: /^Edit Folder/ })).toHaveLength(1);
     expect(api.Action).not.toHaveBeenCalled();
   });
