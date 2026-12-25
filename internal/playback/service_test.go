@@ -16,7 +16,7 @@ import (
 	"github.com/vadim82/panora/internal/sources/local"
 )
 
-func testService(t *testing.T, backend desktop.WallpaperBackend) (*Service, string) {
+func testService(t testing.TB, backend desktop.WallpaperBackend) (*Service, string) {
 	t.Helper()
 	root := t.TempDir()
 	for _, name := range []string{"a.png", "b.png", "c.png"} {
@@ -27,7 +27,7 @@ func testService(t *testing.T, backend desktop.WallpaperBackend) (*Service, stri
 	return service, root
 }
 
-func act(t *testing.T, service *Service, action string) Status {
+func act(t testing.TB, service *Service, action string) Status {
 	t.Helper()
 	// Fixtures run an explicit discovery pass to prepare catalog candidates.
 	// Production runs these passes independently through StartDiscovery.

@@ -166,3 +166,30 @@ func TestHistoryReadBoundsAndBusy(t *testing.T) {
 	_, err = service.History(ctx, "", 10)
 	requireConfigError(t, err, "canceled")
 }
+
+// Keep the service across -count iterations of the page subbenchmark.
+func BenchmarkHistory(b *testing.B) {
+	backend := &fakeWallpaperBackend{}
+	service, _ := testService(b, backend)
+	var ids [MaxHistoryPageSize]string
+	for i := range ids {
+		ids[len(ids)-1-i] = act(b, service, "next").Current.ID
+	}
+	b.Run("page", func(b *testing.B) {
+		b.ReportAllocs()
+		for b.Loop() {
+			page, err := service.History(b.Context(), "", len(ids))
+			if err != nil || len(page.Entries) != len(ids) || page.CurrentID != ids[0] {
+				b.Fatalf("unexpected page: %+v, %v", page, err)
+			}
+			for i, entry := range page.Entries {
+				if entry.ID != ids[i] || entry.Availability != "cached" {
+					b.Fatalf("unexpected entry %d: %+v", i, entry)
+				}
+			}
+		}
+	})
+	if backend.calls != len(ids) {
+		b.Fatalf("history read changed wallpaper: %d calls", backend.calls)
+	}
+}
