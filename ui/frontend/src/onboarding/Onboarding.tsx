@@ -48,18 +48,29 @@ function isFreshSetup(state: ClientState) {
     !status.providers?.some((provider) => !provider.enabled),
   );
 }
-function warming(state: ClientState) {
+function firstScan(state: ClientState) {
   const status = state.snapshot?.status;
-  const inputs =
-    status?.providers?.flatMap((provider) => (provider.enabled ? provider.inputs : [])) || [];
-  return (
-    !status?.current &&
-    !inputs.some((input) => input.state === 'ready') &&
-    Boolean(
-      status?.refreshing ||
-      inputs.some((input) => input.state === 'pending' || input.state === 'refreshing'),
-    )
-  );
+  if (status?.setup_required) return 'checking';
+  if (status?.current || status?.prepared_next_image_id) return 'available';
+  const states = (status?.providers || []).flatMap((provider) => {
+    if (!provider.enabled) return [];
+    const inputs = provider.inputs.map((input) => input.state);
+    // The provider summary also covers inputs beyond the status detail limit.
+    if (provider.omitted_inputs) inputs.push(provider.state);
+    return inputs.filter((value) => value !== 'disabled');
+  });
+  if (states.includes('ready')) return 'available';
+  if (status?.refreshing || states.includes('pending') || states.includes('refreshing'))
+    return 'checking';
+  // Theme discovery is separate. Failed checks may still have cached candidates.
+  const config = state.liveConfiguration || state.configuration;
+  if (
+    !config?.omarchy_theme?.enabled &&
+    states.length &&
+    states.every((value) => value === 'empty')
+  )
+    return 'empty';
+  return 'available';
 }
 type SourceIntent = SourceChoice | { kind: 'review'; providerID: string; id: string };
 interface OnboardingState {
@@ -250,6 +261,7 @@ export function OnboardingProvider({ children }: PropsWithChildren) {
           await startPlayback('now', document.activeElement, sameSource, mayDisplay);
           return;
         }
+        if (health?.state === 'empty') return;
         if (health && !['pending', 'refreshing', 'ready'].includes(health.state)) {
           setNotice(
             'Your folder was saved. Check its access and image rules in Sources before starting.',
@@ -319,7 +331,7 @@ export function OnboardingProvider({ children }: PropsWithChildren) {
       return;
     }
     if (!status.current) {
-      if (warming(fresh)) return;
+      if (firstScan(fresh) !== 'available') return;
       setPending(true);
       const result = await ui.request('Action', ['next'], {
         mutation: true,
@@ -491,9 +503,11 @@ export function StartWallpapers() {
   const ui = usePanora(),
     flow = useOnboarding();
   const current = ui.snapshot?.status?.current;
-  const checking = warming(ui) || Boolean(ui.snapshot?.status?.setup_required);
   if (current && !flow.blocked) return null;
   if (!hasSources(ui) && !flow.pending && !flow.needsResume && !flow.working) return null;
+  const scan = firstScan(ui);
+  const checking = scan === 'checking';
+  const empty = scan === 'empty';
   const disabled =
     flow.working ||
     flow.enrolling ||
@@ -515,22 +529,26 @@ export function StartWallpapers() {
             ? 'Your first wallpaper is ready'
             : checking
               ? 'Checking your sources'
-              : 'Ready to start wallpapers'}
+              : empty
+                ? 'No wallpapers found'
+                : 'Ready to start wallpapers'}
       </h2>
-      <p>
+      <p role="status">
         {flow.pending
           ? 'An earlier request is unconfirmed. Check its result before sending another.'
           : flow.needsResume
             ? 'Resume automatic rotation without displaying another first image.'
             : checking
               ? 'Panora is checking your sources. Start wallpapers will be available when a source is ready.'
-              : 'Your sources are saved. Start displays the first image, then turns on automatic rotation.'}
+              : empty
+                ? 'In Sources, review your folder or search and its image rules. Change the path or rules, or turn the source off and back on to scan again.'
+                : 'Your sources are saved. Start displays the first image, then turns on automatic rotation.'}
       </p>
       <FormActions>
         <Button
           type="button"
           className="primary"
-          disabled={disabled || flow.pending || checking}
+          disabled={disabled || flow.pending || checking || empty}
           onClick={() => void flow.start()}
         >
           {flow.working || flow.enrolling

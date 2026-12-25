@@ -252,21 +252,46 @@ describe('source-first onboarding', () => {
     expect(flow.api.AddSearch).not.toHaveBeenCalled();
   });
 
-  it.each(['empty', 'failed'])(
-    'keeps a saved %s folder without touching the wallpaper',
-    async (state) => {
-      const flow = sourceFirst();
-      flow.folderState = state;
-      flow.api.PickFolder.mockResolvedValue({ path: '/Chosen wallpapers' });
-      flow.mount();
-      await ready();
-      await userEvent.click(screen.getByRole('button', { name: 'Choose folder and start' }));
-      expect(await firstWallpaper().findByText(/Check its access and image rules/)).toBeVisible();
-      expect(flow.api.AddFolderSettings).toHaveBeenCalledTimes(1);
-      expect(flow.api.Action).not.toHaveBeenCalled();
-      expect(screen.getByRole('button', { name: 'Start wallpapers' })).toBeEnabled();
-    },
-  );
+  it('explains an empty saved folder and waits for an explicit start after a successful rescan', async () => {
+    const flow = sourceFirst();
+    flow.folderState = 'empty';
+    flow.api.PickFolder.mockResolvedValue({ path: '/Chosen wallpapers' });
+    flow.mount();
+    await ready();
+    await userEvent.click(screen.getByRole('button', { name: 'Choose folder and start' }));
+    expect(await firstWallpaper().findByText(/folder.*image rules.*scan again/i)).toBeVisible();
+    expect(flow.api.AddFolderSettings).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('button', { name: 'Start wallpapers' })).toBeDisabled();
+    await userEvent.click(navigation().getByRole('button', { name: 'Sources' }));
+    expect(firstWallpaper().getByRole('heading', { name: 'No wallpapers found' })).toBeVisible();
+    const local = flow.current.status!.providers![0];
+    local.state = local.inputs[0].state = 'refreshing';
+    await act(async () => {
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    expect(firstWallpaper().getByRole('heading', { name: 'Checking your sources' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Start wallpapers' })).toBeDisabled();
+    local.state = local.inputs[0].state = 'ready';
+    await act(async () => {
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    expect(screen.queryByText(/scan again/i)).toBeNull();
+    expect(flow.api.Action).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole('button', { name: 'Start wallpapers' }));
+    expect(flow.api.Action.mock.calls.map(([name]) => name)).toEqual(['next', 'resume']);
+  });
+
+  it('keeps a failed folder available for retry', async () => {
+    const flow = sourceFirst();
+    flow.folderState = 'failed';
+    flow.api.PickFolder.mockResolvedValue({ path: '/Chosen wallpapers' });
+    flow.mount();
+    await ready();
+    await userEvent.click(screen.getByRole('button', { name: 'Choose folder and start' }));
+    expect(await firstWallpaper().findByText(/Check its access and image rules/)).toBeVisible();
+    expect(flow.api.Action).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Start wallpapers' })).toBeEnabled();
+  });
 
   it.each(['config_conflict', 'request_failed'])(
     'never starts after a %s folder save',
@@ -592,3 +617,53 @@ it('allows Start when a second source is ready during discovery', async () => {
   expect(screen.getByRole('button', { name: 'Start wallpapers' })).toBeEnabled();
   expect(screen.queryByText(/Panora is checking your sources/)).toBeNull();
 });
+
+it('rechecks mixed results before Next and ignores disabled inputs', async () => {
+  const flow = sourceFirst();
+  flow.api.Configuration.mockResolvedValue({ configuration });
+  const provider = {
+    id: 'local',
+    enabled: true,
+    state: 'ready',
+    inputs: [
+      { id: 'one', state: 'empty' },
+      { id: 'two', state: 'ready' },
+      { id: 'three', state: 'disabled' },
+    ],
+  };
+  flow.current.status!.setup_required = false;
+  flow.current.status!.providers = [provider];
+  flow.mount();
+  await ready();
+  const start = screen.getByRole('button', { name: 'Start wallpapers' });
+  expect(start).toBeEnabled();
+  provider.state = provider.inputs[1].state = 'empty';
+  await userEvent.click(start);
+  expect(flow.api.Action).not.toHaveBeenCalled();
+  expect(start).toBeDisabled();
+  expect(firstWallpaper().getByRole('heading', { name: 'No wallpapers found' })).toBeVisible();
+});
+
+it.each(['prepared', 'failed refresh'])(
+  'allows a cached candidate after a %s result',
+  async (result) => {
+    const flow = sourceFirst();
+    flow.api.Configuration.mockResolvedValue({ configuration });
+    const status = flow.current.status!;
+    status.setup_required = false;
+    const state = result === 'prepared' ? 'empty' : 'failed';
+    status.providers = [
+      {
+        id: 'local',
+        enabled: true,
+        state,
+        inputs: [{ id: 'folder-1', state, last_success: '2026-11-01T12:00:00Z' }],
+      },
+    ];
+    if (result === 'prepared') status.prepared_next_image_id = 1;
+    flow.mount();
+    await ready();
+    await userEvent.click(screen.getByRole('button', { name: 'Start wallpapers' }));
+    expect(flow.api.Action.mock.calls.map(([name]) => name)).toEqual(['next', 'resume']);
+  },
+);

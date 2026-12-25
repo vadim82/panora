@@ -114,6 +114,12 @@ ready. Cancel in the picker to leave setup as it was. If the check takes longer,
 the folder stays saved and **Start wallpapers** lets you continue later.
 Setup also lists the installed providers available under **Add source**.
 
+If all scans finish empty, **No wallpapers found** appears and **Start
+wallpapers** stays unavailable. Review the folder path, search or image rules
+in **Sources**. Save a change to the path or rules, or take the source out of
+rotation and include it again to trigger a new scan. When a source is ready,
+choose **Start wallpapers**.
+
 To preview a Wallhaven search, open its editor in **Sources** and choose
 **Check results**. Panora sends the draft to Wallhaven and shows the matching
 thumbnails from the first page with provider-reported dimensions.
