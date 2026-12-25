@@ -1318,6 +1318,135 @@ function savedSearch(id: string, query = 'forest'): ConfiguredSearch {
 }
 
 describe('Sources manager', () => {
+  it('identifies same-name folders before cancelling or confirming removal', async () => {
+    const api = installBridge();
+    const user = userEvent.setup();
+    const config = structuredClone(configuration);
+    config.folders = ['one', 'two'].map((id) => ({
+      ...configuration.folders[0],
+      id,
+      name: 'Pictures',
+      path: `/${id}/Pictures`,
+    }));
+    api.Configuration.mockImplementation(async () => ({ configuration: structuredClone(config) }));
+    api.RemoveFolder.mockImplementation(async ({ id }) => {
+      config.folders = config.folders.filter((folder) => folder.id !== id);
+      config.revision = 'removed';
+      return { configuration: structuredClone(config) };
+    });
+    await ready();
+    const first = screen.getByLabelText(/Actions for Folder Pictures .*one/);
+    const second = screen.getByLabelText(/Actions for Folder Pictures .*two/);
+    await user.click(first);
+    await user.click(within(first.parentElement!).getByRole('button', { name: 'Remove source…' }));
+    expect(screen.getByRole('alertdialog')).toHaveAccessibleDescription(/Folder.*\/one\/Pictures/);
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(first).toHaveFocus());
+    expect(api.RemoveFolder).not.toHaveBeenCalled();
+
+    await edit(user, /^Edit Folder Pictures .*two/);
+    await user.type(screen.getByLabelText('Folder path'), '/draft');
+    await user.click(second);
+    await user.click(within(second.parentElement!).getByRole('button', { name: 'Remove source…' }));
+    expect(screen.getByRole('alertdialog')).toHaveAccessibleDescription(
+      /Folder.*\/two\/Pictures.*unsaved edits/,
+    );
+    expect(screen.getByRole('button', { name: 'Keep folder' })).toHaveFocus();
+    await user.keyboard('{Tab}{Enter}');
+    await waitFor(() => expect(screen.getByRole('button', { name: 'All' })).toHaveFocus());
+    expect(api.RemoveFolder).toHaveBeenCalledExactlyOnceWith({ id: 'two', revision: 'reviewed' });
+    expect(first).toBeVisible();
+    expect(second).not.toBeInTheDocument();
+  });
+
+  it('distinguishes identical search labels by provider, query and ID', async () => {
+    const api = installBridge();
+    const user = userEvent.setup();
+    api.Configuration.mockResolvedValue({
+      configuration: {
+        ...configuration,
+        searches: [savedSearch('one'), savedSearch('two')],
+      },
+    });
+    await ready();
+    const actions = screen.getByLabelText(/Actions for Wallhaven search .*ID two/);
+    await user.click(actions);
+    await user.click(
+      within(actions.parentElement!).getByRole('button', { name: 'Remove source…' }),
+    );
+    expect(screen.getByRole('alertdialog')).toHaveAccessibleDescription(
+      /Wallhaven search.*forest.*ID two/,
+    );
+  });
+
+  it.each(['old', 'forest'])('restores the exact renamed row with a %s query', async (query) => {
+    const api = installBridge();
+    const user = userEvent.setup();
+    let config = {
+      ...structuredClone(configuration),
+      searches: [savedSearch('one'), { ...savedSearch('two'), name: 'Old' }],
+    };
+    api.Configuration.mockImplementation(async () => ({ configuration: structuredClone(config) }));
+    api.UpdateSearch.mockImplementation(async (edit) => {
+      config = {
+        ...config,
+        revision: 'renamed',
+        searches: config.searches.map((entry) =>
+          entry.id === edit.id ? { ...entry, name: edit.name! } : entry,
+        ),
+      };
+      return { configuration: structuredClone(config) };
+    });
+    await ready();
+    const search = screen.getByLabelText('Find a source or type');
+    await user.type(search, query);
+    await edit(user, /^Edit Wallhaven search Old/);
+    await user.click(screen.getByRole('button', { name: 'Rename' }));
+    const name = screen.getByLabelText('Name (optional)');
+    await user.clear(name);
+    await user.type(name, 'Shared source');
+    screen.getByRole('button', { name: 'Save' }).focus();
+    await user.keyboard('{Enter}');
+    expect(search).toHaveValue(query);
+    if (query === 'old') {
+      const reveal = await screen.findByRole('button', { name: 'Show saved source' });
+      expect(reveal).toHaveFocus();
+      await user.keyboard('{Enter}');
+      expect(search).toHaveValue('');
+    }
+    expect(
+      await screen.findByRole('button', { name: /^Edit Wallhaven search .*ID two/ }),
+    ).toHaveFocus();
+    expect(screen.queryByRole('button', { name: 'Show saved source' })).toBeNull();
+  });
+
+  it('keeps Off selected until revealing an enabled addition', async () => {
+    const api = installBridge();
+    const user = userEvent.setup();
+    let config = structuredClone(configuration);
+    api.Configuration.mockImplementation(async () => ({ configuration: structuredClone(config) }));
+    api.AddFolderSettings.mockImplementation(async (edit) => {
+      config = {
+        ...config,
+        revision: 'added',
+        folders: [...config.folders, { ...config.folders[0], id: 'new', path: edit.path! }],
+      };
+      return { configuration: structuredClone(config) };
+    });
+    await ready();
+    const off = screen.getByRole('button', { name: 'Off' });
+    await user.click(off);
+    await user.click(screen.getByRole('button', { name: 'Add source options' }));
+    await user.click(screen.getByRole('button', { name: 'Folder' }));
+    await user.type(screen.getByLabelText('Folder path'), '/new/Wallpapers{Enter}');
+    const reveal = await screen.findByRole('button', { name: 'Show saved source' });
+    expect(reveal).toHaveFocus();
+    expect(off).toHaveAttribute('aria-pressed', 'true');
+    await user.keyboard('{Enter}');
+    expect(screen.getByRole('button', { name: /Edit Folder .*new/ })).toHaveFocus();
+    expect(screen.getByRole('button', { name: 'All' })).toHaveAttribute('aria-pressed', 'true');
+  });
+
   it('shows saved image rule modes on collapsed source rows', async () => {
     const api = installBridge();
     const config = structuredClone(configuration);

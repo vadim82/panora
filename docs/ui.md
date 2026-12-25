@@ -125,6 +125,7 @@ start with them.
 To preview a Wallhaven search, open its editor in **Sources** and choose
 **Check results**. Panora sends the draft to Wallhaven and shows the matching
 thumbnails from the first page with provider-reported dimensions.
+The editor keeps **Cancel** and the save action in view as previews expand.
 Use **Add search to rotation** to save and enable the search. The check leaves
 settings, the catalog and playback alone.
 
@@ -132,11 +133,15 @@ Search by name, path, query or type. Filter by **In rotation**, **Off** or
 **Needs attention**. Open a row to edit its source. Panora asks before
 discarding unsaved edits and keeps the editor open while you filter.
 **Save** and **Cancel** return focus to the source row when visible.
+If your search or filter hides a saved source, choose **Show saved source**
+to clear both and focus that row.
 
 Use a row’s **⋮** menu to include a source in rotation, take it out of rotation
 or remove it. The menu works with the editor open or closed. An **Out of
 rotation** label and a pause badge mark a source you have turned off. Removing
 a source requires confirmation and keeps original files and wallpaper history.
+Check the folder path or search details in the confirmation. An ID distinguishes
+sources with identical labels.
 
 Type a **Folder path** or use **Browse…** to pick one. Expand **Folder options**
 for local image filters and scan settings.

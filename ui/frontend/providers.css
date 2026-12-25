@@ -807,3 +807,48 @@
   min-height: 30px;
   padding: 4px 8px;
 }
+
+/* Keep the existing actions in the editor's tab order as previews grow. */
+.manifest-source-editor form > .form-actions,
+.search-editor .search-editor-footer {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  background: var(--surface);
+  padding-block: 8px;
+}
+/* Reserve focus space for the app header and the action row. */
+.sources-manager :focus {
+  scroll-margin-block-start: 88px;
+}
+:is(.manifest-source-editor, .search-editor) :focus {
+  scroll-margin-block-end: 72px;
+}
+
+@media (max-width: 760px) {
+  .search-editor .search-editor-footer {
+    display: contents;
+  }
+  .search-editor .search-sort {
+    margin-top: 16px;
+  }
+  .search-editor .search-editor-actions {
+    position: sticky;
+    bottom: 0;
+    z-index: 2;
+    background: var(--surface);
+    padding-block: 8px;
+    justify-content: flex-end;
+  }
+}
+@media (max-width: 340px) {
+  :is(.manifest-source-editor, .search-editor) .form-actions {
+    flex-wrap: nowrap;
+  }
+  :is(.manifest-source-editor, .search-editor) .form-actions button {
+    padding-inline: 5px;
+  }
+  :is(.manifest-source-editor, .search-editor) :focus {
+    scroll-margin-block-end: 95px;
+  }
+}
