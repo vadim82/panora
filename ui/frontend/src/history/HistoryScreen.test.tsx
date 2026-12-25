@@ -302,46 +302,57 @@ describe('History and Excluded', () => {
     expect(mock.ReplayHistory).not.toHaveBeenCalled();
   });
 
-  it('discards a page read that joined a status refresh from another service', async () => {
-    const mock = installBridge(),
-      user = userEvent.setup();
-    let finishStatus: (result: Snapshot) => void = () => {},
-      finishHistory: (result: HistoryResult) => void = () => {};
-    mount();
-    await waitFor(() => expect(screen.getByTestId('ready')).toHaveTextContent('reviewed:false'));
-    mock.Status.mockImplementationOnce(
-      () =>
-        new Promise((resolve) => {
-          finishStatus = resolve;
+  it.each(['before dispatch', 'in flight'])(
+    'discards a History read when service changes %s',
+    async (timing) => {
+      const mock = installBridge(),
+        user = userEvent.setup();
+      let finishStatus: (result: Snapshot) => void = () => {},
+        finishHistory: (result: HistoryResult) => void = () => {};
+      mount();
+      await waitFor(() => expect(screen.getByTestId('ready')).toHaveTextContent('reviewed:false'));
+      mock.Status.mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            finishStatus = resolve;
+          }),
+      );
+      const poll = screen.getByRole('button', { name: 'Poll' });
+      if (timing === 'before dispatch') {
+        await user.click(poll);
+      } else {
+        mock.History.mockImplementationOnce(
+          () =>
+            new Promise((resolve) => {
+              finishHistory = resolve;
+            }),
+        );
+      }
+      mock.History.mockResolvedValue({
+        page: { entries: [{ ...first, original_path: '/New.jpg' }] },
+      });
+      await user.click(screen.getByRole('button', { name: 'Open History' }));
+      if (timing === 'in flight') {
+        await waitFor(() => expect(mock.History).toHaveBeenCalledTimes(1));
+        await user.click(poll);
+      }
+      await act(async () =>
+        finishStatus({
+          ...structuredClone(snapshot),
+          status: { ...snapshot.status, instance_id: 'new-service' },
         }),
-    );
-    mock.History.mockImplementationOnce(
-      () =>
-        new Promise((resolve) => {
-          finishHistory = resolve;
-        }),
-    );
-    await user.click(screen.getByRole('button', { name: 'Poll' }));
-    await user.click(screen.getByRole('button', { name: 'Open History' }));
-    await act(async () =>
-      finishStatus({
-        ...structuredClone(snapshot),
-        status: { ...snapshot.status, instance_id: 'new-service' },
-      }),
-    );
-    await waitFor(() => expect(mock.History).toHaveBeenCalledTimes(1));
-    mock.History.mockResolvedValue({
-      page: { entries: [{ ...first, original_path: '/New.jpg' }] },
-    });
-    await act(async () => finishHistory({ page: { entries: [{ ...old, image_id: 99 }] } }));
-    await waitFor(() => expect(screen.getByRole('heading', { name: 'New.jpg' })).toBeVisible());
-    expect(
-      screen.queryByRole('heading', { name: '<script>Mountain</script>' }),
-    ).not.toBeInTheDocument();
-    expect(mock.History).toHaveBeenCalledTimes(2);
-    expect(mock.Preview.mock.calls.map((call) => call[0])).not.toContain(99);
-    expect(mock.ReplayHistory).not.toHaveBeenCalled();
-  });
+      );
+      expect(await screen.findByRole('heading', { name: 'New.jpg' })).toBeVisible();
+      await act(async () => finishHistory({ page: { entries: [{ ...old, image_id: 99 }] } }));
+      expect(screen.getByRole('heading', { name: 'New.jpg' })).toBeVisible();
+      expect(
+        screen.queryByRole('heading', { name: '<script>Mountain</script>' }),
+      ).not.toBeInTheDocument();
+      expect(mock.History).toHaveBeenCalledTimes(timing === 'in flight' ? 2 : 1);
+      expect(mock.Preview.mock.calls.map((call) => call[0])).not.toContain(99);
+      expect(mock.ReplayHistory).not.toHaveBeenCalled();
+    },
+  );
 
   it('waits for the new history page before reading thumbnails on return from Now', async () => {
     const mock = installBridge(),

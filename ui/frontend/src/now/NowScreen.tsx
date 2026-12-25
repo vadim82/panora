@@ -6,7 +6,12 @@ import { AddSources, StartWallpapers, useOnboarding } from '../onboarding/Onboar
 import { ActionMenu } from '../components/ui/ActionMenu';
 import { playbackWarnings } from './playbackWarnings';
 import { useAcceptedPreview } from './useAcceptedPreview';
-import { desktopIssue, reviewImageRules, sourceAttention } from '../sources/SourceHealth';
+import {
+  desktopIssue,
+  imageRuleTarget,
+  reviewImageRules,
+  sourceAttention,
+} from '../sources/SourceHealth';
 import { imageLabel } from '../imageLabel';
 import { WallpaperStrip } from './WallpaperStrip';
 import { useSaveWallpaper } from './useSaveWallpaper';
@@ -347,16 +352,20 @@ export function NowScreen() {
   }
   const code = ui.snapshot?.code || status?.last_error?.code,
     waiting = code === 'discovery_pending';
-  const desktop =
-    desktopIssue(code) ||
-    (code === 'rule_unavailable' && desktopIssue(config?.rule_resolution?.reason));
   const recover =
     ui.connected &&
     !status?.setup_required &&
     !status?.uncertain &&
-    (desktop ||
+    (desktopIssue(code) ||
       waiting ||
       ['selection_failed', 'no_images', 'rule_unavailable'].includes(code || ''));
+  const target = recover ? imageRuleTarget(ui, metadata, code) : 'shared';
+  const desktop = target === 'desktop';
+  const reviewLabel = desktop
+    ? 'Review desktop settings'
+    : target === 'sources'
+      ? 'Review sources'
+      : 'Review image filters';
   const uncertain = ui.connected && Boolean(status?.uncertain) && (
     <section className="recovery-panel" aria-labelledby="uncertain-title">
       <h2 id="uncertain-title">Wallpaper change unconfirmed</h2>
@@ -456,9 +465,7 @@ export function NowScreen() {
         {serviceWarning}
         {uncertain}
         {recover && !waiting && (
-          <Button onClick={() => reviewImageRules(ui, onboarding, null, code)}>
-            {desktop ? 'Review desktop settings' : 'Review image filters'}
-          </Button>
+          <Button onClick={() => reviewImageRules(ui, onboarding, target)}>{reviewLabel}</Button>
         )}
         <section className="onboarding-empty" aria-labelledby="choose-wallpapers-title">
           <h2 id="choose-wallpapers-title">Choose your wallpapers</h2>
@@ -514,19 +521,21 @@ export function NowScreen() {
             matches.
           </p>
           <FormActions>
-            <Button
-              id="recovery-sources"
-              className="outline"
-              onClick={() => ui.navigate('providers')}
-            >
-              Check sources
-            </Button>
+            {target !== 'sources' && (
+              <Button
+                id="recovery-sources"
+                className="outline"
+                onClick={() => ui.navigate('providers')}
+              >
+                Check sources
+              </Button>
+            )}
             <Button
               id="recovery-rules"
               className="outline"
-              onClick={() => reviewImageRules(ui, onboarding, metadata, code)}
+              onClick={() => reviewImageRules(ui, onboarding, target)}
             >
-              {desktop ? 'Review desktop settings' : 'Review image filters'}
+              {reviewLabel}
             </Button>
           </FormActions>
         </section>

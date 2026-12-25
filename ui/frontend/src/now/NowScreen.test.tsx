@@ -1202,7 +1202,7 @@ describe('Now', () => {
     expect(screen.getByText(/Your last accepted wallpaper is kept/)).toBeVisible();
     expect(screen.getByText(/Each folder and search has its own image filters/)).toBeVisible();
     await user.click(screen.getByRole('button', { name: 'Review image filters' }));
-    expect(screen.getByTestId('page')).toHaveTextContent('providers');
+    expect(screen.getByTestId('page')).toHaveTextContent('settings');
     expect(mock.Action).not.toHaveBeenCalled();
   });
 });

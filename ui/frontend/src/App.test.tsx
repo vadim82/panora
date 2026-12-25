@@ -486,3 +486,93 @@ test('defers Sources until visited and retains edits across navigation', async (
   expect(draft).toBeVisible();
   expect(draft).toHaveValue('sky');
 });
+
+test('a slow History read does not block Next after returning to Now', async () => {
+  const api = installBridge(),
+    user = userEvent.setup();
+  let resolveHistory = () => {};
+  api.History.mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        resolveHistory = () => resolve({ page: { entries: [] } });
+      }),
+  );
+  render(
+    <ClientProvider>
+      <ImageSettingsProvider>
+        <App />
+      </ImageSettingsProvider>
+    </ClientProvider>,
+  );
+  await screen.findByLabelText('Image actions');
+  await user.click(screen.getByRole('button', { name: 'History' }));
+  await waitFor(() => expect(api.History).toHaveBeenCalledTimes(1));
+  await user.click(screen.getByRole('button', { name: 'Now' }));
+  const next = screen.getByRole('button', { name: 'Next wallpaper' });
+  expect(next).toBeEnabled();
+  await user.click(next);
+  expect(api.Action).toHaveBeenCalledWith('next');
+  await act(async () => resolveHistory());
+  expect(screen.getByRole('heading', { name: 'Wallpaper' })).toBeVisible();
+});
+
+test.each(['first selection', 'disabled origin', 'mixed sources'])(
+  'Now routes a failed %s using enabled sources',
+  async (scenario) => {
+    const api = installBridge(),
+      user = userEvent.setup();
+    const config = structuredClone(configuration),
+      state = structuredClone(snapshot);
+    state.status!.last_error = { code: 'selection_failed', message: 'No matching image' };
+    const folder = config.folders[0];
+    if (scenario === 'disabled origin') {
+      state.current!.source_id = folder.id;
+      folder.enabled = false;
+      folder.input_enabled = false;
+      folder.image_rules = { ...config.rules };
+    } else {
+      delete state.current;
+      delete state.status!.current;
+      state.status!.history_length = 0;
+    }
+    if (scenario !== 'first selection')
+      config.folders.push({
+        ...folder,
+        id: 'second',
+        name: 'Second',
+        enabled: true,
+        input_enabled: true,
+        path: '/Pictures/Second',
+        image_rules: { ...config.rules, min_width: 3840 },
+      });
+    api.Status.mockResolvedValue(state);
+    api.Configuration.mockResolvedValue({ configuration: config });
+    render(
+      <ClientProvider>
+        <ImageSettingsProvider>
+          <App />
+        </ImageSettingsProvider>
+      </ClientProvider>,
+    );
+    const button = await screen.findByRole('button', {
+      name: scenario === 'mixed sources' ? 'Review sources' : 'Review image filters',
+    });
+    button.focus();
+    await user.keyboard('{Enter}');
+    if (scenario === 'first selection') {
+      await waitFor(() =>
+        expect(document.querySelector('#image-filters[open] summary')).toHaveFocus(),
+      );
+    } else if (scenario === 'disabled origin') {
+      await waitFor(() =>
+        expect(
+          document.querySelector('#folder-options[open] #folder-filter-rule-mode'),
+        ).toHaveFocus(),
+      );
+      expect(screen.getByRole('spinbutton', { name: 'Minimum width (pixels)' })).toHaveValue(3840);
+    } else {
+      await waitFor(() => expect(document.getElementById('providers-title')).toHaveFocus());
+    }
+    expect(api.Action).not.toHaveBeenCalled();
+  },
+);

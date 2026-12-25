@@ -149,45 +149,64 @@ export function desktopIssue(reason?: string) {
   ].includes(reason || '');
 }
 
-export function reviewImageRules(
+type RuleTarget = 'desktop' | 'shared' | 'sources' | { providerID: string; id: string };
+
+export function imageRuleTarget(
   ui: ClientContext,
-  flow: ReturnType<typeof useOnboarding>,
   entry?: HistoryEntry | null,
   reason = entry?.reason,
-) {
+): RuleTarget {
+  if (desktopIssue(reason)) return 'desktop';
   const config = ui.liveConfiguration || ui.configuration;
-  const providerID = entry?.provider;
+  if (!config) return 'sources';
   const id =
     entry?.source_id ||
     (entry && entry.id === ui.snapshot?.status?.current?.id
       ? ui.snapshot.status.current.source_id
       : undefined);
-  const source =
-    providerID === 'local'
-      ? config?.folders.find((item) => item.id === id)
-      : providerID === 'wallhaven'
-        ? config?.searches.find((item) => item.id === id)
-        : providerID === 'omarchy'
-          ? config?.omarchy_theme?.id === id
-            ? config?.omarchy_theme
-            : undefined
-          : config?.inputs?.find((item) => item.provider_id === providerID && item.id === id);
-  const resolution = source && 'rule_resolution' in source ? source.rule_resolution : undefined;
-  const desktop =
-    desktopIssue(reason) ||
-    (reason === 'rule_unavailable' &&
-      desktopIssue(resolution?.reason || config?.rule_resolution?.reason));
-  if (!desktop && providerID && id && source?.image_rules) {
-    flow.openSource({ kind: 'review', providerID, id });
+  const sources = [
+    ...config.folders.map((input) => ({ providerID: 'local', input })),
+    ...config.searches.map((input) => ({ providerID: 'wallhaven', input })),
+    ...(config.omarchy_theme ? [{ providerID: 'omarchy', input: config.omarchy_theme }] : []),
+    ...(config.inputs || []).map((input) => ({ providerID: input.provider_id, input })),
+  ];
+  let source = sources.find((item) => item.providerID === entry?.provider && item.input.id === id);
+  if (ui.page === 'now' && !source?.input.enabled) {
+    // A failed selection may precede the first acceptance or follow a source
+    // being disabled. Only route to a specific override when unambiguous.
+    const active = sources.filter((item) => item.input.enabled);
+    if (active.length === 1) source = active[0];
+    else if (!active.length || active.some((item) => item.input.image_rules)) return 'sources';
+    else source = undefined;
+  } else if (!source && id) return 'sources';
+  const input = source?.input;
+  const resolution = input && 'rule_resolution' in input ? input.rule_resolution : undefined;
+  if (
+    reason === 'rule_unavailable' &&
+    desktopIssue(
+      resolution?.reason || (!input?.image_rules ? config.rule_resolution?.reason : undefined),
+    )
+  )
+    return 'desktop';
+  return source?.input.image_rules
+    ? { providerID: source.providerID, id: source.input.id }
+    : 'shared';
+}
+
+export function reviewImageRules(
+  ui: ClientContext,
+  flow: ReturnType<typeof useOnboarding>,
+  target: RuleTarget,
+) {
+  if (typeof target === 'object') {
+    flow.openSource({ kind: 'review', ...target });
     return;
   }
-  if (!desktop && !source && (id || reason === 'selection_failed' || reason === 'no_images')) {
+  if (target === 'sources') {
     ui.navigate('providers');
-    requestAnimationFrame(() => {
-      if (ui.getState().page === 'providers') document.getElementById('source-add')?.focus();
-    });
     return;
   }
+  const desktop = target === 'desktop';
   ui.navigate('settings');
   requestAnimationFrame(() => {
     if (ui.getState().page !== 'settings') return;

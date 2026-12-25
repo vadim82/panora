@@ -253,6 +253,9 @@ downloaded yet can still play.
 From Now and History, review desktop errors under **Desktop integration**.
 For image rule errors, the review button opens **Image filters** in Settings
 or the affected source’s image rules when it has its own filters.
+If the first wallpaper has yet to appear or its source was turned off,
+Now checks the enabled sources. It opens shared rules when all inherit,
+the sole active override when applicable, or Sources for a mixed set.
 
 Connection and settings-load problems remain visible across screens. An ordinary
 poll can report that saved settings have changed or are invalid. Use **Reload

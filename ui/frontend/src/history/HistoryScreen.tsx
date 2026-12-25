@@ -4,7 +4,7 @@ import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { bridge, usePanora } from '../client';
 import { useOnboarding } from '../onboarding/Onboarding';
 import type { Exclusion, ExclusionPage, HistoryEntry, HistoryPage, PreviewResult } from '../types';
-import { reviewImageRules } from '../sources/SourceHealth';
+import { imageRuleTarget, reviewImageRules } from '../sources/SourceHealth';
 import { previewImage } from '../previewImage';
 import { ExcludedCard, HistoryCard } from './HistoryCard';
 import type { Thumbnail } from './HistoryCard';
@@ -108,10 +108,21 @@ export function HistoryScreen() {
   function read(target: Mode, cursor: string | number): Promise<ReadOutcome> {
     const key = JSON.stringify([scope, target, cursor]);
     if (inFlight.current?.key === key) return inFlight.current.promise;
+    // A pending status poll may replace the service before the bridge is called.
+    // Never send a cursor from the previous service to its replacement.
+    const options = {
+      passive: true,
+      shouldSend: () => {
+        const live = ui.getState();
+        return (
+          live.page === 'history' && live.snapshot?.status?.instance_id === status?.instance_id
+        );
+      },
+    };
     const promise = (async (): Promise<ReadOutcome> => {
       try {
         if (target === 'recent') {
-          const result = await ui.request('History', [String(cursor)]);
+          const result = await ui.request('History', [String(cursor)], options);
           if (!result.page)
             return {
               error: result.error || 'This page could not be loaded. Reload history to try again.',
@@ -120,7 +131,7 @@ export function HistoryScreen() {
             return { error: 'Panora returned an invalid history page. Reconnect to check it.' };
           return { data: { mode: 'recent', page: result.page } };
         }
-        const result = await ui.request('Exclusions', [Number(cursor)]);
+        const result = await ui.request('Exclusions', [Number(cursor)], options);
         if (!result.page)
           return {
             error: result.error || 'This page could not be loaded. Reload history to try again.',
@@ -516,7 +527,9 @@ export function HistoryScreen() {
                     onOpen={(target) => void open(entry, target)}
                     onManageExcluded={() => setMode('excluded')}
                     onReviewSources={() => ui.navigate('providers')}
-                    onReviewRules={() => reviewImageRules(ui, onboarding, entry)}
+                    onReviewRules={() =>
+                      reviewImageRules(ui, onboarding, imageRuleTarget(ui, entry))
+                    }
                   />
                 );
               })}
