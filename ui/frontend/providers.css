@@ -261,7 +261,7 @@
   align-items: center;
   text-align: start;
   min-width: 0;
-  min-height: 74px;
+  min-height: 62px;
   gap: 10px;
   padding: 9px 8px 9px 14px;
   border: 0;
@@ -345,6 +345,8 @@
 }
 .source-row-copy {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2px;
   min-width: 0;
   overflow-wrap: anywhere;
 }
@@ -471,12 +473,6 @@
   }
 }
 @media (max-width: 520px) {
-  .source-context {
-    display: -webkit-box;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-    white-space: normal;
-  }
   .sources-manager {
     padding-inline: 16px;
   }
@@ -843,6 +839,18 @@
   }
 }
 @media (max-width: 340px) {
+  .source-kind-mark {
+    display: none;
+  }
+  .source-row-select.ui-button {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 4px;
+    padding-inline: 8px 0;
+  }
+  .source-summary {
+    padding-inline-end: 4px;
+    gap: 0;
+  }
   .search-editor .search-disclosure-trigger {
     flex-wrap: wrap;
   }
