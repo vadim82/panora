@@ -622,7 +622,7 @@ describe('History and Excluded', () => {
     mock.History.mockResolvedValueOnce({ error: 'Reload history to try again.' });
     await user.click(screen.getByRole('button', { name: 'Display again: coast.jpg' }));
     const notice = await screen.findByText(/Reload history to try again/);
-    expect(notice).toHaveTextContent('Wallpaper request accepted.');
+    expect(screen.getByText(/Wallpaper request accepted/)).toBeVisible();
     expect(mock.ReplayHistory).toHaveBeenCalledOnce();
     await user.click(screen.getByRole('button', { name: 'Reload history' }));
     expect(notice).not.toHaveTextContent('Reload history to try again.');

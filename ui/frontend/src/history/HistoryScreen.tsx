@@ -47,6 +47,7 @@ export function HistoryScreen() {
   const [loading, setLoading] = useState(false),
     [operation, setOperation] = useState(false),
     [notice, setNotice] = useState(''),
+    [receipt, setReceipt] = useState<{ message: string; reportedError?: string }>(),
     [previews, setPreviews] = useState<Record<number, Thumbnail>>({});
   const readingRef = useRef(false),
     operationRef = useRef(false),
@@ -163,7 +164,6 @@ export function HistoryScreen() {
     previous: string[] | number[],
     quiet = false,
     focus: Element | null = document.activeElement,
-    receipt = '',
   ) {
     if (!ui.getState().connected) {
       setNotice('Reconnect to Panora before loading history. The last loaded page is kept.');
@@ -176,6 +176,7 @@ export function HistoryScreen() {
     readingRef.current = true;
     setLoading(true);
     if (!quiet) {
+      setReceipt(undefined);
       setNotice('');
       readFailure.current = null;
     }
@@ -191,8 +192,7 @@ export function HistoryScreen() {
       )
         return;
       if (!result.data) {
-        const reason = result.error || 'History could not be loaded.';
-        readFailure.current = receipt ? `${receipt} ${reason}` : reason;
+        readFailure.current = result.error || 'History could not be loaded.';
         setNotice(readFailure.current);
         return;
       }
@@ -350,11 +350,12 @@ export function HistoryScreen() {
       current = target === 'recent' ? recent : excluded;
     operationRef.current = true;
     setOperation(true);
+    setReceipt(undefined);
     setNotice('');
     try {
       await ui.refresh({ background: true });
       if (!canOperate(true)) return;
-      setNotice(target === 'recent' ? 'Displaying wallpaper…' : 'Restoring image…');
+      setReceipt({ message: target === 'recent' ? 'Displaying wallpaper…' : 'Restoring image…' });
       const result =
         target === 'recent'
           ? await ui.request('ReplayHistory', [String(entry.id)], {
@@ -369,11 +370,19 @@ export function HistoryScreen() {
         target === 'recent'
           ? 'Wallpaper request accepted. Rotation and pause remain controlled by the service.'
           : 'Image restored to rotation. It will be checked against the current image rules.';
-      const receipt = result.error || success;
-      setNotice(receipt);
+      // Playback mutations publish their errors to the window alert. Keep a
+      // quiet local copy after refresh clears it. Guard failures are local.
+      const reported = ui.getState().snapshot;
+      const reportedError =
+        result.error &&
+        (reported?.error === result.error ||
+          (result.code === 'request_failed' && reported?.code === result.code))
+          ? reported.error
+          : undefined;
+      setReceipt({ message: result.error || success, reportedError });
       await ui.refresh();
       if (result.connected && ui.getState().page === 'history')
-        await load(target, current.cursor, current.previous, true, focus, receipt);
+        await load(target, current.cursor, current.previous, true, focus);
     } finally {
       operationRef.current = false;
       setOperation(false);
@@ -384,6 +393,7 @@ export function HistoryScreen() {
     if (!canOperate()) return;
     operationRef.current = true;
     setOperation(true);
+    setReceipt(undefined);
     setNotice('');
     const focus = document.activeElement;
     try {
@@ -420,6 +430,10 @@ export function HistoryScreen() {
       if (previous !== undefined) void load('excluded', previous, excluded.previous.slice(0, -1));
     }
   }
+  const shared =
+    receipt?.reportedError &&
+    (ui.snapshot?.error === receipt.reportedError ||
+      ui.snapshot?.status?.last_error?.message === receipt.message);
   const pageState =
     !ui.connected && page
       ? 'Disconnected · Showing the last loaded page.'
@@ -481,9 +495,14 @@ export function HistoryScreen() {
             </Button>
           </p>
         )}
-        <Notice id="history-notice" aria-busy={operation && loading} hidden={!notice}>
-          {notice}
-        </Notice>
+        <div id="history-notice" hidden={!notice && (!receipt || Boolean(shared))}>
+          {receipt?.reportedError ? (
+            !shared && <p>{receipt.message}</p>
+          ) : (
+            <Notice hidden={!receipt}>{receipt?.message}</Notice>
+          )}
+          <Notice hidden={!notice}>{notice}</Notice>
+        </div>
         {page && !page.entries.length && (
           <p id="history-empty" className="history-empty">
             {mode === 'recent'
