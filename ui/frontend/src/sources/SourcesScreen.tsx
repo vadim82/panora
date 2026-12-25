@@ -201,7 +201,14 @@ export function SourcesScreen() {
     operation.current = false;
   }
 
-  function addSource(kind: Source['kind'], providerID?: string) {
+  function addSource(
+    kind: Source['kind'],
+    providerID?: string,
+    trigger?: HTMLButtonElement | null,
+  ) {
+    // A discard dialog or async theme save needs a stable return target.
+    // Otherwise move straight to the editor without scrolling back to the menu.
+    if (dirty.current || kind === 'omarchy') trigger?.focus();
     if (kind === 'omarchy') {
       leave(() => void addOmarchyTheme());
       return;

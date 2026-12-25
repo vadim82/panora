@@ -26,7 +26,11 @@ export function AddSourceMenu({
 }: {
   disabled: boolean;
   canAddOmarchy?: boolean;
-  onChoose(kind: Source['kind'], providerID?: string): void;
+  onChoose(
+    kind: Source['kind'],
+    providerID: string | undefined,
+    trigger: HTMLButtonElement | null,
+  ): void;
   external?: ProviderEditorDescription[];
 }) {
   const [open, setOpen] = useState(false);
@@ -52,8 +56,8 @@ export function AddSourceMenu({
   }
 
   function choose(kind: Source['kind'], providerID?: string) {
-    close();
-    onChoose(kind, providerID);
+    setOpen(false);
+    onChoose(kind, providerID, trigger.current);
   }
 
   const expanded = open && !disabled;

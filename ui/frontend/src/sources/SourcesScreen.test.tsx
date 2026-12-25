@@ -76,7 +76,14 @@ describe('source editors', () => {
         return new DOMRect();
       });
     try {
-      await add(user, 'Wallhaven search');
+      const trigger = screen.getByRole('button', { name: 'Add source options' });
+      await user.click(trigger);
+      await user.tab();
+      await user.tab();
+      const refocus = vi.fn();
+      trigger.addEventListener('focus', refocus);
+      await user.keyboard('{Enter}');
+      expect(refocus).not.toHaveBeenCalled();
       expect(screen.getByRole('textbox', { name: /Search terms/ })).toHaveFocus();
       await user.keyboard('{Escape}');
       expect(screen.getByRole('button', { name: 'Add source options' })).toHaveFocus();
