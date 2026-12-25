@@ -10,12 +10,13 @@ import type {
   ProviderValues,
 } from './providerManifest';
 import { SuggestionInput } from './SuggestionInput';
-import type { Suggestions } from './SuggestionInput';
+import type { DraftEntry, Suggestions } from './SuggestionInput';
 
 type Props = {
   field: EditorField;
   id?: string;
   value: ProviderValue | undefined;
+  draftEntry?: DraftEntry;
   onChange(value: ProviderValue): void;
   error?: string;
   optionalLabel?: boolean;
@@ -79,6 +80,7 @@ export function ProviderField({
   id,
   value,
   onChange,
+  draftEntry,
   error,
   optionalLabel,
   suggest,
@@ -174,7 +176,9 @@ export function ProviderField({
             leadingControl={leadingControl}
             selected={values}
             suggest={suggest}
+            suggestOnEmpty={typeof suggest === 'function'}
             onAdd={add}
+            draftEntry={draftEntry}
           />
           {field.help && (
             <p className="subtext" id={`${controlID}-help`}>
@@ -185,7 +189,7 @@ export function ProviderField({
             <div className="search-chip-row" aria-label={field.label}>
               {values.map((item) => (
                 <span key={item} className="search-chip">
-                  {item}{' '}
+                  <span className="provider-chip-label">{item}</span>
                   <Button
                     aria-label={`Remove ${item}`}
                     onClick={() => onChange(toggleValue(values, item))}

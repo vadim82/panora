@@ -62,10 +62,10 @@ func TestSuggestionBounds(t *testing.T) {
 		(SuggestParams{Field: "tag", Prefix: "fo", Limit: 11}).Valid() {
 		t.Fatal("unexpected suggestion request validation")
 	}
-	if !(suggestionResult{Values: []string{"forest"}}).valid(1) ||
-		(suggestionResult{Values: []string{"forest", "fox"}}).valid(1) ||
-		(suggestionResult{Values: []string{"bad\nname"}}).valid(1) ||
-		(suggestionResult{}).valid(1) {
+	if !(SuggestionResult{Values: []string{"forest"}}).Valid(1) ||
+		(SuggestionResult{Values: []string{"forest", "fox"}}).Valid(1) ||
+		(SuggestionResult{Values: []string{"bad\nname"}}).Valid(1) ||
+		(SuggestionResult{}).Valid(1) {
 		t.Fatal("unexpected suggestion result validation")
 	}
 }

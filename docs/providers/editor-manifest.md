@@ -46,13 +46,29 @@ and use Panora controls. They cannot load executable UI, HTML or styling.
 
 For a field that declares `suggest`, also advertise the optional
 [`suggest` operation](protocol.md#methods) from `describe`. The generic editor
-asks the user before sending prefixes to the provider. Typing sends the field
-key and prefix after a debounce while focused. The request excludes the source
+automatically requests suggestions after a short pause while the field has
+focus. The provider receives the field key, typed prefix and result limit
+before the user saves the source. The request excludes the source
 name, settings object and other draft values. Up to ten returned strings may be
-shown. Superseded and dismissed responses are ignored. Arrow keys move the
+shown. Focusing an empty field requests popular values with an empty
+prefix. Typed prefixes start at two characters. A provider may include a
+catalog total per suggestion. The editor displays totals beside the values
+and saves only the selected strings. The editor ignores superseded and
+dismissed responses. Arrow keys move the
 highlight, Enter applies the highlighted or manually entered value, and Escape
 closes the suggestions. Manual entry remains available on empty results and
 provider failures.
+
+## Check results
+
+**Check results** sends the current provider settings and image rules to
+the service on request. It works before saving a new source or an edit.
+Panora calls the provider’s existing `discover` method to read metadata.
+Include image dimensions so Panora can check the draft’s resolution and
+aspect ratio. Counts use distinct candidate IDs. Images without dimensions
+are reported separately. The service never calls `resolve` for a count.
+Advertise [`thumbnails`](protocol.md) to include up to six small previews
+from matching candidates.
 
 ## Run two editor fixtures
 
@@ -75,7 +91,7 @@ done
 Restart the service and open **Sources → Add source**. Select **Fixture images**
 or **Fixture album**. Use an absolute directory that contains ordinary supported
 images. The first form reveals its caption after selecting **Featured**, and tag
-suggestions include **forest** for `fo` after enabling suggestions. The second
+suggestions include **forest** when you type `fo`. The second
 form reveals **Album size** after unchecking **Shuffle order**. To check validation,
 save a nonexistent folder or a featured album with an empty caption. To check
 rule independence, save one fixture with shared rules and the other with

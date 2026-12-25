@@ -4,7 +4,10 @@ package control
 
 import (
 	"context"
+	"encoding/json"
+	"net/http"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/vadim82/panora/internal/playback"
@@ -14,6 +17,7 @@ import (
 type suggestFixture struct {
 	testService
 	providerInputService
+	counts source.SuggestionCounts
 }
 
 type alphaEditorFixture struct{ testService }
@@ -37,26 +41,74 @@ func TestAlphaCodersPrivateSocketRoundTrip(t *testing.T) {
 	}
 }
 
-func (s *suggestFixture) SuggestProviderInput(_ context.Context, id string, query source.SuggestParams) ([]string, error) {
-	if id != "fixture-images" || query != (source.SuggestParams{Field: "tags", Prefix: "fo", Limit: 10}) {
-		return nil, &Error{Code: "invalid_request", Message: "fixture received unexpected suggestion arguments"}
+func (s *suggestFixture) SuggestProviderInput(_ context.Context, id string, query source.SuggestParams) (source.SuggestionResult, error) {
+	if id != "fixture-images" || query.Field != "tags" || query.Limit != 10 || (query.Prefix != "fo" && query.Prefix != "") {
+		return source.SuggestionResult{}, &Error{Code: "invalid_request", Message: "fixture received unexpected suggestion arguments"}
 	}
-	return []string{"forest"}, nil
+	return source.SuggestionResult{Values: []string{"forest"}, Counts: s.counts}, nil
 }
 
 func TestProviderSuggestionsPrivateSocketRoundTrip(t *testing.T) {
+	for name, counts := range map[string]source.SuggestionCounts{"legacy": nil, "zero": {0}, "counted": {123}} {
+		t.Run(name, func(t *testing.T) {
+			path := socketPath(t)
+			serveFixture(t, path, Handler(&suggestFixture{counts: counts}))
+			query := ProviderSuggestRequest{
+				ProviderID:    "fixture-images",
+				SuggestParams: source.SuggestParams{Field: "tags", Prefix: "fo", Limit: 10},
+			}
+			got, err := SuggestProviderInput(t.Context(), path, query)
+			if err != nil || got.Version != APIVersion || !slices.Equal(got.Values, []string{"forest"}) || !slices.Equal(got.Counts, counts) {
+				t.Fatalf("suggestions=%+v err=%v", got, err)
+			}
+			query.Prefix = " "
+			if _, err := SuggestProviderInput(t.Context(), path, query); err == nil {
+				t.Fatal("accepted a whitespace-only suggestion prefix")
+			}
+		})
+	}
+}
+
+func TestPopularProviderSuggestionsRequireExplicitPrefix(t *testing.T) {
+	path := socketPath(t)
+	serveFixture(t, path, Handler(&suggestFixture{counts: source.SuggestionCounts{123}}))
+	query := ProviderSuggestRequest{ProviderID: "fixture-images", SuggestParams: source.SuggestParams{Field: "tags", Prefix: "", Limit: 10}}
+	got, err := SuggestProviderInput(t.Context(), path, query)
+	if err != nil || !slices.Equal(got.Values, []string{"forest"}) || !slices.Equal(got.Counts, []int32{123}) {
+		t.Fatalf("popular results=%+v err=%v", got, err)
+	}
+	for _, prefix := range []string{"", `,"prefix":null`, `,"prefix":1`, `,"prefix":" "`} {
+		body := []byte(`{"provider_id":"fixture-images","field":"tags","limit":10` + prefix + "}")
+		var result ProviderSuggestResult
+		err := requestBody(t.Context(), path, http.MethodPost, providerSuggestRoute, body, &result, 8192)
+		if apiErr, ok := err.(*Error); !ok || apiErr.Code != "invalid_request" {
+			t.Errorf("prefix %q: got %v, want invalid_request", prefix, err)
+		}
+	}
+}
+
+func (*suggestFixture) CountProviderMatches(_ context.Context, req playback.ProviderCountRequest) (playback.ProviderCount, error) {
+	if req.ProviderID != "fixture-images" || req.Revision != "current" || string(req.Settings) != `{"tags":["forest"]}` || req.Rules == nil || req.Rules.Ratio != "any" {
+		return playback.ProviderCount{}, &Error{Code: "invalid_request", Message: "unexpected count arguments"}
+	}
+	sample := source.SearchSample{Title: "Forest", Width: 1920, Height: 1080, Thumbnail: "data:image/png;base64," + strings.Repeat("A", 2048)}
+	return playback.ProviderCount{Count: 123, Unknown: 2, Complete: true, Samples: []source.SearchSample{sample}}, nil
+}
+
+func TestProviderCountPrivateSocketRoundTrip(t *testing.T) {
 	path := socketPath(t)
 	serveFixture(t, path, Handler(&suggestFixture{}))
-	query := ProviderSuggestRequest{
-		ProviderID:    "fixture-images",
-		SuggestParams: source.SuggestParams{Field: "tags", Prefix: "fo", Limit: 10},
+	req := playback.ProviderCountRequest{ProviderID: "fixture-images", Revision: "current", Settings: json.RawMessage(`{"tags":["forest"]}`), Rules: &playback.SourceImageRules{MinWidth: 1, MinHeight: 1, Ratio: "any"}}
+	result, err := CountProviderMatches(t.Context(), path, req)
+	if err != nil || result.Version != APIVersion || result.Count != 123 || result.Unknown != 2 || !result.Complete || len(result.Samples) != 1 || result.Samples[0].Title != "Forest" || len(result.Samples[0].Thumbnail) < 2048 {
+		t.Fatalf("count %+v %v", result, err)
 	}
-	got, err := SuggestProviderInput(t.Context(), path, query)
-	if err != nil || got.Version != APIVersion || !slices.Equal(got.Values, []string{"forest"}) {
-		t.Fatalf("suggestions=%+v err=%v", got, err)
-	}
-	query.Prefix = " "
-	if _, err := SuggestProviderInput(t.Context(), path, query); err == nil {
-		t.Fatal("accepted an empty suggestion prefix")
+	for _, body := range []string{
+		`{"provider_id":"fixture-images","revision":"current","settings":{"tags":["forest"]},"image_rules":{"ratio":"any"},"name":"private"}`,
+		`{"provider_id":"fixture-images","revision":"current","settings":null}`,
+	} {
+		if err := requestBody(t.Context(), path, http.MethodPost, providerCountRoute, []byte(body), &result, 1024); err == nil {
+			t.Errorf("accepted invalid count request %s", body)
+		}
 	}
 }

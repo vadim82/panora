@@ -207,8 +207,30 @@ the key shared by all Alpha Coders searches. See [Alpha Coders](providers/alpha-
 Providers with a compatible [editor manifest](providers/editor-manifest.md)
 appear under **Add source**. Panora renders their fields and keeps a rejected
 or stale draft open for correction. Choose **Use shared rules** or **Customize
-for this source** in **Image rules**. For installed-provider suggestions,
-enable the prefix-sharing option in the editor.
+for this source** in **Image rules**.
+
+Click an empty field with autocomplete to see popular suggestions if the
+provider offers them. Type at least two characters to narrow the list.
+A total beside a tag counts images in the provider’s catalog before your
+other filters. Only the tag name is saved. You can also type a value and
+press Enter to add it manually. Add or clear a typed value before
+checking results or saving. Use Down Arrow to reopen suggestions.
+
+Panora sends the provider an empty prefix on focus and the typed prefix
+after a short pause, even before you save the source. The provider may use
+an online service to find suggestions.
+
+Choose **Check results** to see how many wallpapers match your current
+settings, even before saving. Panora checks catalog dimensions against
+your image rules. A provider may contact its online service. Panora does
+not download full wallpapers or start rotation. Providers that support
+thumbnails show up to three examples below the count. Choose **Show more previews** to see
+up to six. Changing a filter clears the previous result. Choose **Check
+results** again to update it.
+
+The count uses catalog information. When Panora downloads an image for
+rotation it checks the actual dimensions. An image that hasn’t been
+downloaded yet can still play.
 
 ## Recovery and accessibility
 

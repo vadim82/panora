@@ -1,8 +1,9 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 
-type Check<T> = { key: string; pending?: boolean; result?: T; error?: string };
+type DraftKey = string | object;
+type Check<T> = { key: DraftKey; pending?: boolean; result?: T; error?: string };
 
-export function useDraftCheck<T>(key: string, load: () => Promise<T>) {
+export function useDraftCheck<T>(key: DraftKey, load: () => Promise<T>) {
   const [check, setCheck] = useState<Check<T>>();
   const generation = useRef(0);
   useLayoutEffect(

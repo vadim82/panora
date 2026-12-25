@@ -176,20 +176,47 @@ type SuggestParams struct {
 	Limit  int    `json:"limit"`
 }
 
-type suggestionResult struct {
-	Values []string `json:"values"`
+// SuggestionResult keeps values in provider order. Counts, when present,
+// correspond to the same positions. A count of zero is meaningful.
+type SuggestionResult struct {
+	Values []string         `json:"values"`
+	Counts SuggestionCounts `json:"counts,omitempty"`
+}
+
+type SuggestionCounts []int32
+
+// Go's JSON decoder otherwise accepts null as either a missing list or zero.
+func (counts *SuggestionCounts) UnmarshalJSON(data []byte) error {
+	var items []*int32
+	if err := json.Unmarshal(data, &items); err != nil || items == nil || len(items) > MaxSuggestions {
+		return fmt.Errorf("invalid suggestion counts")
+	}
+	result := make(SuggestionCounts, len(items))
+	for i, item := range items {
+		if item == nil || *item < 0 {
+			return fmt.Errorf("invalid suggestion count")
+		}
+		result[i] = *item
+	}
+	*counts = result
+	return nil
 }
 
 type Suggester interface {
-	Suggest(context.Context, SuggestParams) ([]string, error)
+	Suggest(context.Context, SuggestParams) (SuggestionResult, error)
 }
 
 func (p SuggestParams) Valid() bool {
-	return editorKey.MatchString(p.Field) && editorText(p.Prefix, MaxSuggestionText, false) && p.Limit > 0 && p.Limit <= MaxSuggestions
+	// An explicit empty prefix asks for popular values before typing.
+	return editorKey.MatchString(p.Field) && p.Limit > 0 && p.Limit <= MaxSuggestions &&
+		(p.Prefix == "" || editorText(p.Prefix, MaxSuggestionText, false))
 }
 
-func (r suggestionResult) valid(limit int) bool {
-	if r.Values == nil || len(r.Values) > limit {
+func (r SuggestionResult) Valid(limit int) bool {
+	if r.Values == nil || len(r.Values) > limit || len(r.Values) > MaxSuggestions {
+		return false
+	}
+	if r.Counts != nil && (len(r.Counts) != len(r.Values) || slices.ContainsFunc(r.Counts, func(n int32) bool { return n < 0 })) {
 		return false
 	}
 	for _, value := range r.Values {

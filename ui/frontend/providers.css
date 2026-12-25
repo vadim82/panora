@@ -632,6 +632,21 @@
   margin-block: 8px 4px;
 }
 
+.manifest-source-editor .search-chip-row {
+  margin-block-end: 8px;
+}
+
+.provider-chip-label {
+  min-width: 0;
+  padding-block: 3px;
+  padding-inline-start: 10px;
+  overflow-wrap: anywhere;
+}
+
+.provider-chip-label + button {
+  flex-shrink: 0;
+}
+
 .manifest-source-editor .search-check {
   display: flex;
   align-items: baseline;
@@ -671,11 +686,22 @@
 }
 
 .alpha-connection,
-.alpha-tag-option {
+.provider-tag-option {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+}
+
+.provider-tag-option > :first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.provider-tag-option > .subtext {
+  margin: 0;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 
 .alpha-tags,
@@ -733,6 +759,23 @@
   aspect-ratio: 16 / 10;
   object-fit: cover;
   border-radius: 6px;
+}
+
+.provider-samples {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, max(180px, 30%)), 1fr));
+}
+
+.provider-samples img {
+  aspect-ratio: auto;
+  max-height: 180px;
+  object-fit: contain;
+  background: var(--panel);
+}
+
+.provider-samples .sample-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .search-sample-list button.ui-button {

@@ -438,9 +438,24 @@ source editors. Removal keeps originals and history.
 
 `POST /v1/providers/suggest` accepts `provider_id`, `field`, `prefix` and
 `limit` in a JSON object of at most 1 KiB. It uses the declared operation and
-returns `{"version":1,"values":[...]}` when available. It reads suggestions only, with a
-two-second deadline, and never applies the source draft. See the
+returns `{"version":1,"values":[...]}` with optional `counts` in matching
+order. An explicit empty string for `prefix` requests popular values. The
+request has a two-second deadline and never applies the source draft. See the
 [versioned editor contract](providers/editor-manifest.md).
+
+`POST /v1/providers/count` accepts an installed provider’s `provider_id`,
+the current configuration `revision`, the draft `settings` object and
+optional `image_rules`. Omit the rules to inherit the shared settings.
+The response includes `version`, `count`, `unknown` and `complete`.
+The count covers distinct IDs whose reported dimensions match the rules.
+An image without dimensions contributes to `unknown`. A partial scan
+returns `complete: false`. The service reads up to 100 pages of 100
+candidates within ten seconds. If that deadline expires after a
+successful page, completed pages still contribute to a partial result. For providers advertising `thumbnails`,
+allow up to four additional seconds. Optional `samples` contain up to six
+matching items with `width`, `height`, an inline `thumbnail` and an optional
+`title`. Missing previews do not affect the count. The service does not save the draft, resolve
+originals, change playback or commit discovery progress.
 
 ### Omarchy theme routes
 

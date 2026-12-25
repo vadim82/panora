@@ -168,3 +168,30 @@ func TestJSONRPCBatchSharesResponseAndCallBudgets(t *testing.T) {
 		t.Fatal("oversized batch executed calls")
 	}
 }
+
+type popularProvider struct{ rpcProvider }
+
+func (*popularProvider) Suggest(_ context.Context, p SuggestParams) (SuggestionResult, error) {
+	if p.Prefix != "" {
+		return SuggestionResult{}, errors.New("expected empty prefix")
+	}
+	return SuggestionResult{Values: []string{"forest"}, Counts: SuggestionCounts{123}}, nil
+}
+
+func TestRPCPopularSuggestionsRequireExplicitPrefix(t *testing.T) {
+	const start = `{"jsonrpc":"2.0","id":1,"method":"suggest","params":{"protocol":2,"field":"tags","limit":10`
+	for _, prefix := range []string{`,"prefix":""`, "", `,"prefix":null`, `,"prefix":1`, `,"prefix":" "`} {
+		data := serveRPC(t, &popularProvider{}, start+prefix+"}}")
+		var response Response
+		if err := json.Unmarshal(data, &response); err != nil {
+			t.Fatal(err)
+		}
+		if prefix == `,"prefix":""` {
+			if string(response.Result) != `{"values":["forest"],"counts":[123]}` {
+				t.Errorf("unexpected popular suggestions: %s", data)
+			}
+		} else if response.Error == nil || response.Error.Code != -32602 {
+			t.Errorf("prefix %q: expected invalid params, got %s", prefix, data)
+		}
+	}
+}

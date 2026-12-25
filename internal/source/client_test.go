@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -142,5 +143,51 @@ func TestClientRPCFailuresAndRetryValidation(t *testing.T) {
 		if err == nil || errors.As(err, &typed) {
 			t.Fatalf("invalid retry hint accepted: %v", err)
 		}
+	}
+}
+
+func TestClientSuggestionCounts(t *testing.T) {
+	for _, tc := range []struct {
+		name, counts string
+		want         SuggestionCounts
+		reject       bool
+	}{
+		{"legacy", "", nil, false},
+		{"counts", "[0,2147483647]", SuggestionCounts{0, 2147483647}, false},
+		{"short", "[1]", nil, true},
+		{"long", "[1,2,3]", nil, true},
+		{"negative", "[-1,1]", nil, true},
+		{"fraction", "[1.5,2]", nil, true},
+		{"overflow", "[2147483648,2]", nil, true},
+		{"null count", "[null,1]", nil, true},
+		{"null list", "null", nil, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			script := `import json,sys
+r=json.load(sys.stdin)
+assert r['method']=='suggest'
+result={'values':['forest','fox']}
+`
+			if tc.counts != "" {
+				script += `result['counts']=json.loads('` + tc.counts + "')\n"
+			}
+			script += `print(json.dumps({'jsonrpc':'2.0','id':r['id'],'result':result}))`
+			got, err := pythonClient(t, script).Suggest(t.Context(), SuggestParams{Field: "tags", Prefix: "fo", Limit: 2})
+			if (err != nil) != tc.reject || !slices.Equal(got.Counts, tc.want) || !tc.reject && !slices.Equal(got.Values, []string{"forest", "fox"}) {
+				t.Fatalf("suggestions=%+v err=%v", got, err)
+			}
+		})
+	}
+}
+
+func TestClientSendsExplicitEmptySuggestionPrefix(t *testing.T) {
+	client := pythonClient(t, `import json,sys
+r=json.load(sys.stdin)
+assert r['method']=='suggest' and r['params']['prefix']==''
+print(json.dumps({'jsonrpc':'2.0','id':r['id'],'result':{'values':['forest'],'counts':[123]}}))
+`)
+	got, err := client.Suggest(t.Context(), SuggestParams{Field: "tags", Prefix: "", Limit: 10})
+	if err != nil || !slices.Equal(got.Values, []string{"forest"}) || !slices.Equal(got.Counts, []int32{123}) {
+		t.Fatalf("popular suggestions=%+v err=%v", got, err)
 	}
 }

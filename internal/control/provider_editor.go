@@ -3,6 +3,7 @@ package control
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"time"
@@ -13,14 +14,16 @@ import (
 
 const (
 	providerInputRoute   = "/v1/configuration/inputs"
+	providerCountRoute   = "/v1/providers/count"
 	providerSuggestRoute = "/v1/providers/suggest"
 )
 
 type providerInputService interface {
+	CountProviderMatches(context.Context, playback.ProviderCountRequest) (playback.ProviderCount, error)
 	AddProviderInput(context.Context, playback.ProviderInputEdit) (playback.Configuration, error)
 	UpdateProviderInput(context.Context, playback.ProviderInputEdit) (playback.Configuration, error)
 	RemoveProviderInput(context.Context, playback.ProviderInputEdit) (playback.Configuration, error)
-	SuggestProviderInput(context.Context, string, source.SuggestParams) ([]string, error)
+	SuggestProviderInput(context.Context, string, source.SuggestParams) (source.SuggestionResult, error)
 }
 
 type ProviderSuggestRequest struct {
@@ -28,19 +31,41 @@ type ProviderSuggestRequest struct {
 	source.SuggestParams
 }
 
+// The native bridge and socket both require an explicit string prefix.
+// The empty string requests popular suggestions, while omission is invalid.
+func (query *ProviderSuggestRequest) UnmarshalJSON(data []byte) error {
+	var wire struct {
+		ProviderID string  `json:"provider_id"`
+		Field      string  `json:"field"`
+		Prefix     *string `json:"prefix"`
+		Limit      int     `json:"limit"`
+	}
+	if err := decodeConfigurationEdit(data, &wire); err != nil {
+		return err
+	}
+	if wire.Prefix == nil {
+		return errors.New("missing suggestion prefix")
+	}
+	query.ProviderID = wire.ProviderID
+	query.SuggestParams = source.SuggestParams{Field: wire.Field, Prefix: *wire.Prefix, Limit: wire.Limit}
+	return nil
+}
+
 type ProviderSuggestResult struct {
-	Version int      `json:"version"`
-	Values  []string `json:"values"`
+	Version int `json:"version"`
+	source.SuggestionResult
 }
 
 func handleProviderEditor(ctx context.Context, w http.ResponseWriter, r *http.Request, service Service) bool {
+	count := r.URL.Path == providerCountRoute
 	suggest := r.URL.Path == providerSuggestRoute
-	if !suggest && r.URL.Path != providerInputRoute {
+	editRoute := r.URL.Path == providerInputRoute
+	if !suggest && !count && !editRoute {
 		return false
 	}
-	if r.Method != http.MethodPost && (suggest || r.Method != http.MethodPatch && r.Method != http.MethodDelete) {
+	if r.Method != http.MethodPost && (!editRoute || r.Method != http.MethodPatch && r.Method != http.MethodDelete) {
 		allowed := "POST, PATCH, DELETE"
-		if suggest {
+		if !editRoute {
 			allowed = "POST"
 		}
 		w.Header().Set("Allow", allowed)
@@ -65,19 +90,29 @@ func handleProviderEditor(ctx context.Context, w http.ResponseWriter, r *http.Re
 		writeAPIError(w, http.StatusRequestEntityTooLarge, "invalid_request", "provider editor request exceeds its size limit")
 		return true
 	}
+	if count {
+		var req playback.ProviderCountRequest
+		if decodeConfigurationEdit(body, &req) != nil || !source.ValidExternalID(req.ProviderID) || req.Revision == "" || len(req.Settings) == 0 {
+			writeAPIError(w, http.StatusBadRequest, "invalid_request", "provide a provider ID, revision and settings")
+			return true
+		}
+		result, err := editor.CountProviderMatches(ctx, req)
+		writeResult(w, ProviderCountResult{Version: APIVersion, ProviderCount: result}, err)
+		return true
+	}
 	if suggest {
 		var query ProviderSuggestRequest
-		if decodeConfigurationEdit(body, &query) != nil || !source.ValidExternalID(query.ProviderID) || !query.SuggestParams.Valid() {
+		if json.Unmarshal(body, &query) != nil || !source.ValidExternalID(query.ProviderID) || !query.SuggestParams.Valid() {
 			writeAPIError(w, http.StatusBadRequest, "invalid_request", "provide a provider ID, field, prefix and limit")
 			return true
 		}
 		queryCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
 		defer cancel()
-		values, err := editor.SuggestProviderInput(queryCtx, query.ProviderID, query.SuggestParams)
-		if err != nil {
+		suggestions, err := editor.SuggestProviderInput(queryCtx, query.ProviderID, query.SuggestParams)
+		if err != nil || !suggestions.Valid(query.Limit) {
 			writeServiceError(w, &Error{Code: "unavailable", Message: "provider suggestions are unavailable"})
 		} else {
-			_ = json.NewEncoder(w).Encode(ProviderSuggestResult{Version: APIVersion, Values: values})
+			_ = json.NewEncoder(w).Encode(ProviderSuggestResult{Version: APIVersion, SuggestionResult: suggestions})
 		}
 		return true
 	}
@@ -112,5 +147,29 @@ func SuggestProviderInput(ctx context.Context, path string, query ProviderSugges
 	}
 	var result ProviderSuggestResult
 	err = requestBody(ctx, path, http.MethodPost, providerSuggestRoute, raw, &result, 8192)
+	if err == nil && !result.Valid(query.Limit) {
+		return ProviderSuggestResult{}, &Error{Code: "unavailable", Message: "provider returned invalid suggestions"}
+	}
+	return result, err
+}
+
+type ProviderCountResult struct {
+	Version int `json:"version"`
+	playback.ProviderCount
+}
+
+func CountProviderMatches(ctx context.Context, path string, req playback.ProviderCountRequest) (ProviderCountResult, error) {
+	// The strict rules decoder rejects null, including a nil slice encoded by Go.
+	if req.Rules != nil && req.Rules.RatioPresets == nil {
+		rules := *req.Rules
+		rules.RatioPresets = []string{}
+		req.Rules = &rules
+	}
+	raw, err := json.Marshal(req)
+	if err != nil {
+		return ProviderCountResult{}, err
+	}
+	var result ProviderCountResult
+	err = requestBody(ctx, path, http.MethodPost, providerCountRoute, raw, &result, source.MaxResponseBytes)
 	return result, err
 }

@@ -153,6 +153,10 @@ func dispatch(ctx context.Context, provider Provider, data []byte) *Response {
 func invoke(ctx context.Context, provider Provider, method string, raw json.RawMessage) (any, *RPCError) {
 	switch method {
 	case "describe", "validate", "discover", "resolve":
+	case "thumbnails":
+		if _, ok := provider.(Thumbnailer); !ok {
+			return nil, &RPCError{Code: -32601, Message: "Method not found"}
+		}
 	case SuggestMethod:
 		if _, ok := provider.(Suggester); !ok {
 			return nil, &RPCError{Code: -32601, Message: "Method not found"}
@@ -171,6 +175,8 @@ func invoke(ctx context.Context, provider Provider, method string, raw json.RawM
 	delete(params, "protocol")
 	allowed := map[string]bool{}
 	switch method {
+	case "thumbnails":
+		allowed["ids"] = true
 	case SuggestMethod:
 		for _, name := range []string{"field", "prefix", "limit"} {
 			allowed[name] = true
@@ -216,14 +222,24 @@ func invoke(ctx context.Context, provider Provider, method string, raw json.RawM
 			return nil, invalidParams
 		}
 		result, err = provider.Discover(ctx, p)
-	case SuggestMethod:
-		var p SuggestParams
-		if Decode(data, &p) != nil || !p.Valid() {
+	case "thumbnails":
+		var p thumbnailRequest
+		if Decode(data, &p) != nil || !p.valid() {
 			return nil, invalidParams
 		}
-		values, suggestErr := provider.(Suggester).Suggest(ctx, p)
-		response := suggestionResult{Values: values}
-		if suggestErr == nil && !response.valid(p.Limit) {
+		values, thumbnailErr := provider.(Thumbnailer).Thumbnails(ctx, p.IDs)
+		response := thumbnailResult{Thumbnails: values}
+		if thumbnailErr == nil && !response.valid(len(p.IDs)) {
+			thumbnailErr = fmt.Errorf("invalid provider thumbnails")
+		}
+		result, err = response, thumbnailErr
+	case SuggestMethod:
+		var p SuggestParams
+		if len(params["prefix"]) == 0 || IsNull(params["prefix"]) || Decode(data, &p) != nil || !p.Valid() {
+			return nil, invalidParams
+		}
+		response, suggestErr := provider.(Suggester).Suggest(ctx, p)
+		if suggestErr == nil && !response.Valid(p.Limit) {
 			suggestErr = fmt.Errorf("provider returned invalid suggestions")
 		}
 		result, err = response, suggestErr
