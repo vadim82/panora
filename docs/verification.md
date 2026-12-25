@@ -504,3 +504,14 @@ read-only neighbor eligibility before replay upgrades the retained dimensions.
 The GNOME decoder rounds the fractional height to 102 pixels in both profiles.
 Generated square-pixel fixtures exercise sizes below, at and above each cap,
 including a portrait source that exceeds only the profile height.
+
+## Linux keyboard and screen reader checks
+
+The [installed walkthrough](frontend.md#installed-keyboard-and-screen-reader-walkthrough)
+ran on Omarchy and Ubuntu GNOME at `55cf45c`. At 200% zoom, both guests
+showed the focused folder input at `3cd9ada`. On Ubuntu, the first Wallhaven
+search input still scrolled out of view. Two fresh launches at `9da9b1b`
+kept it fully visible and Escape returned focus to Add source.
+[PR #283](https://github.com/vadim82/panora/pull/283) records the tested
+controls and limits. Orca omitted passive announcements in both guests,
+including in a standalone control. See [#285](https://github.com/vadim82/panora/issues/285).
