@@ -1,7 +1,7 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { StrictMode } from 'react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { ClientProvider, usePanora } from '../client';
 import { installBridge, snapshot } from '../test/fixtures';
 import type {
@@ -92,8 +92,19 @@ describe('History and Excluded', () => {
     expect(mock.ReplayHistory).toHaveBeenCalledWith('older-copy');
     const notice = screen.getByText('Displaying wallpaper…');
     expect(notice).toHaveAttribute('role', 'status');
-    await act(() => finish(snapshot));
-    await waitFor(() => expect(replay).toHaveFocus());
+    // WebKit drops focus on disable and can paint before React commits the reload.
+    expect(replay).toBeDisabled();
+    replay.blur();
+    const frame = vi.spyOn(window, 'requestAnimationFrame').mockImplementation((callback) => {
+      callback(performance.now());
+      return 1;
+    });
+    try {
+      await act(() => finish(snapshot));
+    } finally {
+      frame.mockRestore();
+    }
+    expect(replay).toHaveFocus();
     expect(notice).toHaveTextContent('Wallpaper request accepted.');
     await user.click(screen.getByRole('button', { name: 'Excluded' }));
     expect(

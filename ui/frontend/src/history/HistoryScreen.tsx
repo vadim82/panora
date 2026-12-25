@@ -1,6 +1,6 @@
 import { Button, Notice } from '../components/ui';
 import { sourceLabel } from '../sources/sourceLabel';
-import { useEffect, useEffectEvent, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
 import { bridge, usePanora } from '../client';
 import { useOnboarding } from '../onboarding/Onboarding';
 import type { Exclusion, ExclusionPage, HistoryEntry, HistoryPage, PreviewResult } from '../types';
@@ -81,39 +81,43 @@ export function HistoryScreen() {
       : `${title}, item ${index + 1} of ${titles.length}`;
   }
   const stale = view.scope !== scope;
-  function recoverFocus(previous: Element | null) {
-    requestAnimationFrame(() => {
-      if (
-        !previous ||
-        ui.getState().page !== 'history' ||
-        (document.activeElement !== document.body &&
-          document.activeElement !== document.documentElement &&
-          document.activeElement !== previous)
-      )
-        return;
-      if (
-        previous instanceof HTMLElement &&
-        previous.isConnected &&
-        !previous.closest('[hidden]') &&
-        !(previous instanceof HTMLButtonElement && previous.disabled)
-      ) {
-        previous.focus();
-        return;
-      }
-      const card = previous.closest<HTMLElement>('[data-history-id]'),
-        action = previous instanceof HTMLElement ? previous.dataset.historyAction : undefined;
-      const replacement = Array.from(
-        listRef.current?.querySelectorAll<HTMLButtonElement>('button') || [],
-      ).find(
-        (node) =>
-          node.closest<HTMLElement>('[data-history-id]')?.dataset.historyId ===
-            card?.dataset.historyId &&
-          node.dataset.historyAction === action &&
-          !node.disabled,
-      );
-      (replacement || document.getElementById('history-title'))?.focus();
-    });
-  }
+  // A frame callback can run while the replay button is still disabled.
+  // Restore focus after React commits both the mutation and its page reload.
+  const pendingFocus = useRef<Element | null>(null);
+  useLayoutEffect(() => {
+    if (loading || operation) return;
+    const previous = pendingFocus.current;
+    pendingFocus.current = null;
+    if (
+      !previous ||
+      ui.getState().page !== 'history' ||
+      (document.activeElement !== document.body &&
+        document.activeElement !== document.documentElement &&
+        document.activeElement !== previous)
+    )
+      return;
+    if (
+      previous instanceof HTMLElement &&
+      previous.isConnected &&
+      !previous.closest('[hidden]') &&
+      !(previous instanceof HTMLButtonElement && previous.disabled)
+    ) {
+      previous.focus();
+      return;
+    }
+    const card = previous.closest<HTMLElement>('[data-history-id]'),
+      action = previous instanceof HTMLElement ? previous.dataset.historyAction : undefined;
+    const replacement = Array.from(
+      listRef.current?.querySelectorAll<HTMLButtonElement>('button') || [],
+    ).find(
+      (node) =>
+        node.closest<HTMLElement>('[data-history-id]')?.dataset.historyId ===
+          card?.dataset.historyId &&
+        node.dataset.historyAction === action &&
+        !node.disabled,
+    );
+    (replacement || document.getElementById('history-title'))?.focus();
+  });
   function read(target: Mode, cursor: string | number): Promise<ReadOutcome> {
     const key = JSON.stringify([scope, target, cursor]);
     if (inFlight.current?.key === key) return inFlight.current.promise;
@@ -216,8 +220,8 @@ export function HistoryScreen() {
     } finally {
       if (token === revision.current) {
         readingRef.current = false;
+        pendingFocus.current = focus;
         setLoading(false);
-        recoverFocus(focus);
       }
     }
   }
@@ -385,8 +389,8 @@ export function HistoryScreen() {
         await load(target, current.cursor, current.previous, true, focus);
     } finally {
       operationRef.current = false;
+      pendingFocus.current = navigation === navigationRef.current ? focus : null;
       setOperation(false);
-      recoverFocus(focus);
     }
   }
   async function open(entry: HistoryEntry, target: 'page' | 'folder') {
@@ -406,8 +410,8 @@ export function HistoryScreen() {
         );
     } finally {
       operationRef.current = false;
+      pendingFocus.current = navigation === navigationRef.current ? focus : null;
       setOperation(false);
-      recoverFocus(focus);
     }
   }
   function older() {
