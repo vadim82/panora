@@ -1,7 +1,7 @@
 # Verification
 
-See [platform status](status.md), [development checks](../CONTRIBUTING.md#run-checks)
-and [installed release checks](installed-release-checklist.md).
+See [platform status](status.md), [development checks](../CONTRIBUTING.md#run-checks),
+[performance comparisons](benchmarks.md) and [installed release checks](installed-release-checklist.md).
 
 ## Reusing pull request checks
 
