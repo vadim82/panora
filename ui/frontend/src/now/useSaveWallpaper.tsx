@@ -27,10 +27,13 @@ export function useSaveWallpaper(disabled: boolean) {
   async function save(event: MouseEvent<HTMLButtonElement>, pick: boolean) {
     if (!config || !instance || !current || pending) return;
     const revision = config.revision;
-    const setFeedback = (feedback: Feedback | undefined) => {
+    const setFeedback = (feedback: Feedback) => {
       const status = ui.getState().snapshot?.status;
-      if (status?.instance_id !== instance || status.current?.id !== current.id) return;
-      publish(feedback ? { instance, history: current.id, feedback } : undefined);
+      if (status?.instance_id !== instance || status.current?.id !== current.id) {
+        publish(undefined);
+        return;
+      }
+      publish({ instance, history: current.id, feedback });
     };
     const menu = event.currentTarget.closest('details');
     if (menu) {
@@ -52,7 +55,7 @@ export function useSaveWallpaper(disabled: boolean) {
         }
         folder = chosen.path;
       }
-      setFeedback(undefined);
+      setFeedback({ message: 'Saving wallpaper…' });
       const result = await ui.request(
         'SaveWallpaper',
         [{ instance, history: current.id, image_id: current.image_id, revision, folder }],
@@ -72,10 +75,9 @@ export function useSaveWallpaper(disabled: boolean) {
           await ui.refresh();
         return;
       }
-      const message = result.already_saved
+      let message = result.already_saved
         ? 'Already saved'
         : `Saved to ${result.folder_name || 'the chosen folder'}`;
-      setFeedback({ message });
       if (folder) {
         const settings = await ui.request(
           'UpdateConfiguration',
@@ -85,11 +87,9 @@ export function useSaveWallpaper(disabled: boolean) {
             shouldSend: () => ui.getState().snapshot?.status?.instance_id === instance,
           },
         );
-        if (!settings.configuration)
-          setFeedback({
-            message: message + '. The folder preference could not be confirmed.',
-          });
+        if (!settings.configuration) message += '. The folder preference could not be confirmed.';
       }
+      setFeedback({ message });
     } finally {
       setPending(false);
     }
@@ -114,7 +114,7 @@ export function useSaveWallpaper(disabled: boolean) {
     ),
     notice: (
       <div>
-        <Notice tone={feedback?.error ? 'error' : 'success'} hidden={!feedback?.message}>
+        <Notice tone={feedback?.error ? 'error' : pending ? 'info' : 'success'}>
           {feedback?.message}
         </Notice>
       </div>

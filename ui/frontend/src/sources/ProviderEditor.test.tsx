@@ -406,6 +406,13 @@ it('connects Alpha Coders and checks approved tags before saving a source', asyn
   await user.type(await editor.findByRole('combobox', { name: 'Add an Alpha Coders tag' }), 'abs');
   expect(await editor.findByRole('option', { name: /Abstract.*100 total/ })).toBeVisible();
   await user.keyboard('{ArrowDown}{Enter}');
+  await user.tab({ shift: true });
+  expect(editor.getByRole('button', { name: 'Remove Abstract' })).toHaveFocus();
+  await user.keyboard('{Enter}');
+  expect(editor.getByRole('combobox', { name: 'Add an Alpha Coders tag' })).toHaveFocus();
+  await user.keyboard('abs');
+  await editor.findByRole('option', { name: /Abstract.*100 total/ });
+  await user.keyboard('{ArrowDown}{Enter}');
   await user.selectOptions(editor.getByLabelText('Filter settings'), 'custom');
   await user.selectOptions(editor.getByLabelText('Minimum resolution'), '2560x720');
   await user.selectOptions(editor.getByLabelText('Aspect ratio'), 'monitor-similar');

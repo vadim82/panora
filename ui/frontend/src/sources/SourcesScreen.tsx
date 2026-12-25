@@ -526,7 +526,7 @@ export function SourcesScreen() {
         <StartWallpapers />
         <div className="source-tools">
           <Field htmlFor="source-search">
-            <span className="source-visually-hidden">Find a source or type</span>
+            <span className="visually-hidden">Find a source or type</span>
             <TextInput
               id="source-search"
               value={query}

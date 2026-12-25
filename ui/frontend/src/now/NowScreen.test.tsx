@@ -153,6 +153,35 @@ describe('Now', () => {
     );
   });
 
+  it('keeps Save progress and recovery available after the menu closes', async () => {
+    const api = installBridge();
+    const user = userEvent.setup();
+    api.Configuration.mockResolvedValue({
+      configuration: { ...configuration, save_folder: '/Favorites' },
+    });
+    let finish!: (result: { error: string; code: string }) => void;
+    api.SaveWallpaper.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    );
+    mount();
+    await ready();
+    const menu = screen.getByLabelText('Image actions');
+    menu.focus();
+    await user.keyboard('{Enter}{Tab}{Enter}');
+    expect(menu).toHaveFocus();
+    const notice = screen.getByText('Saving wallpaper…');
+    expect(notice).toHaveAttribute('role', 'status');
+    await act(() => finish({ error: 'Folder unavailable.', code: 'save_folder' }));
+    expect(notice).toHaveAttribute('role', 'alert');
+    expect(notice).toHaveTextContent('Folder unavailable.');
+    expect(menu).toHaveFocus();
+    await user.keyboard('{Enter}{Tab}{Tab}');
+    expect(screen.getByRole('button', { name: 'Choose another folder' })).toHaveFocus();
+  });
+
   it('sends the reviewed wallpaper identity after a picker and avoids remembering a failed save', async () => {
     const mock = installBridge();
     const user = userEvent.setup();
@@ -530,6 +559,9 @@ describe('Now', () => {
     await act(async () => finish({ ...initial, code: 'selection_failed', error: 'Failed' }));
     await waitFor(() => expect(document.querySelector('.wallpaper-optimistic')).toBeNull());
     expect(deck).toHaveFocus();
+    expect(screen.getByRole('alert')).toHaveTextContent('Failed');
+    expect(screen.getByRole('button', { name: 'Review image filters' })).toBeVisible();
+    expect(document.querySelector('#playback-status')).toBeEmptyDOMElement();
   });
 
   it.each([9, 1])(
@@ -910,42 +942,99 @@ describe('Now', () => {
     expect(screen.queryByText('Applying wallpaper…')).toBeNull();
   });
 
-  it('respects reduced motion for a ready neighbor', async () => {
-    const mock = installBridge();
-    const initial = structuredClone(snapshot);
-    initial.status!.prepared_next_image_id = 9;
-    mock.Status.mockResolvedValue(initial);
-    mock.Preview.mockImplementation(async (id) => ({
-      preview: { image_id: id, available: true, mime_type: 'image/png', data: 'AAAA' },
-    }));
-    let finish!: (value: Snapshot) => void;
-    mock.Action.mockImplementation(
+  it('announces a single pending and accepted state, ignoring schedule-only polls', async () => {
+    const api = installBridge();
+    let finish!: (result: Snapshot) => void;
+    api.Action.mockImplementation(
       () =>
         new Promise((resolve) => {
           finish = resolve;
         }),
     );
-    const animate = vi.fn();
-    const originalAnimate = HTMLElement.prototype.animate;
-    const originalMatchMedia = window.matchMedia;
-    HTMLElement.prototype.animate = animate;
-    window.matchMedia = vi.fn().mockReturnValue({ matches: true });
-    try {
-      mount();
-      await ready();
-      const next = screen.getByRole('button', { name: 'Next wallpaper' });
-      await waitFor(() => expect(next.querySelector('img')).not.toBeNull());
-      fireEvent.load(next.querySelector('img')!);
-      animate.mockClear();
-      fireEvent.click(next);
-      expect(document.querySelector('.wallpaper-optimistic')).toHaveAttribute('data-ready', 'true');
-      expect(animate).not.toHaveBeenCalled();
-      await act(async () => finish(initial));
-    } finally {
-      HTMLElement.prototype.animate = originalAnimate;
-      window.matchMedia = originalMatchMedia;
-    }
+    mount();
+    await ready();
+    const deck = screen.getByRole('group', { name: 'Wallpaper navigation' });
+    deck.focus();
+    fireEvent.keyDown(deck, { key: 'ArrowRight' });
+    const message = screen.getByText('Applying wallpaper…');
+    expect(message).toHaveAttribute('role', 'status');
+    expect(document.querySelector('.now-rotation [aria-live]')).toBeNull();
+    const updated = structuredClone(snapshot);
+    updated.status!.current = { id: 'accepted-2', image_id: 2 };
+    updated.current = {
+      ...snapshot.current!,
+      id: 'accepted-2',
+      image_id: 2,
+      original_path: '/Pictures/lake.jpg',
+    };
+    await act(() => finish(updated));
+    expect(message).toHaveTextContent('lake.jpg');
+    expect(deck).toHaveFocus();
+    const changed = vi.fn();
+    const observer = new MutationObserver(changed);
+    observer.observe(message, { childList: true, characterData: true, subtree: true });
+    updated.status!.next_at = '2026-11-01T13:00:00Z';
+    api.Status.mockResolvedValue(updated);
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Poll' }));
+    });
+    observer.disconnect();
+    expect(changed).not.toHaveBeenCalled();
   });
+
+  it.each([true, false])(
+    'respects reduced motion (%s) including changes during navigation',
+    async (reduced) => {
+      const mock = installBridge();
+      const initial = structuredClone(snapshot);
+      initial.status!.prepared_next_image_id = 9;
+      mock.Status.mockResolvedValue(initial);
+      mock.Preview.mockImplementation(async (id) => ({
+        preview: { image_id: id, available: true, mime_type: 'image/png', data: 'AAAA' },
+      }));
+      let finish!: (value: Snapshot) => void;
+      mock.Action.mockImplementation(
+        () =>
+          new Promise((resolve) => {
+            finish = resolve;
+          }),
+      );
+      const cancel = vi.fn();
+      const animate = vi.fn(() => ({ cancel }) as unknown as Animation);
+      const bounds = vi
+        .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+        .mockReturnValue(new DOMRect(0, 0, 200, 100));
+      const query = Object.assign(new EventTarget(), { matches: reduced });
+      const originalAnimate = HTMLElement.prototype.animate;
+      const originalMatchMedia = window.matchMedia;
+      HTMLElement.prototype.animate = animate;
+      window.matchMedia = vi.fn().mockReturnValue(query);
+      try {
+        mount();
+        await ready();
+        const next = screen.getByRole('button', { name: 'Next wallpaper' });
+        await waitFor(() => expect(next.querySelector('img')).not.toBeNull());
+        fireEvent.load(next.querySelector('img')!);
+        animate.mockClear();
+        fireEvent.click(next);
+        expect(document.querySelector('.wallpaper-optimistic')).toHaveAttribute(
+          'data-ready',
+          'true',
+        );
+        expect(animate).toHaveBeenCalledTimes(reduced ? 0 : 1);
+        expect(screen.getByText('Applying wallpaper…')).toBeVisible();
+        query.matches = true;
+        query.dispatchEvent(new Event('change'));
+        expect(cancel).toHaveBeenCalledTimes(reduced ? 0 : 1);
+        expect(screen.getByText('Applying wallpaper…')).toBeVisible();
+        await act(async () => finish(initial));
+      } finally {
+        bounds.mockRestore();
+        HTMLElement.prototype.animate = originalAnimate;
+        window.matchMedia = originalMatchMedia;
+      }
+    },
+  );
 
   it('keeps the previous pixels visible and decorative while a confirmed preview loads', async () => {
     const mock = installBridge();
@@ -1263,6 +1352,10 @@ it('never attaches an obsolete save response to the updated current image', asyn
   await user.click(screen.getByLabelText('Image actions'));
   await user.click(screen.getByRole('button', { name: 'Save' }));
   await waitFor(() => expect(api.Preview).toHaveBeenCalledWith(2));
+  expect(screen.queryByText('Saved to Favorites')).toBeNull();
+  await user.click(screen.getByRole('button', { name: 'Poll' }));
+  await screen.findByRole('heading', { name: 'coast.jpg' });
+  expect(screen.queryByText('Saving wallpaper…')).toBeNull();
   expect(screen.queryByText('Saved to Favorites')).toBeNull();
 });
 it('offers a direct path to Sources when all sources are disabled', async () => {

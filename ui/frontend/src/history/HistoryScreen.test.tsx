@@ -59,6 +59,48 @@ const old: HistoryEntry = {
   attribution: { title: '<script>Mountain</script>', page_url: 'https://wallhaven.cc/w/abc123' },
 };
 describe('History and Excluded', () => {
+  it('distinguishes repeated names on headings and actions and keeps focus after replay', async () => {
+    const mock = installBridge();
+    const user = userEvent.setup();
+    mock.History.mockResolvedValue({
+      page: { entries: [first, { ...first, id: 'older-copy' }] },
+    });
+    const excluded = {
+      id: 5,
+      image: 'coast.jpg',
+      provider: 'local',
+      excluded_at: '2026-11-22T00:00:00Z',
+    };
+    mock.Exclusions.mockResolvedValue({
+      page: { entries: [excluded, { ...excluded, id: 7 }] },
+    });
+    let finish!: (result: Snapshot) => void;
+    mock.ReplayHistory.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    );
+    mount();
+    await openHistory();
+    const label = 'coast.jpg, item 2 of 2';
+    expect(screen.getByRole('heading', { name: label })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Show in folder: ' + label })).toBeEnabled();
+    const replay = screen.getByRole('button', { name: 'Display again: ' + label });
+    replay.focus();
+    await user.keyboard('{Enter}');
+    expect(mock.ReplayHistory).toHaveBeenCalledWith('older-copy');
+    const notice = screen.getByText('Displaying wallpaper…');
+    expect(notice).toHaveAttribute('role', 'status');
+    await act(() => finish(snapshot));
+    await waitFor(() => expect(replay).toHaveFocus());
+    expect(notice).toHaveTextContent('Wallpaper request accepted.');
+    await user.click(screen.getByRole('button', { name: 'Excluded' }));
+    expect(
+      await screen.findByRole('button', { name: 'Restore to rotation: ' + label }),
+    ).toBeEnabled();
+  });
+
   it('labels a previously saved untitled Wallhaven entry in both lists', async () => {
     const mock = installBridge();
     mock.History.mockResolvedValue({
@@ -572,6 +614,21 @@ describe('History and Excluded', () => {
     expect(mock.ReplayHistory).toHaveBeenCalledWith('stable-older');
     expect(mock.Action).not.toHaveBeenCalled();
   });
+  it('keeps the replay result alongside a failed reload without repeating the request', async () => {
+    const mock = installBridge();
+    const user = userEvent.setup();
+    mount();
+    await openHistory();
+    mock.History.mockResolvedValueOnce({ error: 'Reload history to try again.' });
+    await user.click(screen.getByRole('button', { name: 'Display again: coast.jpg' }));
+    const notice = await screen.findByText(/Reload history to try again/);
+    expect(notice).toHaveTextContent('Wallpaper request accepted.');
+    expect(mock.ReplayHistory).toHaveBeenCalledOnce();
+    await user.click(screen.getByRole('button', { name: 'Reload history' }));
+    expect(notice).not.toHaveTextContent('Reload history to try again.');
+    expect(mock.ReplayHistory).toHaveBeenCalledOnce();
+  });
+
   it('preserves entries after pruned cursors and does not turn playback failures into settings locks', async () => {
     const mock = installBridge(),
       user = userEvent.setup();
@@ -717,7 +774,9 @@ it('shares one preview across ten identical images and retries a busy second pag
   api.Preview.mockImplementation(async (id) => (id === 2 && busy ? { code: 'busy' } : preview(id)));
   mount();
   await openHistory();
-  expect(await screen.findAllByRole('img', { name: 'Preview of coast.jpg' })).toHaveLength(10);
+  const copies = await screen.findAllByRole('img', { name: /^Preview of coast\.jpg, item/ });
+  expect(copies).toHaveLength(10);
+  expect(new Set(copies.map((image) => image.getAttribute('alt'))).size).toBe(10);
   expect(api.Preview.mock.calls).toEqual([[1]]);
   await user.click(screen.getByRole('button', { name: 'Older →' }));
   await screen.findByText(/Preview busy/);

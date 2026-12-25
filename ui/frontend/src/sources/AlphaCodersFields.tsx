@@ -180,9 +180,12 @@ export function AlphaCodersFields({
                     <Button
                       key={tag.id}
                       aria-label={`Remove ${tag.name}`}
-                      onClick={() =>
-                        onChange({ ...values, tags: tags.filter(({ id }) => id !== tag.id) })
-                      }
+                      onClick={(event) => {
+                        const next = event.currentTarget.nextElementSibling;
+                        if (next instanceof HTMLButtonElement) next.focus();
+                        else document.getElementById('alpha-tag')?.focus();
+                        onChange({ ...values, tags: tags.filter(({ id }) => id !== tag.id) });
+                      }}
                     >
                       {tag.name} ×
                     </Button>

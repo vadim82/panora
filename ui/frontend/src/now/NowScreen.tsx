@@ -446,6 +446,18 @@ export function NowScreen() {
                   : status?.paused
                     ? 'Rotation paused'
                     : 'Rotation on';
+  // Keep the live region separate from the schedule. Background reads can
+  // change the next run without changing the wallpaper or playback state.
+  const navigation = pending === 'next' || pending === 'previous' ? pending : undefined;
+  const feedback =
+    !ui.connected || ui.snapshot?.error || status?.last_error
+      ? ''
+      : (pending && pending !== 'open') ||
+          status?.busy ||
+          status?.uncertain ||
+          status?.setup_required
+        ? rotation
+        : `${title}. ${status?.current_excluded ? 'Image excluded.' : rotation}`;
   const heading = (
     <div className="heading">
       <h1 id="now-title" tabIndex={-1}>
@@ -548,7 +560,8 @@ export function NowScreen() {
         thumbnails={thumbnails}
         allowHistoryReuse={!hasLiveAspectRule(config)}
         src={src}
-        navigation={pending === 'next' || pending === 'previous' ? pending : undefined}
+        navigation={navigation}
+        feedback={feedback}
         targetOffset={navigationView?.offset}
         pendingImage={navigationView?.usesPending === false ? undefined : pendingImage}
         navigationOrigin={navigationOrigin}
@@ -655,10 +668,13 @@ export function NowScreen() {
           <span aria-hidden="true">{status?.paused ? '▶' : 'Ⅱ'}</span>
           {status?.paused ? 'Resume rotation' : 'Pause rotation'}
         </Button>
-        <div aria-live="polite">
+        <div>
           <p
             id="rotation"
-            hidden={ui.connected && rotation === 'Rotation on' && Boolean(status?.next_at)}
+            hidden={
+              Boolean(navigation) ||
+              (ui.connected && rotation === 'Rotation on' && Boolean(status?.next_at))
+            }
           >
             {rotation}
           </p>

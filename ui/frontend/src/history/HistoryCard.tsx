@@ -40,14 +40,15 @@ function reason(value?: string): string {
 }
 export function ExcludedCard({
   entry,
+  label,
   disabled,
   onRestore,
 }: {
   entry: Exclusion;
+  label: string;
   disabled: boolean;
   onRestore(): void;
 }) {
-  const title = imageLabel(entry);
   const headingID = `excluded-image-${entry.id}-title`;
   return (
     <li
@@ -56,8 +57,8 @@ export function ExcludedCard({
       className="history-card excluded-card"
     >
       <div>
-        <h2 id={headingID} tabIndex={-1}>
-          {title}
+        <h2 id={headingID} aria-label={label} tabIndex={-1}>
+          {imageLabel(entry)}
         </h2>
         <p>
           {providerLabel(entry.provider)} · Excluded {date(entry.excluded_at)}
@@ -66,7 +67,7 @@ export function ExcludedCard({
       <Button
         className="outline"
         data-history-action="restore"
-        aria-label={`Restore to rotation: ${title}`}
+        aria-label={`Restore to rotation: ${label}`}
         disabled={disabled}
         onClick={onRestore}
       >
@@ -78,6 +79,7 @@ export function ExcludedCard({
 
 export function HistoryCard({
   entry,
+  label,
   thumbnail,
   source,
   currentLabel,
@@ -92,6 +94,7 @@ export function HistoryCard({
   onReviewRules,
 }: {
   entry: HistoryEntry;
+  label: string;
   thumbnail?: Thumbnail;
   source: string;
   currentLabel?: string;
@@ -105,7 +108,6 @@ export function HistoryCard({
   onReviewSources(): void;
   onReviewRules(): void;
 }) {
-  const title = imageLabel(entry);
   const id = `history-image-${encodeURIComponent(entry.id)}`;
   const unavailable = excluded || entry.availability === 'unavailable';
   const why = excluded ? 'excluded' : entry.reason;
@@ -127,14 +129,14 @@ export function HistoryCard({
         ) : thumbnail === 'busy' ? (
           'Preview busy. Reload history to try again.'
         ) : thumbnail ? (
-          <img src={thumbnail.src} alt={`Preview of ${title}`} onError={onPreviewError} />
+          <img src={thumbnail.src} alt={`Preview of ${label}`} onError={onPreviewError} />
         ) : (
           'Loading preview…'
         )}
       </div>
       <div>
-        <h2 id={`${id}-title`} tabIndex={-1}>
-          {title}
+        <h2 id={`${id}-title`} aria-label={label} tabIndex={-1}>
+          {imageLabel(entry)}
         </h2>
         <p>
           {entry.dimensions ? `${entry.dimensions.width} × ${entry.dimensions.height} · ` : ''}
@@ -153,7 +155,7 @@ export function HistoryCard({
           <Button
             className="primary"
             data-history-action="replay"
-            aria-label={`Display again: ${title}`}
+            aria-label={`Display again: ${label}`}
             aria-describedby={unavailable ? `${id}-availability` : undefined}
             disabled={disabled || replayDisabled || unavailable}
             onClick={onReplay}
@@ -164,7 +166,7 @@ export function HistoryCard({
             <Button
               className="outline"
               data-history-action="page"
-              aria-label={`View on website: ${title}`}
+              aria-label={`View on website: ${label}`}
               disabled={disabled}
               onClick={() => onOpen('page')}
             >
@@ -175,7 +177,7 @@ export function HistoryCard({
             <Button
               className="outline"
               data-history-action="folder"
-              aria-label={`Show in folder: ${title}`}
+              aria-label={`Show in folder: ${label}`}
               disabled={disabled}
               onClick={() => onOpen('folder')}
             >
@@ -186,7 +188,7 @@ export function HistoryCard({
             (why === 'excluded' ? (
               <Button
                 className="outline"
-                aria-label={`Manage excluded: ${title}`}
+                aria-label={`Manage excluded: ${label}`}
                 onClick={onManageExcluded}
               >
                 Manage excluded
@@ -194,7 +196,7 @@ export function HistoryCard({
             ) : (
               <Button
                 className="outline"
-                aria-label={`${reviewLabel}: ${title}`}
+                aria-label={`${reviewLabel}: ${label}`}
                 onClick={sourceIssue ? onReviewSources : onReviewRules}
               >
                 {reviewLabel}

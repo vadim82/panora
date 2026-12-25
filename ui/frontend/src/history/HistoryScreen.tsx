@@ -5,6 +5,7 @@ import { bridge, usePanora } from '../client';
 import { useOnboarding } from '../onboarding/Onboarding';
 import type { Exclusion, ExclusionPage, HistoryEntry, HistoryPage, PreviewResult } from '../types';
 import { imageRuleTarget, reviewImageRules } from '../sources/SourceHealth';
+import { imageLabel } from '../imageLabel';
 import { previewImage } from '../previewImage';
 import { ExcludedCard, HistoryCard } from './HistoryCard';
 import type { Thumbnail } from './HistoryCard';
@@ -71,6 +72,13 @@ export function HistoryScreen() {
     Boolean(status?.busy || status?.uncertain);
   const view = mode === 'recent' ? recent : excluded,
     page = view.page;
+  const titles = page?.entries.map((entry) => imageLabel(entry)) ?? [];
+  function label(index: number) {
+    const title = titles[index];
+    return titles.indexOf(title) === titles.lastIndexOf(title)
+      ? title
+      : `${title}, item ${index + 1} of ${titles.length}`;
+  }
   const stale = view.scope !== scope;
   function recoverFocus(previous: Element | null) {
     requestAnimationFrame(() => {
@@ -155,6 +163,7 @@ export function HistoryScreen() {
     previous: string[] | number[],
     quiet = false,
     focus: Element | null = document.activeElement,
+    receipt = '',
   ) {
     if (!ui.getState().connected) {
       setNotice('Reconnect to Panora before loading history. The last loaded page is kept.');
@@ -182,7 +191,8 @@ export function HistoryScreen() {
       )
         return;
       if (!result.data) {
-        readFailure.current = result.error || 'History could not be loaded.';
+        const reason = result.error || 'History could not be loaded.';
+        readFailure.current = receipt ? `${receipt} ${reason}` : reason;
         setNotice(readFailure.current);
         return;
       }
@@ -344,6 +354,7 @@ export function HistoryScreen() {
     try {
       await ui.refresh({ background: true });
       if (!canOperate(true)) return;
+      setNotice(target === 'recent' ? 'Displaying wallpaper…' : 'Restoring image…');
       const result =
         target === 'recent'
           ? await ui.request('ReplayHistory', [String(entry.id)], {
@@ -358,11 +369,11 @@ export function HistoryScreen() {
         target === 'recent'
           ? 'Wallpaper request accepted. Rotation and pause remain controlled by the service.'
           : 'Image restored to rotation. It will be checked against the current image rules.';
-      setNotice(result.error || success);
+      const receipt = result.error || success;
+      setNotice(receipt);
       await ui.refresh();
       if (result.connected && ui.getState().page === 'history')
-        await load(target, current.cursor, current.previous, true, focus);
-      if (!result.error) setNotice(success);
+        await load(target, current.cursor, current.previous, true, focus, receipt);
     } finally {
       operationRef.current = false;
       setOperation(false);
@@ -470,7 +481,7 @@ export function HistoryScreen() {
             </Button>
           </p>
         )}
-        <Notice id="history-notice" hidden={!notice}>
+        <Notice id="history-notice" aria-busy={operation && loading} hidden={!notice}>
           {notice}
         </Notice>
         {page && !page.entries.length && (
@@ -488,20 +499,22 @@ export function HistoryScreen() {
           aria-busy={loading || operation}
         >
           {mode === 'excluded'
-            ? excluded.page?.entries.map((entry) => (
+            ? excluded.page?.entries.map((entry, index) => (
                 <ExcludedCard
                   key={entry.id}
                   entry={entry}
+                  label={label(index)}
                   disabled={blocked || stale}
                   onRestore={() => void mutate(entry)}
                 />
               ))
-            : recent.page?.entries.map((entry) => {
+            : recent.page?.entries.map((entry, index) => {
                 const thumbnail = previews[entry.image_id];
                 return (
                   <HistoryCard
                     key={entry.id}
                     entry={entry}
+                    label={label(index)}
                     thumbnail={stale ? null : thumbnail}
                     source={sourceLabel(entry, ui.liveConfiguration || ui.configuration)}
                     currentLabel={
