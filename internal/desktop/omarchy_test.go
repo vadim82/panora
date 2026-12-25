@@ -3,9 +3,11 @@ package desktop
 import (
 	"context"
 	"errors"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -174,6 +176,76 @@ esac`,
 			value, err = os.ReadFile(log)
 			if err != nil || string(value) != want {
 				t.Fatalf("outdated generation overwrote native apply: %q %v", value, err)
+			}
+		})
+	}
+}
+
+func TestOmarchyVideoHandoff(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("Omarchy requires Linux")
+	}
+	dir := t.TempDir()
+	t.Setenv("XDG_RUNTIME_DIR", dir)
+	if err := os.Mkdir(filepath.Join(dir, "owe"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	socket, err := net.Listen("unix", filepath.Join(dir, "owe", "render.sock"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer socket.Close()
+	fakeBackendCommands(t, map[string]string{
+		"omarchy": "exit 1",
+		"omarchy-shell": `case "$2" in
+themeIntroBusy) printf '%s' "$BUSY";;
+switchBackground) echo switch >>"$LOG"; echo ok;;
+set) test "$1" = background && test "$3" = "$TARGET" && test "$#" = 3 || exit 2
+echo background >>"$LOG"; exit "$SHELL_EXIT";;
+esac`,
+		"owe": `case "$1" in
+render-status) echo "$RENDER";;
+set) test "$2" = "$TARGET" && test "$#" = 2 || exit 2
+echo owe >>"$LOG"; echo "$ACK";;
+esac`,
+	})
+	const video = `{"status":"ok","kind":"video","ready":true}`
+	for _, tt := range []struct {
+		name, target, busy, render, ack, shellExit, want string
+		guard, fail                                      bool
+	}{
+		{"next video", "/a b.mp4", "ready", video, "ok", "0", "owe\nbackground\n", false, false},
+		{"guarded video", "/a.mp4", "ready", video, "ok", "0", "owe\nbackground\n", true, false},
+		{"theme opening", "/a.mp4", "pending", video, "ok", "0", "switch\n", true, false},
+		{"intro", "/a.mp4", "ready", `{"status":"ok","kind":"video","ready":true,"intro":true}`, "ok", "0", "switch\n", true, false},
+		{"not ready", "/a.mp4", "ready", `{"status":"ok","kind":"video"}`, "ok", "0", "switch\n", true, false},
+		{"still target", "/a.jpg", "ready", video, "ok", "0", "switch\n", true, false},
+		{"no acknowledgement", "/a.mp4", "ready", video, "failed", "0", "owe\n", false, true},
+		{"partial dispatch", "/a.mp4", "ready", video, "ok", "1", "owe\nbackground\n", false, true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			log := filepath.Join(t.TempDir(), "log")
+			t.Setenv("LOG", log)
+			t.Setenv("TARGET", tt.target)
+			t.Setenv("BUSY", tt.busy)
+			t.Setenv("RENDER", tt.render)
+			t.Setenv("ACK", `{"status":"`+tt.ack+`"}`)
+			t.Setenv("SHELL_EXIT", tt.shellExit)
+			ctx := t.Context()
+			if tt.guard {
+				ctx = WithOmarchyDispatchGuard(ctx, func() bool { return true })
+			}
+			dispatches := 0
+			err := (OmarchyBackend{}).SetWallpaperWithPreparation(ctx, ctx, tt.target, DisplayOptions{Fit: "crop"}, func() error {
+				dispatches++
+				if _, err := os.Stat(log); !errors.Is(err, os.ErrNotExist) {
+					t.Fatal("dispatched before intent")
+				}
+				return nil
+			})
+			got, readErr := os.ReadFile(log)
+			if (err != nil) != tt.fail || dispatches != 1 || readErr != nil || string(got) != tt.want {
+				t.Fatalf("error %v, intent count %d, commands %q (%v)", err, dispatches, got, readErr)
 			}
 		})
 	}

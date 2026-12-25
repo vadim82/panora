@@ -64,7 +64,7 @@ func (OmarchyBackend) Probe(ctx context.Context) error {
 // SetWallpaper delegates rendering to Omarchy's native background command.
 // Fit prepares a padded image; Omarchy still owns the sole rendering surface.
 func (backend OmarchyBackend) SetWallpaper(ctx context.Context, path string, options DisplayOptions) error {
-	return backend.SetWallpaperWithPreparation(ctx, ctx, path, options, func() error { return nil })
+	return backend.SetWallpaperWithPreparation(ctx, ctx, path, options, nil)
 }
 
 // SetWallpaperWithPreparation keeps Fit cancellable until the caller commits
@@ -72,6 +72,15 @@ func (backend OmarchyBackend) SetWallpaper(ctx context.Context, path string, opt
 func (OmarchyBackend) SetWallpaperWithPreparation(ctx, preparation context.Context, path string, options DisplayOptions, beforeDispatch func() error) error {
 	if err := options.Validate(); err != nil {
 		return err
+	}
+	// A direct set may name a theme file with its own intro, which the
+	// native CLI must resolve. Only service-managed MP4s can switch directly.
+	if beforeDispatch == nil {
+		beforeDispatch = func() error { return nil }
+	} else if localfiles.IsMP4(path) {
+		if handled, err := switchOmarchyVideo(ctx, preparation, path, beforeDispatch); handled || err != nil {
+			return err
+		}
 	}
 	executable, err := exec.LookPath("omarchy")
 	if err != nil {
@@ -122,9 +131,8 @@ func (OmarchyBackend) SetWallpaperWithPreparation(ctx, preparation context.Conte
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 
-	guard, _ := ctx.Value(omarchyGuardKey{}).(func() bool)
-	if _, err := exec.LookPath("owe"); guard != nil || (err == nil && oweRenderer() != nil) {
-		return applyLockedOmarchyWallpaper(ctx, preparation, executable, path, guard, beforeDispatch)
+	if guard, ok := ctx.Value(omarchyGuardKey{}).(func() bool); ok {
+		return applyGuardedOmarchyWallpaper(ctx, preparation, executable, path, guard, beforeDispatch)
 	}
 	if err := beforeDispatch(); err != nil {
 		return err
@@ -165,7 +173,7 @@ func TryOmarchyThemeLock() (func(), error) {
 	return filelock.Try(filepath.Join(runtime, "omarchy-theme-set.lock"))
 }
 
-func applyLockedOmarchyWallpaper(ctx, preparation context.Context, executable, path string, guard func() bool, beforeDispatch func() error) error {
+func applyGuardedOmarchyWallpaper(ctx, preparation context.Context, executable, path string, guard func() bool, beforeDispatch func() error) error {
 	release, err := TryOmarchyThemeLock()
 	if err != nil {
 		if errors.Is(err, filelock.ErrBusy) {
@@ -174,16 +182,14 @@ func applyLockedOmarchyWallpaper(ctx, preparation context.Context, executable, p
 		return err
 	}
 	defer release()
-	if guard != nil && !guard() {
+	if !guard() {
 		return ErrOmarchyThemeChanged
 	}
 	// Omarchy 4.5.0's setter has no lock of its own and uses the native
 	// background plugin. A newer shell exposes background sequencing and its
 	// matching CLI takes the lock itself. Call the shell directly for that
 	// protocol so the generation check remains serialized across dispatch.
-	probe, cancel := context.WithTimeout(preparation, 2*time.Second)
-	defer cancel()
-	busy, capabilityErr := runBackendCommand(probe, "omarchy-shell", "shell", "themeIntroBusy")
+	_, capabilityErr := runBackendCommand(preparation, "omarchy-shell", "shell", "themeIntroBusy")
 	if capabilityErr != nil && strings.HasSuffix(capabilityErr.Error(), "stderr: Function not found.") {
 		if err := beforeDispatch(); err != nil {
 			return err
@@ -195,30 +201,6 @@ func applyLockedOmarchyWallpaper(ctx, preparation context.Context, executable, p
 	}
 	if capabilityErr != nil {
 		return fmt.Errorf("%w: could not confirm the native shell is ready", ErrOmarchyThemeChanged)
-	}
-	// When leaving an OWE video, the sequenced switch can leave the
-	// outgoing snapshot covering an already running replacement for 10s.
-	// Keep native intro and queued theme transitions on the shell path.
-	if strings.TrimSpace(busy) == "ready" && oweRenderer() != nil {
-		render, err := readOWEStatus(probe, "render-status")
-		if err == nil && render.Kind == "video" && !render.Intro {
-			if err := beforeDispatch(); err != nil {
-				return err
-			}
-			output, err := runBackendCommand(ctx, "owe", "set", path)
-			if err != nil {
-				return fmt.Errorf("switch OWE wallpaper: %w", err)
-			}
-			if err := parseOWEResponse(output, &oweStatus{}); err != nil {
-				return err
-			}
-			// OWE updates the link and renderer. The shell also needs the
-			// new path to show a still when the renderer hands back control.
-			if _, err := runBackendCommand(ctx, "omarchy-shell", "background", "set", path); err != nil {
-				return fmt.Errorf("update Omarchy background after OWE switch: %w", err)
-			}
-			return nil
-		}
 	}
 	// Panora's hash-named cache images have no native theme intros.
 	if err := beforeDispatch(); err != nil {
@@ -232,4 +214,53 @@ func applyLockedOmarchyWallpaper(ctx, preparation context.Context, executable, p
 		return fmt.Errorf("Omarchy shell did not acknowledge the background switch")
 	}
 	return nil
+}
+
+// Omarchy 4.6.3 can keep a snapshot over the replacement video until
+// its ten-second theme fallback. OWE can switch two videos directly.
+// Fall back to the usual setter only before recording dispatch intent.
+func switchOmarchyVideo(ctx, preparation context.Context, path string, beforeDispatch func() error) (bool, error) {
+	renderer := oweRenderer()
+	if renderer == nil {
+		return false, nil
+	}
+	release, err := TryOmarchyThemeLock()
+	if err != nil {
+		return false, preparation.Err()
+	}
+	defer release()
+	probe, cancel := context.WithTimeout(preparation, time.Second)
+	defer cancel()
+	render, err := readOWEStatus(probe, "render-status")
+	if err != nil || render.Kind != "video" || !render.Ready || render.Intro {
+		return false, preparation.Err()
+	}
+	busy, err := runBackendCommand(probe, "omarchy-shell", "shell", "themeIntroBusy")
+	if err != nil || strings.TrimSpace(busy) != "ready" || !sameRenderer(renderer, oweRenderer()) {
+		return false, preparation.Err()
+	}
+	if err := preparation.Err(); err != nil {
+		return false, err
+	}
+	if guard, ok := ctx.Value(omarchyGuardKey{}).(func() bool); ok && !guard() {
+		return false, ErrOmarchyThemeChanged
+	}
+	if err := beforeDispatch(); err != nil {
+		return false, err
+	}
+	dispatch, stop := context.WithTimeout(ctx, 5*time.Second)
+	defer stop()
+	output, err := runBackendCommand(dispatch, "owe", "set", path)
+	if err != nil {
+		return true, fmt.Errorf("switch OWE wallpaper: %w", err)
+	}
+	if err := parseOWEResponse(output, &oweStatus{}); err != nil {
+		return true, err
+	}
+	// OWE updates the link and renderer, but the shell also tracks the
+	// selected path. Leaving it stale can suppress a subsequent switch.
+	if _, err := runBackendCommand(dispatch, "omarchy-shell", "background", "set", path); err != nil {
+		return true, fmt.Errorf("update Omarchy background after OWE switch: %w", err)
+	}
+	return true, nil
 }
