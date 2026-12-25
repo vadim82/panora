@@ -1,10 +1,11 @@
 import { Button, Notice } from '../components/ui';
 import { sourceLabel } from '../sources/sourceLabel';
-import { useEffect, useEffectEvent, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
 import { bridge, usePanora } from '../client';
 import { useOnboarding } from '../onboarding/Onboarding';
 import type { Exclusion, ExclusionPage, HistoryEntry, HistoryPage, PreviewResult } from '../types';
 import { imageRuleTarget, reviewImageRules } from '../sources/SourceHealth';
+import { imageLabel } from '../imageLabel';
 import { previewImage } from '../previewImage';
 import { ExcludedCard, HistoryCard } from './HistoryCard';
 import type { Thumbnail } from './HistoryCard';
@@ -46,6 +47,7 @@ export function HistoryScreen() {
   const [loading, setLoading] = useState(false),
     [operation, setOperation] = useState(false),
     [notice, setNotice] = useState(''),
+    [receipt, setReceipt] = useState<{ message: string; reportedError?: string }>(),
     [previews, setPreviews] = useState<Record<number, Thumbnail>>({});
   const readingRef = useRef(false),
     operationRef = useRef(false),
@@ -71,40 +73,51 @@ export function HistoryScreen() {
     Boolean(status?.busy || status?.uncertain);
   const view = mode === 'recent' ? recent : excluded,
     page = view.page;
-  const stale = view.scope !== scope;
-  function recoverFocus(previous: Element | null) {
-    requestAnimationFrame(() => {
-      if (
-        !previous ||
-        ui.getState().page !== 'history' ||
-        (document.activeElement !== document.body &&
-          document.activeElement !== document.documentElement &&
-          document.activeElement !== previous)
-      )
-        return;
-      if (
-        previous instanceof HTMLElement &&
-        previous.isConnected &&
-        !previous.closest('[hidden]') &&
-        !(previous instanceof HTMLButtonElement && previous.disabled)
-      ) {
-        previous.focus();
-        return;
-      }
-      const card = previous.closest<HTMLElement>('[data-history-id]'),
-        action = previous instanceof HTMLElement ? previous.dataset.historyAction : undefined;
-      const replacement = Array.from(
-        listRef.current?.querySelectorAll<HTMLButtonElement>('button') || [],
-      ).find(
-        (node) =>
-          node.closest<HTMLElement>('[data-history-id]')?.dataset.historyId ===
-            card?.dataset.historyId &&
-          node.dataset.historyAction === action &&
-          !node.disabled,
-      );
-      (replacement || document.getElementById('history-title'))?.focus();
-    });
+  const titles = page?.entries.map((entry) => imageLabel(entry)) ?? [];
+  function label(index: number) {
+    const title = titles[index];
+    return titles.indexOf(title) === titles.lastIndexOf(title)
+      ? title
+      : `${title}, item ${index + 1} of ${titles.length}`;
   }
+  const stale = view.scope !== scope;
+  // A frame callback can run while the replay button is still disabled.
+  // Restore focus after React commits both the mutation and its page reload.
+  const pendingFocus = useRef<Element | null>(null);
+  useLayoutEffect(() => {
+    if (loading || operation) return;
+    const previous = pendingFocus.current;
+    pendingFocus.current = null;
+    if (
+      !previous ||
+      ui.getState().page !== 'history' ||
+      (document.activeElement !== document.body &&
+        document.activeElement !== document.documentElement &&
+        document.activeElement !== previous)
+    )
+      return;
+    if (
+      previous instanceof HTMLElement &&
+      previous.isConnected &&
+      !previous.closest('[hidden]') &&
+      !(previous instanceof HTMLButtonElement && previous.disabled)
+    ) {
+      previous.focus();
+      return;
+    }
+    const card = previous.closest<HTMLElement>('[data-history-id]'),
+      action = previous instanceof HTMLElement ? previous.dataset.historyAction : undefined;
+    const replacement = Array.from(
+      listRef.current?.querySelectorAll<HTMLButtonElement>('button') || [],
+    ).find(
+      (node) =>
+        node.closest<HTMLElement>('[data-history-id]')?.dataset.historyId ===
+          card?.dataset.historyId &&
+        node.dataset.historyAction === action &&
+        !node.disabled,
+    );
+    (replacement || document.getElementById('history-title'))?.focus();
+  });
   function read(target: Mode, cursor: string | number): Promise<ReadOutcome> {
     const key = JSON.stringify([scope, target, cursor]);
     if (inFlight.current?.key === key) return inFlight.current.promise;
@@ -167,6 +180,7 @@ export function HistoryScreen() {
     readingRef.current = true;
     setLoading(true);
     if (!quiet) {
+      setReceipt(undefined);
       setNotice('');
       readFailure.current = null;
     }
@@ -206,8 +220,8 @@ export function HistoryScreen() {
     } finally {
       if (token === revision.current) {
         readingRef.current = false;
+        pendingFocus.current = focus;
         setLoading(false);
-        recoverFocus(focus);
       }
     }
   }
@@ -340,10 +354,12 @@ export function HistoryScreen() {
       current = target === 'recent' ? recent : excluded;
     operationRef.current = true;
     setOperation(true);
+    setReceipt(undefined);
     setNotice('');
     try {
       await ui.refresh({ background: true });
       if (!canOperate(true)) return;
+      setReceipt({ message: target === 'recent' ? 'Displaying wallpaper…' : 'Restoring image…' });
       const result =
         target === 'recent'
           ? await ui.request('ReplayHistory', [String(entry.id)], {
@@ -358,21 +374,30 @@ export function HistoryScreen() {
         target === 'recent'
           ? 'Wallpaper request accepted. Rotation and pause remain controlled by the service.'
           : 'Image restored to rotation. It will be checked against the current image rules.';
-      setNotice(result.error || success);
+      // Playback mutations publish their errors to the window alert. Keep a
+      // quiet local copy after refresh clears it. Guard failures are local.
+      const reported = ui.getState().snapshot;
+      const reportedError =
+        result.error &&
+        (reported?.error === result.error ||
+          (result.code === 'request_failed' && reported?.code === result.code))
+          ? reported.error
+          : undefined;
+      setReceipt({ message: result.error || success, reportedError });
       await ui.refresh();
       if (result.connected && ui.getState().page === 'history')
         await load(target, current.cursor, current.previous, true, focus);
-      if (!result.error) setNotice(success);
     } finally {
       operationRef.current = false;
+      pendingFocus.current = navigation === navigationRef.current ? focus : null;
       setOperation(false);
-      recoverFocus(focus);
     }
   }
   async function open(entry: HistoryEntry, target: 'page' | 'folder') {
     if (!canOperate()) return;
     operationRef.current = true;
     setOperation(true);
+    setReceipt(undefined);
     setNotice('');
     const focus = document.activeElement;
     try {
@@ -385,8 +410,8 @@ export function HistoryScreen() {
         );
     } finally {
       operationRef.current = false;
+      pendingFocus.current = navigation === navigationRef.current ? focus : null;
       setOperation(false);
-      recoverFocus(focus);
     }
   }
   function older() {
@@ -409,6 +434,10 @@ export function HistoryScreen() {
       if (previous !== undefined) void load('excluded', previous, excluded.previous.slice(0, -1));
     }
   }
+  const shared =
+    receipt?.reportedError &&
+    (ui.snapshot?.error === receipt.reportedError ||
+      ui.snapshot?.status?.last_error?.message === receipt.message);
   const pageState =
     !ui.connected && page
       ? 'Disconnected · Showing the last loaded page.'
@@ -470,9 +499,17 @@ export function HistoryScreen() {
             </Button>
           </p>
         )}
-        <Notice id="history-notice" hidden={!notice}>
-          {notice}
-        </Notice>
+        <div
+          id="history-notice"
+          className={!notice && (!receipt || shared) ? 'visually-hidden' : undefined}
+        >
+          {receipt?.reportedError ? (
+            !shared && <p>{receipt.message}</p>
+          ) : (
+            <Notice aria-live="polite">{receipt?.message}</Notice>
+          )}
+          <Notice aria-live="polite">{notice}</Notice>
+        </div>
         {page && !page.entries.length && (
           <p id="history-empty" className="history-empty">
             {mode === 'recent'
@@ -488,20 +525,22 @@ export function HistoryScreen() {
           aria-busy={loading || operation}
         >
           {mode === 'excluded'
-            ? excluded.page?.entries.map((entry) => (
+            ? excluded.page?.entries.map((entry, index) => (
                 <ExcludedCard
                   key={entry.id}
                   entry={entry}
+                  label={label(index)}
                   disabled={blocked || stale}
                   onRestore={() => void mutate(entry)}
                 />
               ))
-            : recent.page?.entries.map((entry) => {
+            : recent.page?.entries.map((entry, index) => {
                 const thumbnail = previews[entry.image_id];
                 return (
                   <HistoryCard
                     key={entry.id}
                     entry={entry}
+                    label={label(index)}
                     thumbnail={stale ? null : thumbnail}
                     source={sourceLabel(entry, ui.liveConfiguration || ui.configuration)}
                     currentLabel={

@@ -83,6 +83,7 @@ export function WallpaperStrip({
   previousDisabled,
   nextDisabled,
   navigation,
+  feedback,
   targetOffset,
   pendingImage,
   navigationOrigin,
@@ -103,6 +104,7 @@ export function WallpaperStrip({
   previousDisabled: boolean;
   nextDisabled: boolean;
   navigation?: 'previous' | 'next';
+  feedback: string;
   targetOffset?: number;
   pendingImage?: { id: number; content?: string };
   navigationOrigin?: string;
@@ -191,6 +193,8 @@ export function WallpaperStrip({
   const showing = Boolean(
     navigation && optimistic && (speculative.decoded || decoded.includes(optimistic)),
   );
+  const [reduceMotion] = useState(() => window.matchMedia?.('(prefers-reduced-motion: reduce)'));
+  const optimisticMotion = useRef<Animation | undefined>(undefined);
   const optimisticRef = useRef<HTMLImageElement>(null);
   const held = useRef<
     | {
@@ -264,14 +268,7 @@ export function WallpaperStrip({
   useLayoutEffect(() => {
     const image = optimisticRef.current;
     const card = (offset < 0 ? earlierCard : laterCard).current;
-    if (
-      !showing ||
-      !image ||
-      !card ||
-      !image.animate ||
-      window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    )
-      return;
+    if (!showing || !image || !card || !image.animate || reduceMotion?.matches) return;
     const from = card.getBoundingClientRect();
     const to = image.getBoundingClientRect();
     if (!from.width || !to.width) return;
@@ -284,8 +281,12 @@ export function WallpaperStrip({
       ],
       transitionTiming,
     );
-    return () => animation.cancel();
-  }, [offset, optimistic, showing]);
+    optimisticMotion.current = animation;
+    return () => {
+      animation.cancel();
+      optimisticMotion.current = undefined;
+    };
+  }, [offset, optimistic, showing, reduceMotion]);
   const departing = useRef<HTMLImageElement>(null);
   const retained =
     active &&
@@ -296,7 +297,23 @@ export function WallpaperStrip({
       : null;
   const motion = useRef<Animation[]>([]);
 
-  useEffect(() => () => motion.current.forEach((animation) => animation.cancel()), []);
+  useEffect(() => {
+    const cancel = () => {
+      if (!reduceMotion?.matches) return;
+      optimisticMotion.current?.cancel();
+      motion.current.forEach((animation) => animation.cancel());
+      // Cancelling the departure skips its normal finish handler.
+      if (departing.current) {
+        departing.current.hidden = true;
+        departing.current.removeAttribute('src');
+      }
+    };
+    reduceMotion?.addEventListener('change', cancel);
+    return () => {
+      reduceMotion?.removeEventListener('change', cancel);
+      motion.current.forEach((animation) => animation.cancel());
+    };
+  }, [reduceMotion]);
 
   function animate(event: React.SyntheticEvent<HTMLImageElement>) {
     const center = event.currentTarget;
@@ -323,7 +340,7 @@ export function WallpaperStrip({
       before.instance !== instance ||
       !active ||
       !center.animate ||
-      window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      reduceMotion?.matches
     )
       return;
 
@@ -502,11 +519,15 @@ export function WallpaperStrip({
             }}
           />
         )}
-        {navigation && (
-          <span className="wallpaper-pending" role="status">
-            Applying wallpaper…
-          </span>
-        )}
+        <span
+          id="playback-status"
+          className={navigation ? 'wallpaper-pending' : 'visually-hidden'}
+          role="status"
+          aria-live="polite"
+          aria-atomic="true"
+        >
+          {navigation ? 'Applying wallpaper…' : feedback}
+        </span>
         <button
           type="button"
           id="next"

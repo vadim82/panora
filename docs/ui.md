@@ -268,6 +268,17 @@ downloaded yet can still play.
 
 ## Recovery and accessibility
 
+When the window reports reduced motion, Cover Flow switches previews without
+sliding them. **Applying wallpaper…** remains visible while the request is
+pending. Now announces the accepted image after the desktop responds.
+Changes to the next scheduled time alone stay quiet.
+
+History and Excluded distinguish repeated titles on the same page by their
+position in the accessible names of headings and actions. In Sources, the
+Edit and Actions names include the identifying details even when a narrow
+window shortens a path. Press Escape in an unchanged editor to return to
+the source row.
+
 From Now and History, review desktop errors under **Desktop integration**.
 For image rule errors, the review button opens **Image filters** in Settings
 or the affected source’s image rules when it has its own filters.

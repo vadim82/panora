@@ -219,3 +219,36 @@ keyboard focus through confirmation, recovery and cancellation. Use a private
 service profile and a fixture setter for native checks without wallpaper
 changes. Record the tested revision, scope and environment with the results.
 See [verification](verification.md) for the current evidence.
+
+### Installed keyboard and screen reader walkthrough
+
+Use a [disposable installed desktop](installed-release-checklist.md#choose-an-isolated-test-environment)
+with synthetic images. Use the guest keyboard, screen reader and accessibility
+tree. Keep debug transcripts private because they can include typed input.
+Record the package revision and hash, desktop, WebKitGTK and reader versions,
+viewport, zoom, actual motion preference reported by the webview and cleanup.
+Distinguish visible text, accessibility tree events and reader output.
+
+1. Start with a fresh profile. Check the Omarchy theme startup or Ubuntu
+   folder setup, then use Tab and Enter to add a folder in Sources. Cancel
+   the native picker once. Leave a required field empty, submit and check
+   that the error is visible and associated with the focused field.
+2. Add two folders named Pictures under different parents. Put a different
+   image named `same.png` in each. At 200% webview zoom, inspect both Edit
+   and Actions names. Open each editor, check its full path and use Escape
+   to return to its row. Check that the header and footer leave focus visible.
+3. In a Wallhaven draft, expand Filters. Type a prefix, select a bundled tag
+   with Down and Enter, then remove it by keyboard. Check the focused control
+   and Escape through suggestions and the discard dialog. Discard without
+   saving or sending a query.
+4. On Now, focus Wallpaper navigation and press Right. Compare the pending
+   indication, accepted name and focus with reduced motion off and on. Check
+   pending text against its surface (4.5:1) and the focus outline against its
+   surroundings (3:1). Leave two unchanged polls between actions and listen
+   for repeated announcements. With Image actions, Save to a guest folder,
+   then repeat for the already-saved response.
+5. In History, compare repeated names and activate Display again. Check that
+   focus returns to the same entry when it remains available. Stop only the
+   guest service, verify that stale actions are disabled, start it again
+   and activate Reconnect. Check for a single error, a reachable recovery
+   action and focus on the action or active heading.

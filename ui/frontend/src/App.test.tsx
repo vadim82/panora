@@ -152,6 +152,30 @@ test('keyboard navigation reaches source setup, cancels its draft and enters set
   expect(api.Action).not.toHaveBeenCalled();
 });
 
+test('reveals the whole folder field when WebKit only scrolls its caret into view', async () => {
+  installBridge();
+  const user = userEvent.setup();
+  render(
+    <ClientProvider>
+      <ImageSettingsProvider>
+        <App />
+      </ImageSettingsProvider>
+    </ClientProvider>,
+  );
+  await user.click(screen.getByRole('button', { name: 'Sources' }));
+  await user.click(await screen.findByRole('button', { name: /Edit Folder Wallpapers/ }));
+  const field = screen.getByRole('textbox', { name: 'Folder path' });
+  vi.spyOn(field, 'getBoundingClientRect').mockReturnValue(
+    new DOMRect(41, window.innerHeight - 25, 433, 34),
+  );
+  field.scrollIntoView = vi.fn();
+  await user.tab();
+  expect(field).toHaveFocus();
+  await waitFor(() =>
+    expect(field.scrollIntoView).toHaveBeenCalledWith({ block: 'center', behavior: 'instant' }),
+  );
+});
+
 test('opens picture fit from the wallpaper menu and frames the current image without applying it', async () => {
   const api = installBridge();
   const original = await api.Status();
@@ -584,3 +608,38 @@ test.each(['first selection', 'disabled origin', 'mixed sources'])(
     expect(api.Action).not.toHaveBeenCalled();
   },
 );
+
+test('announces a replay error once while refreshing and keeps the recovery message locally', async () => {
+  const api = installBridge();
+  const user = userEvent.setup();
+  const error = 'The wallpaper could not be applied. Check the desktop.';
+  let resume!: () => void;
+  api.ReplayHistory.mockImplementation(async () => {
+    api.Status.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resume = () => resolve(structuredClone(snapshot));
+        }),
+    );
+    return { ...structuredClone(snapshot), code: 'desktop_failed', error };
+  });
+  render(
+    <ClientProvider>
+      <ImageSettingsProvider>
+        <App />
+      </ImageSettingsProvider>
+    </ClientProvider>,
+  );
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Next wallpaper' })).toBeEnabled());
+  await user.click(screen.getByRole('button', { name: 'History' }));
+  const replay = await screen.findByRole('button', { name: 'Display again: coast.jpg' });
+  await user.click(replay);
+  expect(await screen.findByRole('alert')).toHaveTextContent(error);
+  expect(screen.getAllByText(error)).toHaveLength(1);
+  await act(() => resume());
+  await waitFor(() => expect(replay).toHaveFocus());
+  const retained = screen.getByText(error);
+  expect(retained).toBeVisible();
+  expect(retained.closest('[role="status"],[role="alert"],[aria-live]')).toBeNull();
+  expect(api.ReplayHistory).toHaveBeenCalledOnce();
+});
